@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
 
-use crate::commands::codes;
+use crate::codes;
 
 /// The staging directory name (§12.5).
 pub const STAGING_DIRECTORY: &str = ".draftsman-staging";
@@ -357,7 +357,7 @@ impl Sidecar {
         let value: Value = serde_json::from_slice(bytes).ok()?;
         let object = value.as_object()?;
         let version = object.get("sidecar_version")?;
-        if !draftsman_core::manifest::model::is_integer(version) {
+        if !crate::manifest::model::is_integer(version) {
             return None;
         }
         let sidecar_version = version.as_u64()?;

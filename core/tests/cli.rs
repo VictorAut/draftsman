@@ -140,6 +140,9 @@ fn top_level_help_lists_exactly_the_four_public_commands() {
 
 #[test]
 fn hidden_subcommands_run_and_emit_envelopes() {
+    // The hidden `init` subcommand is dispatchable and emits the
+    // Appendix B envelope: with no framed streams on stdin the transport
+    // fails before anything is written.
     let fixture = unique_dir("hidden-init");
     let (code, stdout, _) = run(&[
         "--json",
@@ -147,12 +150,16 @@ fn hidden_subcommands_run_and_emit_envelopes() {
         "--project-root",
         fixture.to_str().unwrap(),
     ]);
-    assert_eq!(code, Some(4));
+    assert_eq!(code, Some(3));
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["command"], "init");
     assert_eq!(envelope["outcome"], "failure");
-    assert_eq!(envelope["exit_category"], "operational_failure");
-    assert_eq!(envelope["findings"][0]["code"], "NOT_IMPLEMENTED");
+    assert_eq!(envelope["exit_category"], "validation_failure");
+    assert_eq!(envelope["findings"][0]["code"], "MALFORMED_FRAME");
+    assert!(envelope["compatibility"].is_object());
+    assert!(envelope.get("artefacts").is_none());
+    assert!(envelope.get("generation").is_none());
+    assert!(!fixture.join(".draftsman").exists());
     cleanup(&fixture);
 }
 

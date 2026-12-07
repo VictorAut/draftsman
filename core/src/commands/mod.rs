@@ -1,13 +1,17 @@
 //! Shared command prelude and per-command bodies (architecture §11.5,
 //! §11.8 step 1, §14.2).
 
-pub mod codes;
 pub mod generate;
 pub mod internal;
 pub mod status;
 pub mod validate;
 pub mod verify;
 pub mod version;
+
+// The finding-code spellings are library code (shared with the staging
+// and init engines); the commands re-export them under their established
+// path.
+pub use draftsman_core::codes;
 
 use std::path::{Path, PathBuf};
 

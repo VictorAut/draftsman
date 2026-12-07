@@ -1,25 +1,87 @@
-//! The hidden internal subcommands `init` and `migrate`
-//! (architecture §8.4, §15.3). They are functional dispatch targets
-//! that run the shared prelude; their bodies are the honest
-//! not-implemented boundary and are replaced by later core capabilities
-//! without touching the CLI structure. The `verify` operation (§9.3) has
-//! its own module.
+//! The hidden internal subcommands (architecture §8.4, §15.3): `init`
+//! runs the staged, manifest-last initialisation engine; `migrate` is the
+//! honest not-implemented boundary, replaced by its own later capability.
+//! The `verify` operation (§9.3) has its own module.
 
-use crate::commands::{Run, failure_envelope, human, not_implemented_finding, prelude};
+use std::ffi::OsStr;
+use std::io;
+use std::time::Duration;
+
+use draftsman_core::init::write::FailurePoint;
+use draftsman_core::init::{InitParams, run as run_init_engine};
+
+use crate::commands::{
+    Run, compatibility, failure_envelope, human, not_implemented_finding, prelude,
+};
+use crate::envelope::Envelope;
 use crate::exit::ExitCategory;
 use crate::handshake::ContractRange;
 
-pub fn run(command: &'static str, raw_root: &std::ffi::OsStr, range: Option<ContractRange>) -> Run {
-    let context = match prelude(command, raw_root, range) {
+/// The production budget of the advisory trailing read (§8.4): a bounded
+/// 1-byte read on a helper thread waits this long for data before
+/// concluding that no trailing bytes are immediately available. A
+/// conforming adapter closes standard input after the second stream, so
+/// the read returns end-of-stream immediately and the budget costs
+/// nothing in the expected case.
+const TRAILING_READ_BUDGET: Duration = Duration::from_millis(250);
+
+/// The process standard input as the transport source (§8.4): a Send
+/// wrapper over the shared stdin lock, since the advisory trailing read
+/// moves the source to a helper thread. Each read acquires the shared
+/// stdin lock, whose buffer persists across calls, so no byte is lost
+/// between reads.
+struct StdinTransport;
+
+impl io::Read for StdinTransport {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        std::io::stdin().lock().read(buf)
+    }
+}
+
+/// The `init` body (§8.4): the shared prelude, then the initialisation
+/// engine with the standard input as its transport source. The engine
+/// never touches standard input on a refusal path.
+pub fn run_init(
+    raw_root: &OsStr,
+    range: Option<ContractRange>,
+    override_: bool,
+    retain_governance: bool,
+) -> Run {
+    let context = match prelude("init", raw_root, range) {
+        Ok(context) => context,
+        Err(envelope) => return human(&envelope),
+    };
+    let verdict = range.is_none_or(|r| r.verdict());
+    let params = InitParams {
+        root: context.root.clone(),
+        stdin: Box::new(StdinTransport),
+        override_,
+        retention: retain_governance,
+        trailing_budget: TRAILING_READ_BUDGET,
+        failure_point: FailurePoint::None,
+    };
+    let outcome = run_init_engine(params);
+    let root_text = context.root.to_string_lossy().into_owned();
+    let envelope = match outcome.exit {
+        ExitCategory::Success => Envelope::success("init", Some(root_text), outcome.findings),
+        category => Envelope::failure("init", Some(root_text), category, outcome.findings),
+    }
+    .with_compatibility(compatibility(verdict));
+    human(&envelope)
+}
+
+/// The `migrate` body: the honest not-implemented boundary (§15.3).
+pub fn run_migrate(raw_root: &OsStr, range: Option<ContractRange>) -> Run {
+    let context = match prelude("migrate", raw_root, range) {
         Ok(context) => context,
         Err(envelope) => return human(&envelope),
     };
     let envelope = failure_envelope(
-        command,
+        "migrate",
         Some(context.root),
         ExitCategory::OperationalFailure,
         true,
-        vec![not_implemented_finding(command)],
+        vec![not_implemented_finding("migrate")],
     );
     human(&envelope)
 }
@@ -30,10 +92,10 @@ mod tests {
     use crate::commands::tests::unique_dir;
 
     #[test]
-    fn init_runs_the_prelude_and_reports_not_implemented() {
-        let fixture = unique_dir("internal-init");
-        let run = run("init", fixture.as_os_str(), None);
-        assert_eq!(run.envelope.command(), "init");
+    fn migrate_runs_the_prelude_and_reports_not_implemented() {
+        let fixture = unique_dir("internal-migrate");
+        let run = run_migrate(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.command(), "migrate");
         assert_eq!(
             run.envelope.exit_category(),
             ExitCategory::OperationalFailure
@@ -48,20 +110,9 @@ mod tests {
     }
 
     #[test]
-    fn migrate_uses_its_fixed_command_value() {
-        let fixture = unique_dir("internal-others");
-        let migrate = run("migrate", fixture.as_os_str(), None);
-        assert_eq!(migrate.envelope.command(), "migrate");
-    }
-
-    #[test]
-    fn internal_stubs_still_fail_the_handshake() {
+    fn migrate_still_fails_the_handshake() {
         let fixture = unique_dir("internal-handshake");
-        let run = run(
-            "init",
-            fixture.as_os_str(),
-            Some(ContractRange { min: 2, max: 3 }),
-        );
+        let run = run_migrate(fixture.as_os_str(), Some(ContractRange { min: 2, max: 3 }));
         assert_eq!(
             run.envelope.exit_category(),
             ExitCategory::InvocationFailure
@@ -70,5 +121,26 @@ mod tests {
             run.envelope.findings()[0].code(),
             "UNSUPPORTED_CONTRACT_VERSION"
         );
+    }
+
+    #[test]
+    fn init_reports_the_parameter_refusal_before_reading_stdin() {
+        // The refusal checks precede frame parsing: the run completes
+        // without consuming the process standard input.
+        let fixture = unique_dir("internal-init-refusal");
+        let run = run_init(fixture.as_os_str(), None, false, true);
+        assert_eq!(run.envelope.command(), "init");
+        assert_eq!(
+            run.envelope.exit_category(),
+            ExitCategory::InvocationFailure
+        );
+        assert_eq!(
+            run.envelope.findings()[0].code(),
+            "RETENTION_REQUIRES_OVERRIDE"
+        );
+        let value = serde_json::to_value(&run.envelope).unwrap();
+        assert!(value["compatibility"].is_object());
+        assert!(value.get("artefacts").is_none());
+        assert!(value.get("generation").is_none());
     }
 }

@@ -56,6 +56,25 @@ pub struct GenerateScope {
     pub vale_discontinue: bool,
 }
 
+/// The `init` arguments (§8.4): the shared project scope plus the two
+/// initialisation parameters. The subcommand is hidden; these flags never
+/// appear in help output.
+#[derive(Debug, Args)]
+pub struct InitScope {
+    #[command(flatten)]
+    pub scope: ProjectScope,
+
+    /// Permit overwriting pre-existing canonical files with the handed
+    /// content; never lifts the valid-initialised-manifest refusal.
+    #[arg(long = "override")]
+    pub override_: bool,
+
+    /// Retain the pre-existing governance file: stream 2 is the retained
+    /// governance content.
+    #[arg(long)]
+    pub retain_governance: bool,
+}
+
 /// The `verify` arguments (§9.3): the staged pre-edit copy — verify's single
 /// primary operand — plus the shared project scope.
 #[derive(Debug, Args)]
@@ -104,7 +123,7 @@ pub enum Command {
 
     /// Internal initialisation operation (not part of the public surface).
     #[command(name = "init", hide = true)]
-    Init(ProjectScope),
+    Init(InitScope),
 
     /// Internal approved-migration operation (not part of the public surface).
     #[command(name = "migrate", hide = true)]
@@ -378,6 +397,57 @@ mod tests {
             .to_string();
         assert!(help.contains("--vale-styles-path"), "{help}");
         assert!(help.contains("--vale-discontinue"), "{help}");
+    }
+
+    #[test]
+    fn init_parses_the_override_and_retention_flags() {
+        let cli = Cli::try_parse_from([
+            "draftsman",
+            "init",
+            "--project-root",
+            "/p",
+            "--override",
+            "--retain-governance",
+        ])
+        .expect("valid invocation");
+        match cli.command {
+            Command::Init(scope) => {
+                assert!(scope.override_);
+                assert!(scope.retain_governance);
+                assert_eq!(scope.scope.project_root.to_str(), Some("/p"));
+            }
+            _ => panic!("wrong command parsed"),
+        }
+    }
+
+    #[test]
+    fn the_init_flags_belong_to_init_only() {
+        for command in ["validate", "generate", "status", "migrate"] {
+            let error =
+                Cli::try_parse_from(["draftsman", command, "--project-root", "/p", "--override"])
+                    .unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{command}");
+            let error = Cli::try_parse_from([
+                "draftsman",
+                command,
+                "--project-root",
+                "/p",
+                "--retain-governance",
+            ])
+            .unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{command}");
+        }
+    }
+
+    #[test]
+    fn the_init_flags_use_the_pinned_spellings() {
+        // The user-facing spellings are exactly `--override` and
+        // `--retain-governance`.
+        for bad in ["--override_", "--retention", "--retain"] {
+            let error = Cli::try_parse_from(["draftsman", "init", "--project-root", "/p", bad])
+                .unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{bad}");
+        }
     }
 
     #[test]

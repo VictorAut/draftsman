@@ -3,13 +3,15 @@
 
 mod cli;
 mod commands;
-mod envelope;
-mod exit;
 mod generate;
-mod handshake;
 mod output;
 mod root;
-mod staging;
+
+// The shared envelope, exit, handshake and staging modules are library
+// code (the init engine is a library surface); the binary consumes them
+// through the library crate. The root-level imports keep every
+// `crate::<name>` path inside the command modules resolving unchanged.
+use draftsman_core::{envelope, exit, handshake, staging};
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -39,14 +41,15 @@ fn main() -> ExitCode {
         Command::Status(scope) => {
             commands::status::run(scope.project_root.as_os_str(), scope.contract_range)
         }
-        Command::Init(scope) => {
-            commands::internal::run("init", scope.project_root.as_os_str(), scope.contract_range)
-        }
-        Command::Migrate(scope) => commands::internal::run(
-            "migrate",
-            scope.project_root.as_os_str(),
-            scope.contract_range,
+        Command::Init(scope) => commands::internal::run_init(
+            scope.scope.project_root.as_os_str(),
+            scope.scope.contract_range,
+            scope.override_,
+            scope.retain_governance,
         ),
+        Command::Migrate(scope) => {
+            commands::internal::run_migrate(scope.project_root.as_os_str(), scope.contract_range)
+        }
         Command::Verify(scope) => commands::verify::run(
             &scope.staged_copy,
             scope.scope.project_root.as_os_str(),

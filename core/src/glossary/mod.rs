@@ -20,7 +20,8 @@ pub use model::Vocabulary;
 
 pub use compare::{IdentityChange, TermDelta, compare_term_multisets, entry_heading_lines};
 pub use findings::{GlossaryFinding, GlossarySeverity, codes};
-pub use identity::IdentityKey;
+pub use identity::{IdentityKey, identity_key};
+pub use items::{DeprecatedDeclaration, Extracted, extract};
 pub use model::{
     Entry, GlossaryDocument, ListItem, ParseOutcome, ProseLine, Section, SectionKind, TermPosition,
     TermRole,

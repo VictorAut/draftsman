@@ -1,6 +1,6 @@
 //! The rule-content provider seam (§11.8 step 4, §13.4): the split point
-//! where glossary knowledge becomes file content. This work item owns
-//! everything on the state-machine side; the rule generator owns the
+//! where glossary knowledge becomes file content. The generation engine
+//! owns everything on the state-machine side; the rule generator owns the
 //! content side and implements this trait.
 //!
 //! Contract pinned here, consumed by the rule generator:
@@ -38,20 +38,6 @@ pub struct PlannedArtefact {
 /// field is carried by the engine, not the provider.
 pub trait RuleContentProvider {
     fn plan(&self, glossary: &GlossaryDocument) -> Vec<PlannedArtefact>;
-}
-
-/// The shipped interim provider: zero planned artefacts — exactly the
-/// architecture's zero-emittable-entries behaviour (§13.2 bullet 1: zero
-/// rules ⇒ empty style directory created on the creation run,
-/// `styles_path` recorded with an empty artefact list). No placeholder
-/// junk is ever written to a project.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct EmptyRuleProvider;
-
-impl RuleContentProvider for EmptyRuleProvider {
-    fn plan(&self, _glossary: &GlossaryDocument) -> Vec<PlannedArtefact> {
-        Vec::new()
-    }
 }
 
 /// Defensive validation of a provider's returned paths (§11.8): no
@@ -99,16 +85,6 @@ mod tests {
             relative_path: path.to_string(),
             content: b"content".to_vec(),
         }
-    }
-
-    #[test]
-    fn empty_provider_plans_zero_artefacts() {
-        let document =
-            draftsman_core::glossary::parse_glossary(b"## Term\n\n### Definition\n\nText.\n")
-                .document
-                .expect("parses");
-        let planned = EmptyRuleProvider.plan(&document);
-        assert!(planned.is_empty(), "zero artefacts planned");
     }
 
     #[test]

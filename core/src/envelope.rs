@@ -83,7 +83,6 @@ impl Finding {
         }
     }
 
-    #[allow(dead_code)] // consumed by glossary findings once glossary processing lands
     pub fn with_location(mut self, location: impl Into<String>) -> Self {
         self.location = Some(location.into());
         self
@@ -118,7 +117,7 @@ pub struct Compatibility {
     core_contract_version: u64,
     manifest_schema_version: u64,
     compatible: bool,
-    unicode_version: &'static str,
+    unicode_version: String,
 }
 
 impl Compatibility {
@@ -127,7 +126,7 @@ impl Compatibility {
         core_contract_version: u64,
         manifest_schema_version: u64,
         compatible: bool,
-        unicode_version: &'static str,
+        unicode_version: String,
     ) -> Self {
         Compatibility {
             core_version,
@@ -155,7 +154,7 @@ impl Compatibility {
     }
 
     pub fn unicode_version(&self) -> &str {
-        self.unicode_version
+        &self.unicode_version
     }
 }
 
@@ -311,7 +310,7 @@ impl Envelope {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::handshake::{MANIFEST_SCHEMA_VERSION, UNICODE_VERSION};
+    use crate::handshake::{MANIFEST_SCHEMA_VERSION, unicode_version};
     use serde_json::Value;
 
     const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -322,7 +321,7 @@ mod tests {
             crate::handshake::CORE_CONTRACT_VERSION,
             MANIFEST_SCHEMA_VERSION,
             compatible,
-            UNICODE_VERSION,
+            unicode_version(),
         )
     }
 
@@ -368,7 +367,7 @@ mod tests {
         assert_eq!(compatibility["core_contract_version"], 1);
         assert_eq!(compatibility["manifest_schema_version"], 1);
         assert_eq!(compatibility["compatible"], true);
-        assert_eq!(compatibility["unicode_version"], "15.0");
+        assert_eq!(compatibility["unicode_version"], "15.0.0");
     }
 
     #[test]

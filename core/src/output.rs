@@ -158,7 +158,7 @@ mod tests {
             crate::handshake::CORE_CONTRACT_VERSION,
             crate::handshake::MANIFEST_SCHEMA_VERSION,
             true,
-            crate::handshake::UNICODE_VERSION,
+            crate::handshake::unicode_version(),
         );
         let text = render_version(&compatibility, None);
         let lines: Vec<&str> = text.lines().collect();
@@ -166,7 +166,7 @@ mod tests {
         assert_eq!(lines[0], "draftsman 0.1.0");
         assert_eq!(lines[1], "core contract version: 1");
         assert_eq!(lines[2], "manifest schema version: 1");
-        assert_eq!(lines[3], "unicode version: 15.0");
+        assert_eq!(lines[3], "unicode version: 15.0.0");
         assert_eq!(lines[4], "compatible: yes");
     }
 
@@ -177,7 +177,7 @@ mod tests {
             crate::handshake::CORE_CONTRACT_VERSION,
             crate::handshake::MANIFEST_SCHEMA_VERSION,
             false,
-            crate::handshake::UNICODE_VERSION,
+            crate::handshake::unicode_version(),
         );
         let range = ContractRange { min: 2, max: 3 };
         let text = render_version(&compatibility, Some(range));
@@ -192,7 +192,13 @@ mod tests {
 
     #[test]
     fn compatible_version_output_has_no_explanation_line() {
-        let compatibility = Compatibility::new("0.1.0".to_string(), 1, 1, true, "15.0");
+        let compatibility = Compatibility::new(
+            "0.1.0".to_string(),
+            1,
+            1,
+            true,
+            crate::handshake::unicode_version(),
+        );
         let text = render_version(&compatibility, Some(ContractRange { min: 1, max: 1 }));
         assert_eq!(text.lines().count(), 5);
     }

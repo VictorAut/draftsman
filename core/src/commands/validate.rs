@@ -1,12 +1,19 @@
-//! The `validate` command body: the normative no-manifest and non-regular
-//! edges, with the honest not-implemented boundary beyond (architecture
-//! §11.5 pinned edge 2; the manifest-present case is a temporary boundary).
+//! The `validate` command body (architecture §11.5, §11.7): the
+//! regular-file checks, the manifest-presence ladder and the glossary
+//! engine, with findings converted into the Appendix B envelope.
+//!
+//! Read-only: nothing is written. All practical independent findings are
+//! reported in one run.
+
+use std::path::Path;
+
+use draftsman_core::glossary::{GlossaryFinding, codes, validate_glossary};
 
 use crate::commands::{
-    Context, ManifestProbe, Run, failure_envelope, human, not_implemented_finding,
-    not_initialised_finding, prelude,
+    Context, ManifestProbe, Run, failure_envelope, human, non_regular_manifest_finding,
+    not_initialised_finding, prelude, unreadable_manifest_finding,
 };
-use crate::envelope::Envelope;
+use crate::envelope::{Envelope, Finding, domain, severity};
 use crate::exit::ExitCategory;
 use crate::handshake::ContractRange;
 
@@ -18,47 +25,222 @@ pub fn run(raw_root: &std::ffi::OsStr, range: Option<ContractRange>) -> Run {
     human(&body(context))
 }
 
+/// The three-way lstat classification of one canonical file path (§11.5
+/// edge 7: only regular files count; a directory at a canonical file path
+/// is non-regular).
+enum PathState {
+    Absent,
+    NotRegular,
+    /// The lstat itself failed for another I/O reason.
+    Error,
+    Ok,
+}
+
+fn probe_path(path: &Path) -> PathState {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => PathState::Ok,
+        Ok(_) => PathState::NotRegular,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => PathState::Absent,
+        Err(_) => PathState::Error,
+    }
+}
+
 fn body(context: Context) -> Envelope {
     let root_text = context.root.to_string_lossy().into_owned();
+    let draftsman = context.root.join(".draftsman");
+    let manifest = draftsman.join("manifest.json");
+    let glossary = draftsman.join("glossary.md");
+
+    // First, the `.draftsman/` directory itself must be a regular
+    // directory (§11.5 edge 7); when it is absent the project is not
+    // initialised and validate stops there, informationally (§11.5 edge 2).
+    match std::fs::symlink_metadata(&draftsman) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Envelope::success("validate", Some(root_text), vec![not_initialised_finding()]);
+        }
+        Err(_) => {
+            // A directory-level lstat failure: the `.draftsman/` directory
+            // check itself failed, so nothing beneath it can be read. The
+            // nearest stable code is the unreadable-manifest classification
+            // (§11.5 edge 6); the message names the directory check.
+            return failure_envelope(
+                "validate",
+                Some(context.root),
+                ExitCategory::OperationalFailure,
+                true,
+                vec![Finding::new(
+                    domain::FILESYSTEM,
+                    severity::ERROR,
+                    codes::MANIFEST_UNREADABLE,
+                    format!(
+                        "the `.draftsman` directory cannot be accessed, so the manifest cannot be read: {}",
+                        draftsman.display()
+                    ),
+                )],
+            );
+        }
+        Ok(metadata) if !metadata.is_dir() => {
+            return failure_envelope(
+                "validate",
+                Some(context.root),
+                ExitCategory::OperationalFailure,
+                true,
+                vec![non_regular_path_finding(&draftsman)],
+            );
+        }
+        Ok(_) => {}
+    }
+
     match context.probe {
         ManifestProbe::Absent => {
-            // No manifest is not a precondition gate: informational.
+            // The directory exists but no manifest: not initialised.
             Envelope::success("validate", Some(root_text), vec![not_initialised_finding()])
         }
-        ManifestProbe::NotRegular => {
-            let finding = crate::commands::non_regular_manifest_finding(
-                &context.root.join(".draftsman").join("manifest.json"),
-            );
-            failure_envelope(
-                "validate",
-                Some(context.root),
-                ExitCategory::OperationalFailure,
-                true,
-                vec![finding],
-            )
-        }
-        ManifestProbe::Unreadable => {
-            let finding = crate::commands::unreadable_manifest_finding(
-                &context.root.join(".draftsman").join("manifest.json"),
-            );
-            failure_envelope(
-                "validate",
-                Some(context.root),
-                ExitCategory::OperationalFailure,
-                true,
-                vec![finding],
-            )
-        }
+        ManifestProbe::NotRegular => failure_envelope(
+            "validate",
+            Some(context.root),
+            ExitCategory::OperationalFailure,
+            true,
+            vec![non_regular_manifest_finding(&manifest)],
+        ),
+        ManifestProbe::Unreadable => failure_envelope(
+            "validate",
+            Some(context.root),
+            ExitCategory::OperationalFailure,
+            true,
+            vec![unreadable_manifest_finding(&manifest)],
+        ),
         ManifestProbe::Present => {
-            let finding = not_implemented_finding("validate");
-            failure_envelope(
-                "validate",
-                Some(context.root),
-                ExitCategory::OperationalFailure,
-                true,
-                vec![finding],
-            )
+            let mut findings = Vec::new();
+
+            // A present manifest that reads but is not a JSON object
+            // is a manifest-domain warning; validate proceeds to the
+            // glossary regardless (§11.7). A read failure is edge 6.
+            match std::fs::read_to_string(&manifest) {
+                Err(_) => {
+                    return failure_envelope(
+                        "validate",
+                        Some(context.root),
+                        ExitCategory::OperationalFailure,
+                        true,
+                        vec![unreadable_manifest_finding(&manifest)],
+                    );
+                }
+                Ok(text) => {
+                    let parsed: Result<serde_json::Value, _> = serde_json::from_str(&text);
+                    match parsed {
+                        Ok(value) if value.is_object() => {}
+                        _ => findings.push(Finding::new(
+                            domain::MANIFEST,
+                            severity::WARNING,
+                            codes::INVALID_MANIFEST,
+                            "the manifest is present but is not a parseable JSON object; its full validity is not assessed in this build",
+                        )),
+                    }
+                }
+            }
+
+            // Then the glossary.
+            match probe_path(&glossary) {
+                PathState::Absent => {
+                    // §11.5 edge 4, in the fail-safe direction: with a
+                    // manifest file present, a missing glossary is reported.
+                    findings.push(Finding::new(
+                        domain::GLOSSARY,
+                        severity::ERROR,
+                        codes::MISSING_GLOSSARY,
+                        format!("the canonical glossary is missing: {}", glossary.display()),
+                    ));
+                }
+                PathState::NotRegular => {
+                    findings.push(non_regular_path_finding(&glossary));
+                }
+                PathState::Error => {
+                    findings.push(Finding::new(
+                        domain::FILESYSTEM,
+                        severity::ERROR,
+                        codes::GLOSSARY_UNREADABLE,
+                        format!("the glossary cannot be read: {}", glossary.display()),
+                    ));
+                }
+                PathState::Ok => match std::fs::read(&glossary) {
+                    Err(_) => findings.push(Finding::new(
+                        domain::FILESYSTEM,
+                        severity::ERROR,
+                        codes::GLOSSARY_UNREADABLE,
+                        format!("the glossary cannot be read: {}", glossary.display()),
+                    )),
+                    Ok(bytes) => {
+                        let (_, engine_findings) = validate_glossary(&bytes);
+                        findings.extend(engine_findings.iter().map(convert_finding));
+                    }
+                },
+            }
+
+            // Finally, the exit category (§11.5's fixed precedence).
+            envelope_for("validate", Some(context.root), findings)
         }
+    }
+}
+
+/// The `filesystem`-domain error finding for a non-regular canonical path
+/// validate reads (§11.5 edge 7).
+fn non_regular_path_finding(path: &Path) -> Finding {
+    Finding::new(
+        domain::FILESYSTEM,
+        severity::ERROR,
+        "NON_REGULAR_CANONICAL_PATH",
+        format!(
+            "the canonical path is not a regular file (a directory or symbolic link): {}",
+            path.display()
+        ),
+    )
+}
+
+/// Converts a glossary-engine finding into the Appendix B envelope type
+/// (Appendix B.2): all glossary findings are `glossary`-domain and carry the
+/// `.draftsman/glossary.md:<line>` location.
+fn convert_finding(finding: &GlossaryFinding) -> Finding {
+    Finding::new(
+        domain::GLOSSARY,
+        finding.severity.as_str(),
+        finding.code,
+        finding.message.clone(),
+    )
+    .with_location(finding.location_text())
+}
+
+/// Assembles the envelope with the exit category from the findings (§11.5's
+/// domain mapping with the fixed precedence): filesystem/internal errors
+/// dominate, then glossary errors;
+/// warnings and infos never affect the category.
+fn envelope_for(
+    command: &'static str,
+    root: Option<std::path::PathBuf>,
+    findings: Vec<Finding>,
+) -> Envelope {
+    let operational = findings.iter().any(|f| {
+        f.severity() == severity::ERROR
+            && (f.domain() == domain::FILESYSTEM || f.domain() == domain::INTERNAL)
+    });
+    let validation = findings
+        .iter()
+        .any(|f| f.severity() == severity::ERROR && f.domain() == domain::GLOSSARY);
+    let category = if operational {
+        ExitCategory::OperationalFailure
+    } else if validation {
+        ExitCategory::ValidationFailure
+    } else {
+        ExitCategory::Success
+    };
+    if category == ExitCategory::Success {
+        Envelope::success(
+            command,
+            root.map(|p| p.to_string_lossy().into_owned()),
+            findings,
+        )
+    } else {
+        failure_envelope(command, root, category, true, findings)
     }
 }
 
@@ -66,6 +248,52 @@ fn body(context: Context) -> Envelope {
 mod tests {
     use super::*;
     use crate::commands::tests::unique_dir;
+    use std::fs;
+    use std::path::Path;
+
+    fn fixture(label: &str) -> std::path::PathBuf {
+        let dir = unique_dir(label);
+        fs::create_dir_all(dir.join(".draftsman")).unwrap();
+        fs::write(dir.join(".draftsman/manifest.json"), b"{}\n").unwrap();
+        dir
+    }
+
+    fn write_glossary(dir: &std::path::Path, content: &str) {
+        fs::write(dir.join(".draftsman/glossary.md"), content).unwrap();
+    }
+
+    /// Sets a file's mode to 000 and reports whether the permission edge
+    /// can be exercised: a still-readable result means the process is
+    /// privileged (e.g. running as root), so the calling test skips its
+    /// assertions. The mode is restored in the privileged case only; the
+    /// test restores it after its run (fixture cleanup does not depend on
+    /// file readability).
+    #[cfg(unix)]
+    enum UnreadableOutcome {
+        /// The mode is set and the file is unreadable.
+        Applied,
+        /// The file remained readable: the process is privileged.
+        Privileged,
+    }
+
+    #[cfg(unix)]
+    fn make_unreadable(path: &Path) -> UnreadableOutcome {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(path).is_ok() {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644)).unwrap();
+            UnreadableOutcome::Privileged
+        } else {
+            UnreadableOutcome::Applied
+        }
+    }
+
+    /// Restores a normal readable mode after a permission test.
+    #[cfg(unix)]
+    fn restore_readable(path: &Path) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
 
     #[test]
     fn no_manifest_is_success_with_the_informational_finding() {
@@ -80,9 +308,18 @@ mod tests {
     }
 
     #[test]
+    fn a_manifest_absent_inside_an_existing_directory_is_still_not_initialised() {
+        let fixture = unique_dir("validate-dir-no-manifest");
+        fs::create_dir_all(fixture.join(".draftsman")).unwrap();
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "success");
+        assert_eq!(run.envelope.findings()[0].code(), "NOT_INITIALISED");
+    }
+
+    #[test]
     fn non_regular_manifest_fails_operationally() {
         let fixture = unique_dir("validate-nonregular");
-        std::fs::create_dir_all(fixture.join(".draftsman/manifest.json")).unwrap();
+        fs::create_dir_all(fixture.join(".draftsman/manifest.json")).unwrap();
         let run = run(fixture.as_os_str(), None);
         assert_eq!(run.envelope.outcome().as_str(), "failure");
         assert_eq!(
@@ -97,17 +334,301 @@ mod tests {
     }
 
     #[test]
-    fn present_manifest_hits_the_not_implemented_boundary() {
-        let fixture = unique_dir("validate-present");
-        std::fs::create_dir_all(fixture.join(".draftsman")).unwrap();
-        std::fs::write(fixture.join(".draftsman/manifest.json"), b"{}").unwrap();
+    fn a_non_regular_draftsman_directory_fails_operationally() {
+        // A symlink at `.draftsman/` is not a regular directory (§11.5
+        // edge 7), even before any manifest is considered.
+        let fixture = unique_dir("validate-nonregular-dir");
+        let target = fixture.join("elsewhere");
+        fs::create_dir_all(&target).unwrap();
+        std::os::unix::fs::symlink(&target, fixture.join(".draftsman")).unwrap();
         let run = run(fixture.as_os_str(), None);
         assert_eq!(run.envelope.outcome().as_str(), "failure");
         assert_eq!(
             run.envelope.exit_category(),
             ExitCategory::OperationalFailure
         );
-        assert_eq!(run.envelope.findings()[0].code(), "NOT_IMPLEMENTED");
-        assert!(run.envelope.findings()[0].message().contains("validate"));
+        assert_eq!(
+            run.envelope.findings()[0].code(),
+            "NON_REGULAR_CANONICAL_PATH"
+        );
+        assert!(
+            run.envelope.findings()[0].message().contains(".draftsman"),
+            "the message names the path"
+        );
+    }
+
+    #[test]
+    fn a_valid_glossary_with_a_manifest_is_a_success() {
+        let fixture = fixture("validate-valid");
+        write_glossary(&fixture, "## Term\n\n### Definition\n\nText.\n");
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "success");
+        assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
+        assert!(run.envelope.findings().is_empty());
+    }
+
+    #[test]
+    fn an_invalid_glossary_is_a_validation_failure_with_a_location() {
+        let fixture = fixture("validate-invalid");
+        write_glossary(
+            &fixture,
+            "## Term\n\n### Definition\n\nT.\n\n### Aliases\n\n- Term\n",
+        );
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "failure");
+        assert_eq!(
+            run.envelope.exit_category(),
+            ExitCategory::ValidationFailure
+        );
+        let finding = &run.envelope.findings()[0];
+        assert_eq!(finding.domain(), "glossary");
+        assert_eq!(finding.severity(), "error");
+        assert_eq!(finding.code(), "ALIAS_COLLIDES_CANONICAL");
+        assert_eq!(finding.location(), Some(".draftsman/glossary.md:9"));
+    }
+
+    #[test]
+    fn warnings_only_is_a_success() {
+        let fixture = fixture("validate-warning");
+        write_glossary(
+            &fixture,
+            "## Term\n\n### Definition\n\nText.\n\n### Aliases\n\n- Alias.\n",
+        );
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "success");
+        assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
+        assert_eq!(run.envelope.findings()[0].severity(), "warning");
+    }
+
+    #[test]
+    fn a_missing_glossary_with_a_manifest_is_a_validation_failure() {
+        let fixture = fixture("validate-missing-glossary");
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "failure");
+        assert_eq!(
+            run.envelope.exit_category(),
+            ExitCategory::ValidationFailure
+        );
+        let finding = &run.envelope.findings()[0];
+        assert_eq!(finding.domain(), "glossary");
+        assert_eq!(finding.code(), "MISSING_GLOSSARY");
+    }
+
+    #[test]
+    fn a_missing_glossary_without_a_manifest_is_the_not_initialised_case() {
+        let fixture = unique_dir("validate-missing-no-manifest");
+        fs::create_dir_all(fixture.join(".draftsman")).unwrap();
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "success");
+        assert_eq!(run.envelope.findings().len(), 1);
+        assert_eq!(run.envelope.findings()[0].code(), "NOT_INITIALISED");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn an_unreadable_manifest_fails_operationally_with_the_manifest_unreadable_finding() {
+        // §11.5 edge 6: a manifest that exists as a regular file but cannot
+        // be read for I/O reasons is a filesystem error exiting
+        // `operational_failure`.
+        let fixture = fixture("validate-unreadable-manifest");
+        let manifest = fixture.join(".draftsman/manifest.json");
+        write_glossary(&fixture, "## Term\n\n### Definition\n\nT.\n");
+        if matches!(make_unreadable(&manifest), UnreadableOutcome::Privileged) {
+            // Running privileged: the permission edge cannot be exercised.
+            return;
+        }
+        let run = run(fixture.as_os_str(), None);
+        restore_readable(&manifest);
+        assert_eq!(run.envelope.outcome().as_str(), "failure");
+        assert_eq!(
+            run.envelope.exit_category(),
+            ExitCategory::OperationalFailure
+        );
+        let finding = &run.envelope.findings()[0];
+        assert_eq!(finding.domain(), "filesystem");
+        assert_eq!(finding.severity(), "error");
+        assert_eq!(finding.code(), "MANIFEST_UNREADABLE");
+        assert!(
+            finding.message().contains("manifest.json"),
+            "the message names the manifest path"
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn an_unreadable_glossary_fails_operationally_with_the_glossary_unreadable_finding() {
+        // A regular glossary file that cannot be read is a filesystem error
+        // (§11.5's operational classification for unreadable inputs).
+        let fixture = fixture("validate-unreadable-glossary");
+        write_glossary(&fixture, "## Term\n\n### Definition\n\nT.\n");
+        let glossary = fixture.join(".draftsman/glossary.md");
+        if matches!(make_unreadable(&glossary), UnreadableOutcome::Privileged) {
+            // Running privileged: the permission edge cannot be exercised.
+            return;
+        }
+        let run = run(fixture.as_os_str(), None);
+        restore_readable(&glossary);
+        assert_eq!(run.envelope.outcome().as_str(), "failure");
+        assert_eq!(
+            run.envelope.exit_category(),
+            ExitCategory::OperationalFailure
+        );
+        let finding = &run.envelope.findings()[0];
+        assert_eq!(finding.domain(), "filesystem");
+        assert_eq!(finding.severity(), "error");
+        assert_eq!(finding.code(), "GLOSSARY_UNREADABLE");
+        assert!(
+            finding.message().contains("glossary.md"),
+            "the message names the glossary path"
+        );
+    }
+
+    #[test]
+    fn a_directory_at_the_glossary_path_is_a_non_regular_canonical_path() {
+        // §11.5 edge 7: a directory at a canonical file path is non-regular,
+        // not merely unreadable.
+        let fixture = fixture("validate-dir-glossary");
+        fs::create_dir_all(fixture.join(".draftsman/glossary.md")).unwrap();
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "failure");
+        assert_eq!(
+            run.envelope.exit_category(),
+            ExitCategory::OperationalFailure
+        );
+        let finding = &run.envelope.findings()[0];
+        assert_eq!(finding.domain(), "filesystem");
+        assert_eq!(finding.code(), "NON_REGULAR_CANONICAL_PATH");
+        assert!(
+            finding.message().contains("glossary.md"),
+            "the message names the glossary path"
+        );
+    }
+
+    #[test]
+    fn a_symlinked_glossary_fails_operationally() {
+        let fixture = fixture("validate-symlink-glossary");
+        let target = fixture.join("real-glossary.md");
+        fs::write(&target, "## Term\n\n### Definition\n\nText.\n").unwrap();
+        std::os::unix::fs::symlink(&target, fixture.join(".draftsman/glossary.md")).unwrap();
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "failure");
+        assert_eq!(
+            run.envelope.exit_category(),
+            ExitCategory::OperationalFailure
+        );
+        assert_eq!(
+            run.envelope.findings()[0].code(),
+            "NON_REGULAR_CANONICAL_PATH"
+        );
+        assert!(
+            run.envelope.findings()[0].message().contains("glossary.md"),
+            "the message names the glossary path"
+        );
+    }
+
+    #[test]
+    fn an_unparseable_manifest_is_a_warning_and_the_glossary_still_validates() {
+        let fixture = fixture("validate-invalid-manifest");
+        fs::write(fixture.join(".draftsman/manifest.json"), b"not json").unwrap();
+        write_glossary(&fixture, "## Term\n\n### Definition\n\nText.\n");
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "success");
+        assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
+        assert_eq!(run.envelope.findings().len(), 1);
+        let finding = &run.envelope.findings()[0];
+        assert_eq!(finding.domain(), "manifest");
+        assert_eq!(finding.severity(), "warning");
+        assert_eq!(finding.code(), "INVALID_MANIFEST");
+    }
+
+    #[test]
+    fn an_unparseable_manifest_does_not_hide_glossary_errors() {
+        let fixture = fixture("validate-invalid-manifest-bad-glossary");
+        fs::write(fixture.join(".draftsman/manifest.json"), b"not json").unwrap();
+        write_glossary(
+            &fixture,
+            "## Term\n\n### Definition\n\nText.\n\n## Term\n\n### Definition\n\nText.\n",
+        );
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "failure");
+        assert_eq!(
+            run.envelope.exit_category(),
+            ExitCategory::ValidationFailure
+        );
+        assert_eq!(run.envelope.findings().len(), 2);
+        assert_eq!(run.envelope.findings()[0].code(), "INVALID_MANIFEST");
+        assert_eq!(run.envelope.findings()[1].code(), "DUPLICATE_CANONICAL");
+    }
+
+    #[test]
+    fn a_non_json_manifest_value_is_also_invalid() {
+        let fixture = fixture("validate-manifest-array");
+        fs::write(fixture.join(".draftsman/manifest.json"), b"[]").unwrap();
+        write_glossary(&fixture, "## Term\n\n### Definition\n\nText.\n");
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.findings()[0].code(), "INVALID_MANIFEST");
+        assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
+    }
+
+    #[test]
+    fn filesystem_errors_dominate_glossary_errors_in_the_exit_category() {
+        // §11.5's precedence: an operational failure dominates a validation
+        // failure when
+        // both kinds of error finding coexist.
+        let fixture = fixture("validate-precedence");
+        let target = fixture.join("elsewhere.md");
+        fs::write(&target, "not a glossary").unwrap();
+        std::os::unix::fs::symlink(&target, fixture.join(".draftsman/glossary.md")).unwrap();
+        // The manifest is unparseable too, so both finding kinds coexist.
+        fs::write(fixture.join(".draftsman/manifest.json"), b"not json").unwrap();
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "failure");
+        assert_eq!(
+            run.envelope.exit_category(),
+            ExitCategory::OperationalFailure
+        );
+        assert_eq!(run.envelope.findings().len(), 2);
+    }
+
+    #[test]
+    fn the_zero_entry_glossary_is_a_success_with_the_informational_finding() {
+        let fixture = fixture("validate-empty");
+        write_glossary(&fixture, "");
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "success");
+        assert_eq!(run.envelope.findings().len(), 1);
+        assert_eq!(run.envelope.findings()[0].code(), "EMPTY_GLOSSARY");
+        assert_eq!(run.envelope.findings()[0].severity(), "info");
+        assert_eq!(
+            run.envelope.findings()[0].location(),
+            Some(".draftsman/glossary.md:1")
+        );
+    }
+
+    #[test]
+    fn the_a7_example_validates_with_no_findings() {
+        let fixture = fixture("validate-a7");
+        write_glossary(
+            &fixture,
+            "## API Gateway\n\n### Definition\n\nThe service that fronts internal HTTP APIs.\n\n### Aliases\n\n- Gateway\n\n### Deprecated\n\n- API Front Door → API Gateway\n\n### Related\n\n- [[Service Mesh]] provides the routing policies.\n\n## Service Mesh\n\n### Definition\n\nThe mesh that governs service-to-service traffic.\n",
+        );
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "success");
+        assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
+        assert!(run.envelope.findings().is_empty());
+    }
+
+    #[test]
+    fn invalid_encoding_is_a_glossary_error() {
+        let fixture = fixture("validate-bad-utf8");
+        fs::write(fixture.join(".draftsman/glossary.md"), [0xFF, 0xFE]).unwrap();
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(
+            run.envelope.exit_category(),
+            ExitCategory::ValidationFailure
+        );
+        let finding = &run.envelope.findings()[0];
+        assert_eq!(finding.domain(), "glossary");
+        assert_eq!(finding.code(), "INVALID_ENCODING");
     }
 }

@@ -6,7 +6,6 @@ pub enum ExitCategory {
     Success,
     InvocationFailure,
     /// Constructed by glossary validation wiring.
-    #[allow(dead_code)]
     ValidationFailure,
     OperationalFailure,
 }

@@ -106,7 +106,7 @@ pub fn compatibility(compatible: bool) -> Compatibility {
         crate::handshake::CORE_CONTRACT_VERSION,
         crate::handshake::MANIFEST_SCHEMA_VERSION,
         compatible,
-        crate::handshake::UNICODE_VERSION,
+        crate::handshake::unicode_version(),
     )
 }
 

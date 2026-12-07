@@ -11,8 +11,12 @@ pub const CORE_CONTRACT_VERSION: u64 = 1;
 pub const MANIFEST_SCHEMA_VERSION: u64 = 1;
 
 /// The effective vendored Unicode version used for glossary identity
-/// (§A.4); reported by `version` (§11.10).
-pub const UNICODE_VERSION: &str = "15.0";
+/// (§A.4); reported by `version` (§11.10). Derived from the single source
+/// of truth in the glossary engine's Unicode 15 module, so the reported
+/// value cannot disagree with the NFC tables in force (A.4).
+pub fn unicode_version() -> String {
+    draftsman_core::glossary::unicode15::unicode_version_string()
+}
 
 /// A malformed contract-range argument.
 #[derive(Debug, Clone, PartialEq, Eq)]

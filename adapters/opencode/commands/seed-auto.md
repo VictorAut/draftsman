@@ -40,6 +40,8 @@ The proposal explicitly notes that the default governance contract will be writt
 
 Name every artefact the initialisation will create and where: `.draftsman/glossary.md`, `.draftsman/governance.md`, `.draftsman/manifest.json`, the platform's project rule file, and transient `.draftsman-staging/` scratch.
 
+When a proposed entry deprecates a term whose replacement contains a literal `$` or `|` (or a character that cannot appear in a generated Vale rule), surface that in the proposal: the term will generate no substitution suggestion, only a plain existence alert.
+
 The user may approve the proposal as a whole, accept or reject individual entries, amend individual entries, or request clarification or further investigation. Declining the default governance contract aborts seeding with no project artefacts written; custom governance content can be introduced only by post-initialisation, user-approved edits.
 
 If the investigation finds no terminology worth recording, report that and ask whether to initialise with an empty glossary or stop without initialising. The empty-result candidate glossary is the packaged default glossary skeleton, a parseable document with zero entries, so the committed file is the declared-empty case and never a bare or whitespace-only file.

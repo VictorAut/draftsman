@@ -108,17 +108,6 @@ pub fn unreadable_manifest_finding(path: &Path) -> Finding {
     )
 }
 
-/// The `internal`-domain error finding naming a capability that this build
-/// does not yet provide.
-pub fn not_implemented_finding(command: &str) -> Finding {
-    Finding::new(
-        domain::INTERNAL,
-        severity::ERROR,
-        "NOT_IMPLEMENTED",
-        format!("the {command} operation is not implemented in this build yet"),
-    )
-}
-
 /// The `compatibility` sub-object for this core (§11.10, Appendix B.1).
 pub fn compatibility(compatible: bool) -> Compatibility {
     Compatibility::new(
@@ -387,17 +376,5 @@ mod tests {
         assert_eq!(context.root, fixture);
         assert_eq!(context.probe, ManifestProbe::Absent);
         cleanup(&fixture);
-    }
-
-    #[test]
-    fn not_implemented_finding_names_the_command() {
-        let finding = not_implemented_finding("validate");
-        assert_eq!(finding.domain(), "internal");
-        assert_eq!(finding.severity(), "error");
-        assert_eq!(finding.code(), "NOT_IMPLEMENTED");
-        assert_eq!(
-            finding.message(),
-            "the validate operation is not implemented in this build yet"
-        );
     }
 }

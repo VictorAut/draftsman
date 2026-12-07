@@ -584,6 +584,107 @@ mod tests {
         cleanup(&fixture);
     }
 
+    /// The two sides of the migration exemption (§11.5 edge 3, §15.3) in
+    /// one fixture pair: the same migration-gated manifest is refused by
+    /// generate's edge-3 gate and performed by `migrate`, which is the
+    /// resolving operation. The migration runs through the engine API's
+    /// injection seam with a test registry and step registered test-side
+    /// only.
+    #[test]
+    fn migration_gated_manifest_proceeds_on_migrate_and_is_gated_on_generate() {
+        use draftsman_core::migrate::{
+            self as migrate_engine, CanonicalFile, MigrateDeps, MigrateParams, MigrationInput,
+            MigrationOutput, MigrationStep, TransformError,
+        };
+
+        fn migrate_transform(input: &MigrationInput) -> Result<MigrationOutput, TransformError> {
+            let files = input
+                .files
+                .iter()
+                .map(|(file, bytes)| {
+                    let text = String::from_utf8(bytes.clone())
+                        .map_err(|_| TransformError::new("not UTF-8"))?;
+                    Ok((*file, text.replace("Text.", "Migrated.").into_bytes()))
+                })
+                .collect::<Result<Vec<_>, TransformError>>()?;
+            Ok(MigrationOutput {
+                manifest: input.manifest.clone(),
+                files,
+            })
+        }
+
+        const MIGRATE_REWRITES: &[CanonicalFile] = &[CanonicalFile::Glossary];
+        const MIGRATE_STEP: MigrationStep = MigrationStep {
+            from_version: 0,
+            to_version: 1,
+            rewrites: MIGRATE_REWRITES,
+            transform: migrate_transform,
+        };
+
+        fn stub_v1(
+            value: &serde_json::Value,
+        ) -> Result<(), Vec<draftsman_core::manifest::ManifestProblem>> {
+            draftsman_core::manifest::validity::validate_v1(value)
+        }
+
+        static MIGRATE_REGISTRY: ValidatorRegistry = ValidatorRegistry {
+            validators: &[(0, stub_v0_accept), (1, stub_v1)],
+        };
+
+        let fixture = fixture("exemption-pair");
+        let manifest = json!({
+            "schema_version": 0,
+            "initialised": {"state": true, "glossary_schema_version": 1},
+            "generator_version": 1,
+            "glossary_hash": draftsman_core::manifest::sha256_hex(GLOSSARY.as_bytes()),
+            "artefacts": [],
+        });
+        let bytes = manifest.to_string().into_bytes();
+        fs::write(fixture.join(".draftsman/manifest.json"), &bytes).unwrap();
+
+        // The generate side: the edge-3 gate refuses the migration-gated
+        // manifest.
+        let assessment = assess_with_registry(&bytes, &TEST_REGISTRY);
+        assert!(matches!(
+            assessment.state,
+            ManifestState::MigrationGated { .. }
+        ));
+        let context = Context {
+            root: fixture.clone(),
+            probe: ManifestProbe::Present,
+        };
+        let envelope = body_with_assessment(context, &assessment, &bytes, None, false);
+        assert_eq!(envelope.exit_category(), ExitCategory::InvocationFailure);
+        assert_eq!(envelope.findings()[0].code(), "MIGRATION_GATED");
+
+        // The migrate side: the same manifest proceeds through the
+        // injected v0→v1 step.
+        let params = MigrateParams {
+            root: fixture.clone(),
+            inputs: vec![
+                std::path::PathBuf::from(".draftsman/manifest.json"),
+                std::path::PathBuf::from(".draftsman/glossary.md"),
+            ],
+        };
+        let deps = MigrateDeps {
+            registry: MIGRATE_REGISTRY,
+            steps: &[MIGRATE_STEP],
+            failure: migrate_engine::FailurePoint::None,
+        };
+        let outcome = migrate_engine::run(&params, &deps);
+        assert_eq!(outcome.exit, ExitCategory::Success, "{outcome:?}");
+        assert!(
+            outcome
+                .findings
+                .iter()
+                .any(|finding| finding.code() == "MIGRATION_APPLIED")
+        );
+        assert_eq!(
+            fs::read(fixture.join(".draftsman/glossary.md")).unwrap(),
+            b"## Term\n\n### Definition\n\nMigrated.\n".as_slice(),
+        );
+    }
+
     #[test]
     fn ladder_invalid_manifest_validation_failure() {
         let fixture = fixture("generate-invalid-manifest");

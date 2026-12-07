@@ -202,7 +202,7 @@ fn stream2_finding(error: &Stream2Error) -> Finding {
 
 /// Converts a glossary-engine finding into the Appendix B envelope type
 /// (§11.7, AD-004): the `.draftsman/glossary.md:<line>` location.
-fn convert_glossary_finding(finding: &GlossaryFinding) -> Finding {
+pub fn convert_glossary_finding(finding: &GlossaryFinding) -> Finding {
     Finding::new(
         domain::GLOSSARY,
         finding.severity.as_str(),

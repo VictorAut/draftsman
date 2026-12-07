@@ -89,7 +89,7 @@ Observe relevant terminology and language use as part of normal project interact
 
 ### Evidence and established knowledge
 
-Provisional interpretations formed while working are never silently promoted into the authoritative glossary; they are distinguished from established knowledge until they are approved. Proposals to modify established knowledge are evidence-based: they state what was observed and where. Where new evidence conflicts with an existing entry, explain the discrepancy and challenge the established interpretation if the evidence warrants it, but the user's decision governs; it is never overridden.
+Provisional interpretations formed while working are never silently promoted into the authoritative glossary; they are distinguished from established knowledge until they are approved. Proposals to modify established knowledge are evidence-based: they state what was observed and where. Where new evidence conflicts with an existing entry, explain the discrepancy and challenge the established interpretation if the evidence warrants it, but the user's decision governs; it is never overridden. When proposing a deprecated entry whose replacement term contains a literal `$` or `|` (or a character that cannot appear in a generated Vale rule), surface that to the user at proposal time: the term will generate no substitution suggestion, only a plain existence alert.
 
 ### What requires approval
 

@@ -174,6 +174,13 @@ impl Generation {
             styles_path: None,
         }
     }
+
+    /// Sets the `styles_path` presence (Appendix B.1: present only when
+    /// Vale artefacts were in scope for the run).
+    pub fn with_styles_path(mut self, styles_path: Option<String>) -> Self {
+        self.styles_path = styles_path;
+        self
+    }
 }
 
 /// A per-artefact entry (Appendix B.3). `status` entries always carry
@@ -196,6 +203,10 @@ impl ArtefactEntry {
 
     pub fn path(&self) -> &str {
         &self.path
+    }
+
+    pub fn action(&self) -> &'static str {
+        self.action
     }
 
     pub fn state(&self) -> &'static str {

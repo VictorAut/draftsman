@@ -5,9 +5,11 @@ mod cli;
 mod commands;
 mod envelope;
 mod exit;
+mod generate;
 mod handshake;
 mod output;
 mod root;
+mod staging;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -28,9 +30,12 @@ fn main() -> ExitCode {
         Command::Validate(scope) => {
             commands::validate::run(scope.project_root.as_os_str(), scope.contract_range)
         }
-        Command::Generate(scope) => {
-            commands::generate::run(scope.project_root.as_os_str(), scope.contract_range)
-        }
+        Command::Generate(scope) => commands::generate::run(
+            scope.scope.project_root.as_os_str(),
+            scope.scope.contract_range,
+            scope.vale_styles_path,
+            scope.vale_discontinue,
+        ),
         Command::Status(scope) => {
             commands::status::run(scope.project_root.as_os_str(), scope.contract_range)
         }

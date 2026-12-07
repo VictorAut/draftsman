@@ -11,5 +11,6 @@ pub mod classify;
 pub mod engine;
 pub mod manifest_write;
 pub mod provider;
+pub mod rules;
 pub mod scope;
 pub mod write;

@@ -6,3 +6,20 @@ edition = "2024"
 [[bin]]
 name = "draftsman"
 path = "src/main.rs"
+
+[lib]
+name = "draftsman_core"
+path = "src/lib.rs"
+
+[dependencies]
+clap = { version = "4", default-features = false, features = [
+    "std",
+    "help",
+    "usage",
+    "error-context",
+    "derive",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "=0.10.9"
+unicode-normalization = "=0.1.22"

@@ -1,0 +1,68 @@
+---
+description: Investigate this project's terminology, propose a glossary, and initialise Draftsman governance after the user's approval. Guided mode: ask focused questions where material ambiguity exists, and support whole-glossary or per-entry review.
+---
+
+## Guided mode (the default)
+
+In this mode you investigate the project, prepare one consolidated proposal, and ask focused questions wherever material ambiguity exists. Support both granularities of review: the user may approve the proposal as a whole, or decide entry by entry. Keep questions few and concrete; each one should be answerable in a sentence and should change what you propose.
+
+## Investigation
+
+Investigate relevant project materials broadly and semantically before proposing anything. Relevant sources may include source code, identifiers and public interfaces, technical documentation and other prose, configuration and existing conventions, domain-specific project artefacts, and any materials the user explicitly points you at. Investigation is guided by semantic relevance, not by a predefined exclusion list, and the user may direct your attention towards specific sources or project areas at any time.
+
+Prioritise sources by relevance and authority. Keep direct observations distinct from your inferences, recommendations and uncertainties, and keep that distinction visible in the proposal: the user approves what the project knows, so they must be able to see which parts of your proposal are observed fact and which are your reading of the evidence.
+
+## Existing glossaries
+
+You may encounter an existing glossary or terminology document during investigation. Discovery does not imply adoption. Never silently adopt or replace an existing glossary; the user must explicitly direct you to use one as the basis for governance.
+
+When the user directs adoption, stage the discovered content as the candidate glossary outside `.draftsman/`, under the staging convention described in the handoff below. The original file stays untouched, the candidate is written into `.draftsman/glossary.md` only at the initialisation commit, and the staged candidate is validated like any other. A document in a non-conforming format (a table or a key-value glossary, for example) cannot be adopted directly: conversion into the glossary format is agent-proposed semantic work that requires the governance contract's approval workflow, and every converted entry is presented for approval like a newly proposed one.
+
+## The pre-write inventory
+
+Before writing any project artefact, inventory `.draftsman/` and `.draftsman-staging/`. Draftsman-named files are any content inside `.draftsman/`, plus marker-bearing adapter rule files. A same-named file elsewhere in the project (a `docs/glossary.md` or a web app's `manifest.json`, for example) is investigation material, not an ownership trigger.
+
+Three branches follow from what the inventory finds:
+
+- A valid initialised manifest exists. The project is already initialised: ask whether the user wants glossary maintenance or re-seeding, and handle the request under the approval rules of the loaded governance contract, never as first-time seeding. The three seeding modes apply to re-seeding unchanged. `governance.md` is never written in this branch.
+- Draftsman-named files exist without a valid initialised manifest (a partial or orphaned state). Explain what is present, including any populated `.draftsman-staging/` contents, which may hold the only recoverable copy of pre-existing canonical files. The user then chooses how to proceed: explicitly direct you to adopt an existing glossary as the basis for governance, have you remove the leftover files after explicit approval, or remove them manually. Nothing is silently overwritten or adopted. A pre-existing `governance.md` gets an explicit disposition on any re-initialisation from this state: retention (the default when it carries a recognisable governance-template marker) or replacement with the packaged default (the default for a marker-less file, with retention remaining an explicit choice). The difference between the existing file and the packaged default is presented. Persistent exemptions recorded in the existing file are user-authored content, not default template state. The inventory also covers marker-bearing adapter rule files outside `.draftsman/`; report them in the same choice flow.
+- No Draftsman-named files exist. Seeding proceeds normally; any populated `.draftsman-staging/` contents are still reported to the user before writing.
+
+## Nested workspaces
+
+When the opened workspace root looks like a subdirectory of an initialised project (a package directory inside a monorepo, for example), confirm with the user that the opened root is the intended project root before offering seeding. Seeding a nested root would create a second governance instance over content an enclosing project may already govern.
+
+## The proposal
+
+Complete the investigation before presenting the initial consolidated proposal. Never silently establish partial findings as authoritative project knowledge: what has not been investigated is labelled as such.
+
+The proposal explicitly notes that the default governance contract will be written, summarises its five fixed sections (applying the glossary; refresh and fail-closed obligations; exemptions; proposals, evidence and the approval workflow; protecting existing content and remediation authorisation), and states that approving the proposal covers that contract. This governance-contract note applies to first-time seeding only; re-seeding an initialised project is handled under the loaded contract's approval rules and never writes `governance.md`.
+
+Name every artefact the initialisation will create and where: `.draftsman/glossary.md`, `.draftsman/governance.md`, `.draftsman/manifest.json`, the platform's project rule file, and transient `.draftsman-staging/` scratch.
+
+When a proposed entry deprecates a term whose replacement contains a literal `$` or `|` (or a character that cannot appear in a generated Vale rule), surface that in the proposal: the term will generate no substitution suggestion, only a plain existence alert.
+
+The user may approve the proposal as a whole, accept or reject individual entries, amend individual entries, or request clarification or further investigation. Declining the default governance contract aborts seeding with no project artefacts written; custom governance content can be introduced only by post-initialisation, user-approved edits.
+
+If the investigation finds no terminology worth recording, report that and ask whether to initialise with an empty glossary or stop without initialising. The empty-result candidate glossary is the packaged default glossary skeleton, a parseable document with zero entries, so the committed file is the declared-empty case and never a bare or whitespace-only file.
+
+Governance activates only after the approved glossary and required artefacts have been successfully written and validated.
+
+## No persistent provisional state
+
+There is no provisional glossary file under `.draftsman/` or any other persistent project location, no approval database, no pending-entry registry and no resume mechanism. `.draftsman-staging/` is transient scratch: each flow cleans its own entries on success, and leftovers are reported when left populated. Unfinished seeding work is not persisted as project state; if seeding is interrupted, it is simply restarted from the beginning. Pedantic entry approvals accumulate in the conversation only, so an interrupted pedantic seed discards the accumulated review.
+
+## Handoff to initialisation
+
+The approved result is handed to the internal initialisation operation through the integration's transport helper, never by invoking a public command-line command, and never by hand-building the byte streams: the transport helper performs the length-prefixed framing, candidate glossary first and governance content second.
+
+The integration defines the platform-specific facts of this step: the platform's project rule file (its native location, name and marker contract) and the transport helper's invocation shape. Follow the integration's platform instructions for both.
+
+Work the step in this order:
+
+1. Stage the candidate glossary and the governance content as two files outside `.draftsman/`, under `.draftsman-staging/agent/`, each with a transport sidecar. Never stage transport content under `.draftsman/`.
+2. Create the platform's project rule file before the initialisation operation runs.
+3. Invoke the transport helper to hand both staged files to the internal initialisation operation. Pass the override parameter only after the orphan-state choice or a recovery approval, and pass the retention parameter only when the approved disposition was retention of the pre-existing governance file.
+4. Consume the operation's JSON envelope; never parse terminal prose.
+5. On success, clean your flow's own transport staging entries and report success, naming `.draftsman-staging/` once as transient scratch the user may exclude in their own `.gitignore` (the integration never modifies `.gitignore`).
+6. On failure, report the envelope's findings honestly, remove the platform rule file if the operation failed after creating it, and name the outcome: the project is not initialised unless the manifest was committed.

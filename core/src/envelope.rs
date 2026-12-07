@@ -176,13 +176,31 @@ impl Generation {
     }
 }
 
-/// A per-artefact entry (Appendix B.3). Declared now for the presence table;
-/// only ever serialised empty in this build.
+/// A per-artefact entry (Appendix B.3). `status` entries always carry
+/// `action: none`; `generate` reports the full state-machine vocabulary.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct ArtefactEntry {
     path: String,
     action: &'static str,
     state: &'static str,
+}
+
+impl ArtefactEntry {
+    pub fn new(path: impl Into<String>, action: &'static str, state: &'static str) -> Self {
+        ArtefactEntry {
+            path: path.into(),
+            action,
+            state,
+        }
+    }
+
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    pub fn state(&self) -> &'static str {
+        self.state
+    }
 }
 
 /// The Appendix B envelope. Field declaration order follows Appendix B's
@@ -261,6 +279,10 @@ impl Envelope {
     pub fn with_artefacts(mut self, artefacts: Vec<ArtefactEntry>) -> Self {
         self.artefacts = Some(artefacts);
         self
+    }
+
+    pub fn artefacts(&self) -> Option<&[ArtefactEntry]> {
+        self.artefacts.as_deref()
     }
 
     pub fn with_generation(mut self, generation: Generation) -> Self {

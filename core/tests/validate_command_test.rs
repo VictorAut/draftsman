@@ -67,7 +67,15 @@ fn run_human(root: &Path) -> (Option<i32>, String) {
 
 fn initialise(dir: &Path) {
     std::fs::create_dir_all(dir.join(".draftsman")).unwrap();
-    std::fs::write(dir.join(".draftsman/manifest.json"), b"{}\n").unwrap();
+    // A valid v1 manifest (§12.2): the manifest-present ladder branch.
+    std::fs::write(
+        dir.join(".draftsman/manifest.json"),
+        format!(
+            "{{\"schema_version\":1,\"initialised\":{{\"state\":true,\"glossary_schema_version\":1}},\"generator_version\":1,\"glossary_hash\":\"{}\",\"artefacts\":[]}}\n",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        ),
+    )
+    .unwrap();
 }
 
 fn write_glossary(dir: &Path, content: &str) {

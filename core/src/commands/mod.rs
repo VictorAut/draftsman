@@ -1,6 +1,7 @@
 //! Shared command prelude and per-command bodies (architecture §11.5,
 //! §11.8 step 1, §14.2).
 
+pub mod codes;
 pub mod generate;
 pub mod internal;
 pub mod status;
@@ -74,6 +75,20 @@ pub fn non_regular_manifest_finding(path: &Path) -> Finding {
         "NON_REGULAR_CANONICAL_PATH",
         format!(
             "the manifest path is not a regular file (a directory or symbolic link): {}",
+            path.display()
+        ),
+    )
+}
+
+/// The `filesystem`-domain error finding for a non-regular canonical path
+/// a command observes (§11.5 edge 7): the message names the path.
+pub fn non_regular_canonical_path_finding(path: &Path) -> Finding {
+    Finding::new(
+        domain::FILESYSTEM,
+        severity::ERROR,
+        "NON_REGULAR_CANONICAL_PATH",
+        format!(
+            "the canonical path is not a regular file (a directory or symbolic link): {}",
             path.display()
         ),
     )

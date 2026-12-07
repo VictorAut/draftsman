@@ -9,9 +9,10 @@ use std::path::Path;
 
 use draftsman_core::glossary::{GlossaryFinding, codes, validate_glossary};
 
+use crate::commands::codes as commands_codes;
 use crate::commands::{
-    Context, ManifestProbe, Run, failure_envelope, human, non_regular_manifest_finding,
-    not_initialised_finding, prelude, unreadable_manifest_finding,
+    Context, ManifestProbe, Run, failure_envelope, human, non_regular_canonical_path_finding,
+    non_regular_manifest_finding, not_initialised_finding, prelude, unreadable_manifest_finding,
 };
 use crate::envelope::{Envelope, Finding, domain, severity};
 use crate::exit::ExitCategory;
@@ -49,7 +50,6 @@ fn body(context: Context) -> Envelope {
     let root_text = context.root.to_string_lossy().into_owned();
     let draftsman = context.root.join(".draftsman");
     let manifest = draftsman.join("manifest.json");
-    let glossary = draftsman.join("glossary.md");
 
     // First, the `.draftsman/` directory itself must be a regular
     // directory (§11.5 edge 7); when it is absent the project is not
@@ -85,7 +85,7 @@ fn body(context: Context) -> Envelope {
                 Some(context.root),
                 ExitCategory::OperationalFailure,
                 true,
-                vec![non_regular_path_finding(&draftsman)],
+                vec![non_regular_canonical_path_finding(&draftsman)],
             );
         }
         Ok(_) => {}
@@ -111,12 +111,11 @@ fn body(context: Context) -> Envelope {
             vec![unreadable_manifest_finding(&manifest)],
         ),
         ManifestProbe::Present => {
-            let mut findings = Vec::new();
-
-            // A present manifest that reads but is not a JSON object
-            // is a manifest-domain warning; validate proceeds to the
-            // glossary regardless (§11.7). A read failure is edge 6.
-            match std::fs::read_to_string(&manifest) {
+            // The manifest bytes are assessed (§12.2's parse-and-schema
+            // property: no filesystem access in validity) and the findings
+            // emitted per §11.7; the glossary ladder then runs with the
+            // initialisation claim the assessment yields.
+            let bytes = match std::fs::read(&manifest) {
                 Err(_) => {
                     return failure_envelope(
                         "validate",
@@ -126,75 +125,154 @@ fn body(context: Context) -> Envelope {
                         vec![unreadable_manifest_finding(&manifest)],
                     );
                 }
-                Ok(text) => {
-                    let parsed: Result<serde_json::Value, _> = serde_json::from_str(&text);
-                    match parsed {
-                        Ok(value) if value.is_object() => {}
-                        _ => findings.push(Finding::new(
-                            domain::MANIFEST,
-                            severity::WARNING,
-                            codes::INVALID_MANIFEST,
-                            "the manifest is present but is not a parseable JSON object; its full validity is not assessed in this build",
-                        )),
-                    }
-                }
-            }
-
-            // Then the glossary.
-            match probe_path(&glossary) {
-                PathState::Absent => {
-                    // §11.5 edge 4, in the fail-safe direction: with a
-                    // manifest file present, a missing glossary is reported.
-                    findings.push(Finding::new(
-                        domain::GLOSSARY,
-                        severity::ERROR,
-                        codes::MISSING_GLOSSARY,
-                        format!("the canonical glossary is missing: {}", glossary.display()),
-                    ));
-                }
-                PathState::NotRegular => {
-                    findings.push(non_regular_path_finding(&glossary));
-                }
-                PathState::Error => {
-                    findings.push(Finding::new(
-                        domain::FILESYSTEM,
-                        severity::ERROR,
-                        codes::GLOSSARY_UNREADABLE,
-                        format!("the glossary cannot be read: {}", glossary.display()),
-                    ));
-                }
-                PathState::Ok => match std::fs::read(&glossary) {
-                    Err(_) => findings.push(Finding::new(
-                        domain::FILESYSTEM,
-                        severity::ERROR,
-                        codes::GLOSSARY_UNREADABLE,
-                        format!("the glossary cannot be read: {}", glossary.display()),
-                    )),
-                    Ok(bytes) => {
-                        let (_, engine_findings) = validate_glossary(&bytes);
-                        findings.extend(engine_findings.iter().map(convert_finding));
-                    }
-                },
-            }
-
-            // Finally, the exit category (§11.5's fixed precedence).
-            envelope_for("validate", Some(context.root), findings)
+                Ok(bytes) => bytes,
+            };
+            let assessment = draftsman_core::manifest::assess(&bytes);
+            body_with_assessment(context, &assessment)
         }
     }
 }
 
-/// The `filesystem`-domain error finding for a non-regular canonical path
-/// validate reads (§11.5 edge 7).
-fn non_regular_path_finding(path: &Path) -> Finding {
-    Finding::new(
-        domain::FILESYSTEM,
-        severity::ERROR,
-        "NON_REGULAR_CANONICAL_PATH",
-        format!(
-            "the canonical path is not a regular file (a directory or symbolic link): {}",
-            path.display()
-        ),
-    )
+/// The manifest-present body, driven by an assessment. This is the seam
+/// the version-gate mappings are tested through: the caller supplies the
+/// assessment, so states the shipped registry cannot produce
+/// (migration-gated) are reachable in tests.
+fn body_with_assessment(
+    context: Context,
+    assessment: &draftsman_core::manifest::Assessment,
+) -> Envelope {
+    let draftsman = context.root.join(".draftsman");
+    let glossary = draftsman.join("glossary.md");
+    let mut findings = Vec::new();
+
+    // The manifest-assessment findings (§11.7): manifest problems are
+    // warnings, the version-gated states informational — validate never
+    // fails on them. Returns whether the project counts as initialised.
+    let initialised = match &assessment.state {
+        draftsman_core::manifest::ManifestState::NotAnObject => {
+            findings.push(Finding::new(
+                domain::MANIFEST,
+                severity::WARNING,
+                codes::INVALID_MANIFEST,
+                "the manifest is present but is not a parseable JSON object",
+            ));
+            false
+        }
+        draftsman_core::manifest::ManifestState::ShapeInvalid { problems } => {
+            let named = problems
+                .iter()
+                .map(std::string::ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("; ");
+            findings.push(Finding::new(
+                domain::MANIFEST,
+                severity::WARNING,
+                codes::INVALID_MANIFEST,
+                format!("the manifest is not valid: {named}"),
+            ));
+            false
+        }
+        draftsman_core::manifest::ManifestState::UnknownOlder { recorded } => {
+            findings.push(Finding::new(
+                domain::MANIFEST,
+                severity::WARNING,
+                commands_codes::UNKNOWN_SCHEMA_VERSION,
+                format!(
+                    "the manifest's schema version {recorded} is older than the oldest version this core can assess; the project is not initialised for this core and needs recovery"
+                ),
+            ));
+            false
+        }
+        draftsman_core::manifest::ManifestState::MigrationGated {
+            recorded,
+            supported,
+        } => {
+            findings.push(Finding::new(
+                domain::MANIFEST,
+                severity::INFO,
+                commands_codes::MIGRATION_GATED,
+                format!(
+                    "the manifest's schema version {recorded} is older than this core's supported version {supported}; mutations are gated behind the approved migration"
+                ),
+            ));
+            true
+        }
+        state @ draftsman_core::manifest::ManifestState::NewerSchema { .. } => {
+            let draftsman_core::manifest::ManifestState::NewerSchema {
+                recorded,
+                supported,
+            } = state
+            else {
+                unreachable!("matched above");
+            };
+            findings.push(Finding::new(
+                domain::MANIFEST,
+                severity::INFO,
+                commands_codes::SCHEMA_VERSION_NEWER,
+                format!(
+                    "the manifest's schema version {recorded} is newer than this core's supported version {supported}"
+                ),
+            ));
+            let initialised = assessment.is_initialised();
+            if !initialised {
+                findings.push(Finding::new(
+                    domain::MANIFEST,
+                    severity::WARNING,
+                    codes::INVALID_MANIFEST,
+                    "the newer-schema manifest does not have the shape of an initialised project",
+                ));
+            }
+            initialised
+        }
+        draftsman_core::manifest::ManifestState::Valid { .. } => true,
+        // The probe classified the manifest as present; the ladder handles
+        // the absent and I/O states before the assessment.
+        draftsman_core::manifest::ManifestState::Absent
+        | draftsman_core::manifest::ManifestState::Unreadable => false,
+    };
+
+    // Then the glossary. The missing-glossary condition (§11.5 edge 4) is
+    // "the manifest assesses as initialised": a shape-invalid,
+    // not-an-object or unknown-older manifest is not an initialised
+    // project, so its manifest finding is the sole carrier.
+    match probe_path(&glossary) {
+        PathState::Absent => {
+            if initialised {
+                findings.push(Finding::new(
+                    domain::GLOSSARY,
+                    severity::ERROR,
+                    codes::MISSING_GLOSSARY,
+                    format!("the canonical glossary is missing: {}", glossary.display()),
+                ));
+            }
+        }
+        PathState::NotRegular => {
+            findings.push(non_regular_canonical_path_finding(&glossary));
+        }
+        PathState::Error => {
+            findings.push(Finding::new(
+                domain::FILESYSTEM,
+                severity::ERROR,
+                codes::GLOSSARY_UNREADABLE,
+                format!("the glossary cannot be read: {}", glossary.display()),
+            ));
+        }
+        PathState::Ok => match std::fs::read(&glossary) {
+            Err(_) => findings.push(Finding::new(
+                domain::FILESYSTEM,
+                severity::ERROR,
+                codes::GLOSSARY_UNREADABLE,
+                format!("the glossary cannot be read: {}", glossary.display()),
+            )),
+            Ok(bytes) => {
+                let (_, engine_findings) = validate_glossary(&bytes);
+                findings.extend(engine_findings.iter().map(convert_finding));
+            }
+        },
+    }
+
+    // Finally, the exit category (§11.5's fixed precedence).
+    envelope_for("validate", Some(context.root), findings)
 }
 
 /// Converts a glossary-engine finding into the Appendix B envelope type
@@ -251,11 +329,31 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
+    const GLOSSARY_HASH: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
     fn fixture(label: &str) -> std::path::PathBuf {
         let dir = unique_dir(label);
         fs::create_dir_all(dir.join(".draftsman")).unwrap();
-        fs::write(dir.join(".draftsman/manifest.json"), b"{}\n").unwrap();
+        // A valid v1 manifest: the ladder's manifest-present branch.
+        fs::write(
+            dir.join(".draftsman/manifest.json"),
+            valid_manifest_json().as_bytes(),
+        )
+        .unwrap();
         dir
+    }
+
+    /// A valid v1 manifest (§12.2): the fixture the manifest-present
+    /// branch starts from.
+    fn valid_manifest_json() -> String {
+        serde_json::json!({
+            "schema_version": 1,
+            "initialised": {"state": true, "glossary_schema_version": 1},
+            "generator_version": 1,
+            "glossary_hash": GLOSSARY_HASH,
+            "artefacts": []
+        })
+        .to_string()
     }
 
     fn write_glossary(dir: &std::path::Path, content: &str) {
@@ -630,5 +728,173 @@ mod tests {
         let finding = &run.envelope.findings()[0];
         assert_eq!(finding.domain(), "glossary");
         assert_eq!(finding.code(), "INVALID_ENCODING");
+    }
+
+    // --- Version-gate mappings (§12.2 rules 3–5, §11.7) ---
+
+    /// A stub v0 predecessor validator for the injected registry: the
+    /// shipped v1 registry has no migration-gated versions, so the state's
+    /// command mapping is exercised through registry injection.
+    fn stub_v0_accept(
+        _value: &serde_json::Value,
+    ) -> Result<(), Vec<draftsman_core::manifest::ManifestProblem>> {
+        Ok(())
+    }
+
+    static TEST_REGISTRY: draftsman_core::manifest::ValidatorRegistry =
+        draftsman_core::manifest::ValidatorRegistry {
+            validators: &[(0, stub_v0_accept)],
+        };
+
+    /// Drives the manifest-present body directly with an assessment, so
+    /// states the shipped registry cannot produce are reachable.
+    fn validated_with(
+        fixture: &std::path::Path,
+        assessment: &draftsman_core::manifest::Assessment,
+    ) -> Envelope {
+        body_with_assessment(
+            Context {
+                root: fixture.to_path_buf(),
+                probe: ManifestProbe::Present,
+            },
+            assessment,
+        )
+    }
+
+    fn write_manifest_content(fixture: &std::path::Path, content: &str) {
+        fs::write(fixture.join(".draftsman/manifest.json"), content).unwrap();
+    }
+
+    #[test]
+    fn validate_ladder_migration_gated_informational() {
+        let fixture = fixture("validate-migration-gated");
+        write_manifest_content(
+            &fixture,
+            serde_json::json!({
+                "schema_version": 0,
+                "initialised": {"state": true, "glossary_schema_version": 1},
+                "generator_version": 1,
+                "glossary_hash": GLOSSARY_HASH,
+                "artefacts": []
+            })
+            .to_string()
+            .as_str(),
+        );
+        let bytes = fs::read(fixture.join(".draftsman/manifest.json")).unwrap();
+        let assessment = draftsman_core::manifest::assess_with_registry(&bytes, &TEST_REGISTRY);
+        assert_eq!(
+            assessment.state,
+            draftsman_core::manifest::ManifestState::MigrationGated {
+                recorded: 0,
+                supported: 1
+            }
+        );
+        // Informational finding; the glossary proceeds: with no glossary
+        // file, the missing-glossary error still applies (the project is
+        // initialised).
+        let envelope = validated_with(&fixture, &assessment);
+        let findings = envelope.findings();
+        assert_eq!(findings.len(), 2);
+        assert_eq!(findings[0].severity(), "info");
+        assert_eq!(findings[0].code(), "MIGRATION_GATED");
+        assert_eq!(findings[1].code(), "MISSING_GLOSSARY");
+        assert_eq!(envelope.exit_category(), ExitCategory::ValidationFailure);
+    }
+
+    #[test]
+    fn validate_ladder_generator_gated_no_finding_succeeds() {
+        // Staleness is not validity: a manifest recorded by a newer core
+        // yields no manifest finding and validate succeeds (the mutation
+        // refusal is the mutating commands' precondition mapping).
+        let fixture = fixture("validate-generator-gated");
+        write_manifest_content(
+            &fixture,
+            serde_json::json!({
+                "schema_version": 1,
+                "initialised": {"state": true, "glossary_schema_version": 1},
+                "generator_version": 2,
+                "glossary_hash": GLOSSARY_HASH,
+                "artefacts": []
+            })
+            .to_string()
+            .as_str(),
+        );
+        write_glossary(&fixture, "## Term\n\n### Definition\n\nText.\n");
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "success");
+        assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
+        assert!(run.envelope.findings().is_empty());
+    }
+
+    #[test]
+    fn validate_newer_schema_informational_never_fails() {
+        let fixture = fixture("validate-newer");
+        write_manifest_content(
+            &fixture,
+            serde_json::json!({
+                "schema_version": 2,
+                "initialised": {"state": true, "glossary_schema_version": 1},
+                "generator_version": 1,
+                "glossary_hash": GLOSSARY_HASH,
+                "artefacts": []
+            })
+            .to_string()
+            .as_str(),
+        );
+        write_glossary(&fixture, "## Term\n\n### Definition\n\nText.\n");
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "success");
+        assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
+        let findings = run.envelope.findings();
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].severity(), "info");
+        assert_eq!(findings[0].code(), "SCHEMA_VERSION_NEWER");
+    }
+
+    #[test]
+    fn validate_unknown_older_schema_warning_never_fails() {
+        let fixture = fixture("validate-unknown-older");
+        write_manifest_content(
+            &fixture,
+            serde_json::json!({
+                "schema_version": 0,
+                "initialised": {"state": true},
+                "generator_version": 1,
+                "glossary_hash": GLOSSARY_HASH,
+                "artefacts": []
+            })
+            .to_string()
+            .as_str(),
+        );
+        write_glossary(&fixture, "## Term\n\n### Definition\n\nText.\n");
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "success");
+        let findings = run.envelope.findings();
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].severity(), "warning");
+        assert_eq!(findings[0].code(), "UNKNOWN_SCHEMA_VERSION");
+    }
+
+    #[test]
+    fn a_shape_invalid_manifest_does_not_claim_initialisation() {
+        // §11.5 edge 4's scope is an initialised project: with a
+        // shape-invalid manifest the manifest finding is the sole carrier
+        // and `MISSING_GLOSSARY` is not emitted, even when the glossary is
+        // missing.
+        let fixture = unique_dir("validate-invalid-no-glossary");
+        fs::create_dir_all(fixture.join(".draftsman")).unwrap();
+        fs::write(fixture.join(".draftsman/manifest.json"), b"{}\n").unwrap();
+        let run = run(fixture.as_os_str(), None);
+        assert_eq!(run.envelope.outcome().as_str(), "success");
+        let findings = run.envelope.findings();
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].code(), "INVALID_MANIFEST");
+        assert_eq!(findings[0].severity(), "warning");
+        assert!(
+            !findings
+                .iter()
+                .any(|finding| finding.code() == "MISSING_GLOSSARY"),
+            "the project is not initialised, so edge 4 does not apply"
+        );
     }
 }

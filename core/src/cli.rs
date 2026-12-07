@@ -75,6 +75,22 @@ pub struct InitScope {
     pub retain_governance: bool,
 }
 
+/// The `migrate` arguments (§15.3): the positional canonical paths naming
+/// the canonical files in place — the operation's file scope handed over
+/// explicitly — plus the shared project scope. The subcommand is hidden;
+/// these arguments never appear in help output.
+#[derive(Debug, Args)]
+pub struct MigrateScope {
+    /// The canonical files in place, each resolving to one of the three
+    /// canonical paths under the project root; never staged copies, never
+    /// standard input.
+    #[arg(value_name = "canonical-path", required = true, num_args(1..))]
+    pub paths: Vec<PathBuf>,
+
+    #[command(flatten)]
+    pub scope: ProjectScope,
+}
+
 /// The `verify` arguments (§9.3): the staged pre-edit copy — verify's single
 /// primary operand — plus the shared project scope.
 #[derive(Debug, Args)]
@@ -127,7 +143,7 @@ pub enum Command {
 
     /// Internal approved-migration operation (not part of the public surface).
     #[command(name = "migrate", hide = true)]
-    Migrate(ProjectScope),
+    Migrate(MigrateScope),
 
     /// Internal glossary-verification operation (not part of the public surface).
     #[command(name = "verify", hide = true)]
@@ -448,6 +464,36 @@ mod tests {
                 .unwrap_err();
             assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{bad}");
         }
+    }
+
+    #[test]
+    fn migrate_parses_the_positional_canonical_paths() {
+        let cli = Cli::try_parse_from([
+            "draftsman",
+            "migrate",
+            ".draftsman/manifest.json",
+            ".draftsman/glossary.md",
+            "--project-root",
+            "/p",
+        ])
+        .expect("valid invocation");
+        match cli.command {
+            Command::Migrate(scope) => {
+                assert_eq!(scope.paths.len(), 2);
+                assert_eq!(scope.paths[0].to_str(), Some(".draftsman/manifest.json"));
+                assert_eq!(scope.paths[1].to_str(), Some(".draftsman/glossary.md"));
+                assert_eq!(scope.scope.project_root.to_str(), Some("/p"));
+                assert_eq!(scope.scope.contract_range, None);
+            }
+            _ => panic!("wrong command parsed"),
+        }
+    }
+
+    #[test]
+    fn migrate_requires_at_least_one_canonical_path() {
+        let error =
+            Cli::try_parse_from(["draftsman", "migrate", "--project-root", "/p"]).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::MissingRequiredArgument);
     }
 
     #[test]

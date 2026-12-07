@@ -1,18 +1,18 @@
 //! The hidden internal subcommands (architecture §8.4, §15.3): `init`
-//! runs the staged, manifest-last initialisation engine; `migrate` is the
-//! honest not-implemented boundary, replaced by its own later capability.
-//! The `verify` operation (§9.3) has its own module.
+//! runs the staged, manifest-last initialisation engine; `migrate` runs
+//! the approved-migration engine with the shipped registry and the shipped
+//! (empty) migration table; the `verify` operation (§9.3) has its own
+//! module.
 
 use std::ffi::OsStr;
 use std::io;
 use std::time::Duration;
 
-use draftsman_core::init::write::FailurePoint;
+use draftsman_core::init::write::FailurePoint as InitFailurePoint;
 use draftsman_core::init::{InitParams, run as run_init_engine};
+use draftsman_core::migrate::{self, MIGRATIONS, MigrateDeps, MigrateParams};
 
-use crate::commands::{
-    Run, compatibility, failure_envelope, human, not_implemented_finding, prelude,
-};
+use crate::commands::{Run, compatibility, human, prelude};
 use crate::envelope::Envelope;
 use crate::exit::ExitCategory;
 use crate::handshake::ContractRange;
@@ -58,7 +58,7 @@ pub fn run_init(
         override_,
         retention: retain_governance,
         trailing_budget: TRAILING_READ_BUDGET,
-        failure_point: FailurePoint::None,
+        failure_point: InitFailurePoint::None,
     };
     let outcome = run_init_engine(params);
     let root_text = context.root.to_string_lossy().into_owned();
@@ -70,19 +70,37 @@ pub fn run_init(
     human(&envelope)
 }
 
-/// The `migrate` body: the honest not-implemented boundary (§15.3).
-pub fn run_migrate(raw_root: &OsStr, range: Option<ContractRange>) -> Run {
+/// The `migrate` body (§15.3): the shared prelude, then the
+/// approved-migration engine with the shipped validator registry, the
+/// shipped (empty) migration table and no injected failure. The engine's
+/// injection seam exists only at its own API — the command layer has no
+/// injection path, so the shipped binary can never perform a migration.
+pub fn run_migrate(
+    paths: &[std::path::PathBuf],
+    raw_root: &OsStr,
+    range: Option<ContractRange>,
+) -> Run {
     let context = match prelude("migrate", raw_root, range) {
         Ok(context) => context,
         Err(envelope) => return human(&envelope),
     };
-    let envelope = failure_envelope(
-        "migrate",
-        Some(context.root),
-        ExitCategory::OperationalFailure,
-        true,
-        vec![not_implemented_finding("migrate")],
-    );
+    let verdict = range.is_none_or(|r| r.verdict());
+    let params = MigrateParams {
+        root: context.root.clone(),
+        inputs: paths.to_vec(),
+    };
+    let deps = MigrateDeps {
+        registry: draftsman_core::manifest::registry::shipped(),
+        steps: MIGRATIONS,
+        failure: migrate::FailurePoint::None,
+    };
+    let outcome = migrate::run(&params, &deps);
+    let root_text = context.root.to_string_lossy().into_owned();
+    let envelope = match outcome.exit {
+        ExitCategory::Success => Envelope::success("migrate", Some(root_text), outcome.findings),
+        category => Envelope::failure("migrate", Some(root_text), category, outcome.findings),
+    }
+    .with_compatibility(compatibility(verdict));
     human(&envelope)
 }
 
@@ -92,15 +110,19 @@ mod tests {
     use crate::commands::tests::unique_dir;
 
     #[test]
-    fn migrate_runs_the_prelude_and_reports_not_implemented() {
+    fn migrate_reports_a_missing_named_manifest_input() {
+        // The manifest is always a named input; on a project without one
+        // the pinned missing-input refusal is the first finding.
         let fixture = unique_dir("internal-migrate");
-        let run = run_migrate(fixture.as_os_str(), None);
+        let manifest = fixture.join(".draftsman/manifest.json");
+        let run = run_migrate(std::slice::from_ref(&manifest), fixture.as_os_str(), None);
         assert_eq!(run.envelope.command(), "migrate");
         assert_eq!(
             run.envelope.exit_category(),
-            ExitCategory::OperationalFailure
+            ExitCategory::InvocationFailure
         );
-        assert_eq!(run.envelope.findings()[0].code(), "NOT_IMPLEMENTED");
+        assert_eq!(run.envelope.findings()[0].code(), "MIGRATION_INPUT_MISSING");
+        assert_eq!(run.envelope.findings()[0].domain(), "manifest");
         assert_eq!(run.envelope.project_root(), fixture.to_str());
         let value = serde_json::to_value(&run.envelope).unwrap();
         // Presence table: compatibility present, artefacts and generation absent.
@@ -112,7 +134,11 @@ mod tests {
     #[test]
     fn migrate_still_fails_the_handshake() {
         let fixture = unique_dir("internal-handshake");
-        let run = run_migrate(fixture.as_os_str(), Some(ContractRange { min: 2, max: 3 }));
+        let run = run_migrate(
+            &[fixture.join(".draftsman/manifest.json")],
+            fixture.as_os_str(),
+            Some(ContractRange { min: 2, max: 3 }),
+        );
         assert_eq!(
             run.envelope.exit_category(),
             ExitCategory::InvocationFailure

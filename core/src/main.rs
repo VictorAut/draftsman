@@ -47,9 +47,11 @@ fn main() -> ExitCode {
             scope.override_,
             scope.retain_governance,
         ),
-        Command::Migrate(scope) => {
-            commands::internal::run_migrate(scope.project_root.as_os_str(), scope.contract_range)
-        }
+        Command::Migrate(scope) => commands::internal::run_migrate(
+            &scope.paths,
+            scope.scope.project_root.as_os_str(),
+            scope.scope.contract_range,
+        ),
         Command::Verify(scope) => commands::verify::run(
             &scope.staged_copy,
             scope.scope.project_root.as_os_str(),

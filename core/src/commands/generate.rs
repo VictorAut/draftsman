@@ -17,7 +17,7 @@ use crate::commands::{
 use crate::envelope::{Envelope, Finding, Generation, domain, severity};
 use crate::exit::ExitCategory;
 use crate::generate::engine::{EngineInput, EngineReport, GenerateParams};
-use crate::generate::provider::EmptyRuleProvider;
+use crate::generate::rules::ValeRuleProvider;
 use crate::generate::write::FailurePoint;
 use crate::handshake::ContractRange;
 
@@ -329,7 +329,7 @@ fn body_with_assessment(
     };
     let report = crate::generate::engine::run(EngineInput {
         params: &params,
-        provider: &EmptyRuleProvider,
+        provider: &ValeRuleProvider,
         manifest: &manifest_value,
         manifest_bytes,
         document: &document,

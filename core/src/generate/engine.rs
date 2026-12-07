@@ -173,8 +173,15 @@ struct ArtefactResult {
 /// fresh from the known fields (§12.2, §15.1's additive rule).
 enum RecordDisposition {
     Verbatim,
-    Fresh { path: String, expected_hash: String },
+    Fresh {
+        path: String,
+        expected_hash: String,
+    },
     Dropped,
+    /// A blocked artefact with no record to keep: it is neither written nor
+    /// adopted, so it contributes no manifest record (§11.8's recording
+    /// rule; §13.2 records only what the run actually created).
+    Unrecorded,
 }
 
 /// The filesystem action the run performs for one artefact.
@@ -1039,7 +1046,11 @@ impl<'a> Engine<'a> {
             ));
         }
         let record = match effect {
-            ManifestEffect::KeepVerbatim => RecordDisposition::Verbatim,
+            // A blocked intended-but-unrecorded path has no record to keep:
+            // the artefact is neither written nor adopted, so it
+            // contributes no manifest record (§11.8, §13.2). It is reported
+            // through its finding and `artefacts[]` entry only.
+            ManifestEffect::KeepVerbatim => RecordDisposition::Unrecorded,
             ManifestEffect::Drop => RecordDisposition::Dropped,
             ManifestEffect::Update { expected_hash } | ManifestEffect::Write { expected_hash } => {
                 RecordDisposition::Fresh {
@@ -1442,14 +1453,16 @@ impl<'a> Engine<'a> {
         for result in results {
             classified.insert(result.path.clone());
             match &result.record {
-                RecordDisposition::Verbatim => match raw_by_path.get(&result.path) {
-                    Some(raw) => sources.push(RecordSource::Verbatim(raw)),
-                    None => sources.push(RecordSource::Fresh {
-                        path: result.path.clone(),
-                        expected_hash: String::new(),
-                        kind: "vale-rule".to_string(),
-                    }),
-                },
+                RecordDisposition::Verbatim => {
+                    // Every verbatim-kept result corresponds to a record in
+                    // the manifest (a current, retained-conflict, blocked
+                    // non-regular or unknown-kind record); the lookup cannot
+                    // fail.
+                    let raw = raw_by_path
+                        .get(&result.path)
+                        .expect("a verbatim-kept artefact must correspond to a manifest record");
+                    sources.push(RecordSource::Verbatim(raw));
+                }
                 RecordDisposition::Fresh {
                     path,
                     expected_hash,
@@ -1459,6 +1472,9 @@ impl<'a> Engine<'a> {
                     kind: "vale-rule".to_string(),
                 }),
                 RecordDisposition::Dropped => {}
+                // A blocked unrecorded artefact contributes no record
+                // (§11.8, §13.2).
+                RecordDisposition::Unrecorded => {}
             }
         }
         // Records the classification did not visit (defensive; every
@@ -1637,7 +1653,7 @@ fn obsolete_result(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generate::provider::EmptyRuleProvider;
+    use crate::generate::rules::ValeRuleProvider;
     use draftsman_core::glossary::validate_glossary;
     use draftsman_core::manifest::{assess, sha256_hex};
     use serde_json::json;
@@ -1850,7 +1866,7 @@ mod tests {
             &setup,
             None,
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert_eq!(error_findings(&report).len(), 1);
@@ -1884,7 +1900,7 @@ mod tests {
             &setup,
             None,
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         let error = &error_findings(&report)[0];
@@ -1916,7 +1932,7 @@ mod tests {
             &setup,
             None,
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         let error = &error_findings(&report)[0];
@@ -1944,7 +1960,7 @@ mod tests {
             &setup,
             None,
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         let error = &error_findings(&report)[0];
@@ -1975,7 +1991,7 @@ mod tests {
             &setup,
             None,
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert_eq!(
@@ -2248,7 +2264,7 @@ mod tests {
             &setup,
             None,
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert_eq!(report.artefacts[0].state(), "current");
@@ -2285,7 +2301,7 @@ mod tests {
             &setup,
             None,
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert_eq!(report.artefacts[0].state(), "modified");
@@ -2316,7 +2332,7 @@ mod tests {
             &setup,
             None,
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert_eq!(report.artefacts[0].state(), "missing");
@@ -2514,7 +2530,7 @@ mod tests {
             &setup,
             None,
             true,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert!(error_findings(&report).is_empty());
@@ -2551,7 +2567,7 @@ mod tests {
             &setup,
             None,
             true,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         // Retained conflicts are warnings: the run completes successfully,
@@ -2586,7 +2602,7 @@ mod tests {
             &setup,
             None,
             true,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert!(error_findings(&report).is_empty());
@@ -2615,7 +2631,7 @@ mod tests {
             &setup,
             None,
             true,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert!(error_findings(&report).is_empty());
@@ -2637,7 +2653,7 @@ mod tests {
             &setup,
             None,
             true,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert!(error_findings(&report).is_empty());
@@ -2674,7 +2690,7 @@ mod tests {
             &setup,
             None,
             true,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert!(!tree.root.join("styles/Draftsman").exists());
@@ -2707,7 +2723,7 @@ mod tests {
             &setup,
             None,
             true,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         // The escape is an error-severity manifest finding.
@@ -2758,7 +2774,7 @@ mod tests {
             &setup,
             None,
             true,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert!(error_findings(&report).is_empty());
@@ -2796,7 +2812,7 @@ mod tests {
             &setup,
             None,
             true,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         // The exclusion is an error-severity manifest finding naming the
@@ -2856,7 +2872,7 @@ mod tests {
             &setup,
             None,
             true,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         // The escape skip is reported, then the walk error aborts the run.
@@ -2898,7 +2914,7 @@ mod tests {
             &setup,
             None,
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert!(error_findings(&report).is_empty());
@@ -3248,7 +3264,7 @@ mod tests {
             &setup,
             None,
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert!(error_findings(&report).is_empty());
@@ -3274,7 +3290,7 @@ mod tests {
             &setup,
             Some("styles"),
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert!(error_findings(&report).is_empty());
@@ -3310,7 +3326,7 @@ mod tests {
             &setup,
             None,
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert!(
@@ -3345,7 +3361,7 @@ mod tests {
             &setup,
             None,
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert!(error_findings(&report).is_empty());
@@ -3413,7 +3429,7 @@ mod tests {
             &setup,
             None,
             false,
-            &EmptyRuleProvider,
+            &ValeRuleProvider,
             FailurePoint::None,
         );
         assert!(error_findings(&report).is_empty());
@@ -3453,6 +3469,54 @@ mod tests {
             fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
             b"user content"
         );
+        cleanup(&tree.root);
+    }
+
+    #[test]
+    fn blocked_unrecorded_artefact_contributes_no_manifest_record() {
+        // A creation run whose planned path is pre-occupied by a foreign
+        // user file blocks the artefact (warning, `blocked`/`missing`) and
+        // records only what it actually created: no record for the blocked
+        // path, and the manifest stays valid (§11.8's recording rule,
+        // §13.2's recording clause, §12.2's validity).
+        let tree = Tree::new("blocked-no-record");
+        fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
+        fs::write(tree.root.join("styles/Draftsman/A.yml"), b"user content").unwrap();
+        let setup = tree.setup();
+        let provider = FixedProvider(vec![planned("A.yml", CONTENT_A)]);
+        let report = drive(
+            &tree,
+            &setup,
+            Some("styles"),
+            false,
+            &provider,
+            FailurePoint::None,
+        );
+        assert!(error_findings(&report).is_empty());
+        assert_eq!(report.artefacts[0].path(), "styles/Draftsman/A.yml");
+        assert_eq!(report.artefacts[0].action(), "blocked");
+        assert_eq!(report.artefacts[0].state(), "missing");
+        assert_eq!(
+            fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
+            b"user content",
+            "the foreign file is never touched"
+        );
+        let updated = tree.manifest_value();
+        assert_eq!(updated["vale"]["styles_path"], "styles");
+        assert_eq!(
+            updated["artefacts"],
+            json!([]),
+            "the blocked artefact contributes no record"
+        );
+        // The manifest record shape stays valid: the hash is a real
+        // digest-shaped string everywhere.
+        for record in updated["artefacts"].as_array().unwrap() {
+            assert_eq!(
+                record["expected_hash"].as_str().unwrap().len(),
+                64,
+                "every written record carries a full hash: {record:?}"
+            );
+        }
         cleanup(&tree.root);
     }
 

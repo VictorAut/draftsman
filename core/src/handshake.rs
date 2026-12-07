@@ -15,7 +15,7 @@ pub const MANIFEST_SCHEMA_VERSION: u64 = 1;
 /// of truth in the glossary engine's Unicode 15 module, so the reported
 /// value cannot disagree with the NFC tables in force (A.4).
 pub fn unicode_version() -> String {
-    draftsman_core::glossary::unicode15::unicode_version_string()
+    crate::glossary::unicode15::unicode_version_string()
 }
 
 /// A malformed contract-range argument.

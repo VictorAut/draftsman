@@ -5,6 +5,7 @@ pub mod generate;
 pub mod internal;
 pub mod status;
 pub mod validate;
+pub mod verify;
 pub mod version;
 
 use std::path::{Path, PathBuf};

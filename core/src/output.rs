@@ -116,6 +116,22 @@ pub fn render_envelope(envelope: &Envelope) -> String {
     for finding in envelope.findings() {
         lines.push(render_finding(finding));
     }
+    // Per-artefact lines (§11.4): each entry on one line, its machine
+    // state rendered in plain words. `status` is the reporting command;
+    // the vocabulary table is shared with future artefact-reporting
+    // commands.
+    if let Some(artefacts) = envelope.artefacts()
+        && !artefacts.is_empty()
+    {
+        lines.push("artefacts:".to_string());
+        for artefact in artefacts {
+            lines.push(format!(
+                "  {}: {}",
+                artefact.path(),
+                plain_words(artefact.state())
+            ));
+        }
+    }
     lines.join("\n") + "\n"
 }
 

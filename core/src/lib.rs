@@ -6,3 +6,4 @@
 //! its findings into the Appendix B envelope.
 
 pub mod glossary;
+pub mod manifest;

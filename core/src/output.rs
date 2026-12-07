@@ -20,6 +20,16 @@ pub fn plain_words(token: &str) -> &'static str {
         "reconciled" => "adopted (content already matches what would be generated)",
         "retained" => "left untouched (conflict)",
         "blocked" => "blocked (unsafe to touch)",
+        // The full generation state machine (§11.8).
+        "current" => "unchanged (content matches the manifest and the generator)",
+        "stale" => "out of date with the current inputs (regenerated)",
+        "modified" => "modified after generation (conflict)",
+        "reconcilable" => "adopted (content already matches what would be generated)",
+        // Actions (§11.8 step 11).
+        "none" => "nothing to do",
+        "created" => "created",
+        "updated" => "updated (regenerated)",
+        "removed" => "removed",
         _ => "unknown state",
     }
 }
@@ -117,19 +127,25 @@ pub fn render_envelope(envelope: &Envelope) -> String {
         lines.push(render_finding(finding));
     }
     // Per-artefact lines (§11.4): each entry on one line, its machine
-    // state rendered in plain words. `status` is the reporting command;
-    // the vocabulary table is shared with future artefact-reporting
-    // commands.
+    // state rendered in plain words; a non-`none` action is rendered ahead
+    // of the state so the report carries the same substance as the JSON.
     if let Some(artefacts) = envelope.artefacts()
         && !artefacts.is_empty()
     {
         lines.push("artefacts:".to_string());
         for artefact in artefacts {
-            lines.push(format!(
-                "  {}: {}",
-                artefact.path(),
-                plain_words(artefact.state())
-            ));
+            let state_words = plain_words(artefact.state());
+            let line = if artefact.action() == "none" {
+                format!("  {}: {}", artefact.path(), state_words)
+            } else {
+                format!(
+                    "  {}: {}; {}",
+                    artefact.path(),
+                    plain_words(artefact.action()),
+                    state_words
+                )
+            };
+            lines.push(line);
         }
     }
     lines.join("\n") + "\n"
@@ -142,7 +158,7 @@ fn command_of(envelope: &Envelope) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::envelope::{Compatibility, Envelope, Finding, domain, severity};
+    use crate::envelope::{ArtefactEntry, Compatibility, Envelope, Finding, domain, severity};
     use crate::exit::ExitCategory;
 
     #[test]
@@ -160,6 +176,63 @@ mod tests {
         );
         assert_eq!(plain_words("retained"), "left untouched (conflict)");
         assert_eq!(plain_words("blocked"), "blocked (unsafe to touch)");
+        // The generation state machine and actions (§11.8).
+        assert_eq!(
+            plain_words("current"),
+            "unchanged (content matches the manifest and the generator)"
+        );
+        assert_eq!(
+            plain_words("stale"),
+            "out of date with the current inputs (regenerated)"
+        );
+        assert_eq!(
+            plain_words("modified"),
+            "modified after generation (conflict)"
+        );
+        assert_eq!(
+            plain_words("reconcilable"),
+            "adopted (content already matches what would be generated)"
+        );
+        assert_eq!(plain_words("none"), "nothing to do");
+        assert_eq!(plain_words("created"), "created");
+        assert_eq!(plain_words("updated"), "updated (regenerated)");
+        assert_eq!(plain_words("removed"), "removed");
+    }
+
+    #[test]
+    fn generate_artefact_lines_render_action_and_state() {
+        // Human and JSON output convey the same substantive information
+        // (§11.4): one line per entry, the action ahead of the state.
+        let envelope = Envelope::success("generate", Some("/p".to_string()), Vec::new())
+            .with_artefacts(vec![
+                ArtefactEntry::new("styles/Draftsman/A.yml", "updated", "stale"),
+                ArtefactEntry::new("styles/Draftsman/B.yml", "removed", "current"),
+                ArtefactEntry::new("styles/Draftsman/C.yml", "none", "match"),
+            ]);
+        let text = render_envelope(&envelope);
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(lines.iter().any(|line| {
+            *line
+                == "  styles/Draftsman/A.yml: updated (regenerated); out of date with the current inputs (regenerated)"
+        }));
+        assert!(
+            lines.contains(&"  styles/Draftsman/B.yml: removed; unchanged (content matches the manifest and the generator)")
+        );
+        // A `none` action renders the state alone, as `status` does.
+        assert!(lines.contains(&"  styles/Draftsman/C.yml: unchanged since generation"));
+    }
+
+    #[test]
+    fn human_and_json_artefact_output_convey_the_same_substance() {
+        let artefacts = vec![ArtefactEntry::new("a.yml", "created", "missing")];
+        let json = serde_json::to_value(&artefacts).unwrap();
+        let envelope = Envelope::success("generate", None, Vec::new()).with_artefacts(artefacts);
+        let human = render_envelope(&envelope);
+        assert!(human.contains(&format!(
+            "  a.yml: {}; {}",
+            plain_words(json[0]["action"].as_str().unwrap()),
+            plain_words(json[0]["state"].as_str().unwrap())
+        )));
     }
 
     #[test]

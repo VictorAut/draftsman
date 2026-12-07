@@ -22,7 +22,8 @@ pub use hash::sha256_hex;
 pub use model::ManifestProblem;
 pub use paths::{
     PathCheckError, Resolution, StylesPathViolation, WalkError, canonical_recorded_form,
-    duplicate_groups, is_excluded_target, resolve_within, styles_path_violation,
+    duplicate_groups, is_excluded_target, resolve_target_path, resolve_within,
+    styles_path_violation,
 };
 pub use registry::{
     SUPPORTED_SCHEMA_VERSION, VALIDATORS, ValidatorRegistry, predecessor_floor, validator_for,

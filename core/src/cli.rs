@@ -36,6 +36,19 @@ pub struct VersionScope {
     pub contract_range: Option<ContractRange>,
 }
 
+/// The `verify` arguments (§9.3): the staged pre-edit copy — verify's single
+/// primary operand — plus the shared project scope.
+#[derive(Debug, Args)]
+pub struct VerifyScope {
+    /// The staged pre-edit copy to compare against the authoritative
+    /// glossary. Relative paths resolve against the project root.
+    #[arg(value_name = "staged-copy")]
+    pub staged_copy: PathBuf,
+
+    #[command(flatten)]
+    pub scope: ProjectScope,
+}
+
 #[derive(Debug, Parser)]
 #[command(
     name = "draftsman",
@@ -79,7 +92,7 @@ pub enum Command {
 
     /// Internal glossary-verification operation (not part of the public surface).
     #[command(name = "verify", hide = true)]
-    Verify(ProjectScope),
+    Verify(VerifyScope),
 }
 
 #[cfg(test)]
@@ -242,6 +255,36 @@ mod tests {
             }
             _ => panic!("wrong command parsed"),
         }
+    }
+
+    #[test]
+    fn verify_parses_the_staged_copy_positionally_with_the_project_scope() {
+        let cli = Cli::try_parse_from([
+            "draftsman",
+            "verify",
+            ".draftsman-staging/agent/pre-edit",
+            "--project-root",
+            "/p",
+        ])
+        .expect("valid verify invocation");
+        match cli.command {
+            Command::Verify(scope) => {
+                assert_eq!(
+                    scope.staged_copy.to_str(),
+                    Some(".draftsman-staging/agent/pre-edit")
+                );
+                assert_eq!(scope.scope.project_root.to_str(), Some("/p"));
+                assert_eq!(scope.scope.contract_range, None);
+            }
+            _ => panic!("wrong command parsed"),
+        }
+    }
+
+    #[test]
+    fn verify_requires_the_staged_copy_positional() {
+        let error =
+            Cli::try_parse_from(["draftsman", "verify", "--project-root", "/p"]).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::MissingRequiredArgument);
     }
 
     #[test]

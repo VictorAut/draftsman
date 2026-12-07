@@ -1,8 +1,9 @@
-//! The hidden internal subcommands `init`, `migrate` and `verify`
-//! (architecture §8.4, §9.3, §15.3). They are functional dispatch targets
+//! The hidden internal subcommands `init` and `migrate`
+//! (architecture §8.4, §15.3). They are functional dispatch targets
 //! that run the shared prelude; their bodies are the honest
 //! not-implemented boundary and are replaced by later core capabilities
-//! without touching the CLI structure.
+//! without touching the CLI structure. The `verify` operation (§9.3) has
+//! its own module.
 
 use crate::commands::{Run, failure_envelope, human, not_implemented_finding, prelude};
 use crate::exit::ExitCategory;
@@ -47,12 +48,10 @@ mod tests {
     }
 
     #[test]
-    fn migrate_and_verify_use_their_fixed_command_values() {
+    fn migrate_uses_its_fixed_command_value() {
         let fixture = unique_dir("internal-others");
         let migrate = run("migrate", fixture.as_os_str(), None);
         assert_eq!(migrate.envelope.command(), "migrate");
-        let verify = run("verify", fixture.as_os_str(), None);
-        assert_eq!(verify.envelope.command(), "verify");
     }
 
     #[test]

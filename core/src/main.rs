@@ -42,10 +42,10 @@ fn main() -> ExitCode {
             scope.project_root.as_os_str(),
             scope.contract_range,
         ),
-        Command::Verify(scope) => commands::internal::run(
-            "verify",
-            scope.project_root.as_os_str(),
-            scope.contract_range,
+        Command::Verify(scope) => commands::verify::run(
+            &scope.staged_copy,
+            scope.scope.project_root.as_os_str(),
+            scope.scope.contract_range,
         ),
     };
 

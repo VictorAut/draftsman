@@ -222,6 +222,129 @@ pub fn styles_path_violation(root: &Path, target: &Path) -> Option<StylesPathVio
     }
 }
 
+/// The fully resolved target path of a recorded path, tolerating missing
+/// components: existing components are resolved exactly as
+/// [`resolve_within`] resolves them; at the first missing component the
+/// walk stops (nothing below it can exist or carry a symlink) and the
+/// remaining components — including that one — are appended lexically,
+/// with `.` and `..` processed against the resolved prefix. Escape is
+/// detected identically; walk errors on existing components are reported
+/// identically. Whether the target exists is the caller's question (an
+/// lstat of the result); this function only answers "where is it".
+///
+/// This is the write-side companion of [`resolve_within`]: artefact writes
+/// and removals happen at the containment-walk-resolved target
+/// (§11.8, §12.3), including the target of a path whose final components
+/// do not exist yet.
+pub fn resolve_target_path(root: &Path, recorded: &str) -> Result<PathBuf, PathCheckError> {
+    let mut current = root.to_path_buf();
+    let mut pending: VecDeque<OsString> = recorded
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .map(OsString::from)
+        .collect();
+    let mut expansions = 0usize;
+
+    while let Some(component) = pending.pop_front() {
+        match component.to_str() {
+            Some(".") | Some("") => {}
+            Some("..") => {
+                let Some(parent) = current.parent() else {
+                    return Err(PathCheckError::Escape);
+                };
+                // Containment is a component-wise prefix comparison, never
+                // a string prefix.
+                if !parent.starts_with(root) {
+                    return Err(PathCheckError::Escape);
+                }
+                current = parent.to_path_buf();
+            }
+            _ => {
+                let next = current.join(&component);
+                match std::fs::symlink_metadata(&next) {
+                    Err(error) if error.kind() == ErrorKind::NotFound => {
+                        // Nothing at or below this component exists: the
+                        // remainder (including this component) is appended
+                        // lexically against the resolved prefix.
+                        let mut tail: Vec<OsString> = vec![component];
+                        tail.extend(pending.drain(..));
+                        return Ok(lexical_append(current, &tail));
+                    }
+                    Err(error) if error.kind() == ErrorKind::NotADirectory => {
+                        return Err(PathCheckError::Walk(WalkError::NotDirectory));
+                    }
+                    Err(error) => return Err(PathCheckError::Walk(WalkError::Io(error))),
+                    Ok(metadata) => {
+                        if metadata.is_dir() {
+                            current = next;
+                        } else if metadata.file_type().is_symlink() {
+                            expansions += 1;
+                            if expansions > SYMLINK_EXPANSION_BUDGET {
+                                return Err(PathCheckError::Walk(WalkError::Loop));
+                            }
+                            let target = std::fs::read_link(&next)
+                                .map_err(|error| PathCheckError::Walk(WalkError::Io(error)))?;
+                            // A relative target resolves against the link's
+                            // directory; an absolute target replaces the
+                            // walk's base — the target's components are
+                            // re-resolved from the root (§12.3's
+                            // full-resolution semantics).
+                            let target_relative = if target.is_absolute() {
+                                let Ok(relative) = target.strip_prefix(root) else {
+                                    return Err(PathCheckError::Escape);
+                                };
+                                current = root.to_path_buf();
+                                relative.to_path_buf()
+                            } else {
+                                target
+                            };
+                            for part in target_relative
+                                .components()
+                                .map(|part| part.as_os_str().to_os_string())
+                                .collect::<Vec<_>>()
+                                .into_iter()
+                                .rev()
+                            {
+                                pending.push_front(part);
+                            }
+                        } else if pending.is_empty() {
+                            return Ok(next);
+                        } else {
+                            return Err(PathCheckError::Walk(WalkError::NotDirectory));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(current)
+}
+
+/// Appends the remaining components lexically to a resolved prefix: `.`
+/// and empty segments are skipped, `..` pops a segment (a `..` that pops
+/// past the prefix is kept as a leading `..` segment, mirroring the
+/// canonical recorded form so escape detection stays meaningful).
+fn lexical_append(prefix: PathBuf, tail: &[OsString]) -> PathBuf {
+    let mut segments: Vec<OsString> = Vec::new();
+    for component in tail {
+        match component.to_str() {
+            Some(".") | Some("") => {}
+            Some("..") => match segments.last() {
+                Some(last) if *last != ".." => {
+                    segments.pop();
+                }
+                _ => segments.push(component.clone()),
+            },
+            _ => segments.push(component.clone()),
+        }
+    }
+    let mut result = prefix;
+    for segment in segments {
+        result.push(segment);
+    }
+    result
+}
+
 /// Groups the canonical recorded forms byte-wise (§12.3's uniqueness is
 /// lexical-only: two records resolving to the same file through different
 /// spellings or symlinks are not a violation). Returns the duplicate
@@ -722,6 +845,71 @@ mod tests {
         // The root-denoting form is one canonical form like any other.
         let groups = duplicate_groups(&[".".to_string(), "./".to_string(), "a".to_string()]);
         assert_eq!(groups, vec![vec![".".to_string(), "./".to_string()]]);
+    }
+
+    // --- Write-target resolution (§12.3's resolved target, write side) ---
+
+    #[test]
+    fn resolve_target_path_existing_components_resolved() {
+        let fixture = unique_dir("target-existing");
+        fs::create_dir_all(fixture.join("real")).unwrap();
+        fs::write(fixture.join("real/f.md"), b"x").unwrap();
+        symlink("real", fixture.join("alias")).unwrap();
+        let target = resolve_target_path(&fixture, "alias/f.md").expect("resolves");
+        assert_eq!(target, fixture.join("real/f.md"));
+        cleanup(&fixture);
+    }
+
+    #[test]
+    fn resolve_target_path_missing_tail_appended_lexically() {
+        let fixture = unique_dir("target-missing-tail");
+        let target = resolve_target_path(&fixture, "styles/Draftsman/R.yml").expect("resolves");
+        assert_eq!(target, fixture.join("styles/Draftsman/R.yml"));
+        // Interior `..` after a missing component is resolved lexically
+        // against the resolved prefix.
+        let target = resolve_target_path(&fixture, "absent/../x.md").expect("resolves");
+        assert_eq!(target, fixture.join("x.md"));
+        cleanup(&fixture);
+    }
+
+    #[test]
+    fn resolve_target_path_interior_symlink_then_missing_tail() {
+        let fixture = unique_dir("target-symlink-tail");
+        fs::create_dir_all(fixture.join("real")).unwrap();
+        symlink("real", fixture.join("alias")).unwrap();
+        let target = resolve_target_path(&fixture, "alias/sub/R.yml").expect("resolves");
+        assert_eq!(target, fixture.join("real/sub/R.yml"));
+        cleanup(&fixture);
+    }
+
+    #[test]
+    fn resolve_target_path_escape_and_walk_errors_match_the_walk() {
+        let fixture = unique_dir("target-errors");
+        symlink("..", fixture.join("up")).unwrap();
+        assert!(matches!(
+            resolve_target_path(&fixture, "up/out.md"),
+            Err(PathCheckError::Escape)
+        ));
+        fs::write(fixture.join("file.md"), b"x").unwrap();
+        assert!(matches!(
+            resolve_target_path(&fixture, "file.md/x"),
+            Err(PathCheckError::Walk(WalkError::NotDirectory))
+        ));
+        symlink("loop", fixture.join("loop")).unwrap();
+        assert!(matches!(
+            resolve_target_path(&fixture, "loop"),
+            Err(PathCheckError::Walk(WalkError::Loop))
+        ));
+        cleanup(&fixture);
+    }
+
+    #[test]
+    fn resolve_target_path_final_regular_file() {
+        let fixture = unique_dir("target-final");
+        fs::write(fixture.join("f.md"), b"x").unwrap();
+        let target = resolve_target_path(&fixture, "f.md").expect("resolves");
+        assert_eq!(target, fixture.join("f.md"));
+        cleanup(&fixture);
     }
 
     // --- Styles path (§12.3, §13.2's mirror rule) ---

@@ -1,0 +1,84 @@
+# @draftsman/opencode
+
+Draftsman language governance for [OpenCode](https://opencode.ai): six default
+communication and editorial skills, three seeding commands, governance
+delivery, and a bundled deterministic core executable.
+
+Draftsman helps a project define its terminology in a glossary and a
+governance contract, then keeps the agent's language-producing work honest
+against them: canonical files in `.draftsman/`, verified loads, fail-closed
+behaviour, and no silent fallbacks.
+
+## Install
+
+Either install the package globally:
+
+```sh
+opencode plugin add @draftsman/opencode
+```
+
+or add it to the project's `opencode.json`:
+
+```jsonc
+{
+  "plugins": ["@draftsman/opencode"]
+}
+```
+
+For unpublished evaluation, point the entry at a local plugin directory
+(a directory containing this package's `package.json`):
+
+```jsonc
+{
+  "plugins": ["./adapters/opencode"]
+}
+```
+
+## Verify
+
+Resolve the installed package root (the skills' base directory is
+`<package root>/skills/<skill id>/`, so the executable is
+`<skill base directory>/../../bin/draftsman`), then run:
+
+```sh
+<package root>/bin/draftsman version
+```
+
+With an explicit contract range the command also reports compatibility:
+
+```sh
+<package root>/bin/draftsman --json version --contract-range 1..1
+```
+
+## What installation does and does not do
+
+- The skills and commands are registered by the plugin from files inside the
+  installed package. They use the standard `<id>/SKILL.md` and command-file
+  shapes, but they are **not copied into your project's `.opencode/`
+  directory** — OpenCode's plugin mechanism registers them from the package,
+  and installing or updating the plugin never writes project files.
+- Installing or updating creates nothing in any project: no `.draftsman/`,
+  no rule file, no staging directories, no configuration changes. Nothing is
+  created until you explicitly seed.
+- The bundled core executable is a Linux x86-64 binary. On other hosts it is
+  present but cannot execute; the skills remain usable and every operation
+  that needs the core reports the incompatibility instead of simulating a
+  result.
+- Your own skills and commands with the same IDs or names take precedence
+  under OpenCode's native rules; the Draftsman defaults are ordinary
+  replaceable skills.
+
+## Seed
+
+Run `/seed` in a project to begin: it investigates the project's
+terminology, proposes a glossary, and — after your approval — initialises
+governance. `/seed-auto` prepares the proposal with minimal interruptions;
+`/seed-pedantic` approves entry by entry.
+
+## After seeding
+
+Seeding creates the canonical files under `.draftsman/`, a project rule file
+at `.opencode/rules/draftsman.md` (carrying a machine-readable marker), and —
+with your explicit approval of a one-entry diff — an `instructions` entry in
+the project's `opencode.json` that loads the rule file. `AGENTS.md` is never
+modified by Draftsman.

@@ -261,7 +261,7 @@ fn version_envelope_matches_the_appendix_b_shape() {
     assert_eq!(compatibility["core_contract_version"], 1);
     assert_eq!(compatibility["manifest_schema_version"], 1);
     assert_eq!(compatibility["compatible"], true);
-    assert_eq!(compatibility["unicode_version"], "15.0");
+    assert_eq!(compatibility["unicode_version"], "15.0.0");
 }
 
 #[test]

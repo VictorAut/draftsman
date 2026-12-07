@@ -1,0 +1,12 @@
+{
+  "name": "draftsman",
+  "version": "__VERSION__",
+  "description": "Draftsman language governance: default communication and editorial skills, seeding workflows, and the bundled deterministic core.",
+  "author": { "name": "Draftsman project" },
+  "metadata": {
+    "draftsman": {
+      "core-contract-range": "__CONTRACT_RANGE__",
+      "rule-file-template-revision": 1
+    }
+  }
+}

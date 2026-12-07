@@ -34,7 +34,7 @@ Never silently contradict or weaken an established requirement or decision.
 - Respect the responsibilities and permissions of your assigned agent role.
 - Do not modify project-management artefacts unless explicitly authorised by your role.
 - Do not silently expand assigned scope or change acceptance criteria.
-- Do not include references to internal agent workflows or development artefacts in application comments, docstrings or user-facing documentation.
+- Do not include references to internal agent workflows or development artefacts in application comments, docstrings, commit messages or user-facing documentation.
 
 ## Git and delivery
 

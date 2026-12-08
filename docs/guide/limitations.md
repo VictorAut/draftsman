@@ -1,12 +1,13 @@
 # Known Limitations
 
-This page is the complete list of things Draftsman deliberately does not do, cannot do, or does in a way you should know about before it matters. Each entry states the limitation, what you may observe, and what to do about it. Nothing here is hidden behaviour: every entry describes the shipped product as it is.
 
 ## 1. Governance Is Instruction-Following, Not Enforcement
 
-Draftsman's governance mechanism works through instructions the agent follows. It is not a security sandbox and it is not an enforcement layer. It cannot guarantee that external programs, independent agents or higher-priority instructions obey the project's terminology, and there is no deterministic enforcement infrastructure: no hooks wired in as enforcement, no middleware that intercepts output. Native instruction files influence model behaviour; they cannot compel it.
+Draftsman's governance mechanism works through instructions the agent follows. It is not a security sandbox and it is not an enforcement layer. 
 
-What you may observe: an agent that follows the governance instructions in normal work, but also an external build tool, a separate agent or a platform-level instruction that writes or says something the glossary would prohibit. Nothing in Draftsman stops that from happening, and nothing can detect all of it.
+It cannot guarantee that external programs, independent agents or higher-priority instructions obey the project's terminology, and there is no deterministic enforcement infrastructure: no hooks wired in as enforcement, no middleware that intercepts output. Native instruction files only *influence* model behaviour.
+
+You may, for example, observe an agent that follows the governance instructions in normal work. But conversely, an external build tool, a separate agent or a platform-level instruction that writes or says something the glossary would prohibit. Nothing in Draftsman stops that from happening, and nothing can detect all of it.
 
 What to do: treat governance as a strong convention the agent honours, not a boundary nothing can cross. The agent-level guarantees (failing closed, never silently falling back) are behavioural commitments the shipped instructions carry, and they are stated as such. If a project genuinely needs deterministic enforcement of terminology in build outputs, that enforcement lives outside Draftsman, in whatever checks your project already runs.
 

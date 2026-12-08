@@ -5,8 +5,7 @@
   "author": { "name": "Draftsman project" },
   "metadata": {
     "draftsman": {
-      "core-contract-range": "__CONTRACT_RANGE__",
-      "rule-file-template-revision": 1
+      "core-contract-range": "__CONTRACT_RANGE__"
     }
   }
 }

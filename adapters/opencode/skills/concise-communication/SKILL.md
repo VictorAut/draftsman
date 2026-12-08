@@ -26,7 +26,6 @@ Look at `.draftsman-staging/` in the project root. If it does not exist, move on
 Handle the roles as follows:
 
 - `written`, where the sidecar records the autonomous edit flow: the session-entry verify is mandatory. Run the Draftsman core's verify operation with the staged pre-edit copy and the explicit project root. If verify reports a delta, surface it to the user and let them decide; never mechanically revert it. If the staged pre-edit copy is missing, the entry is unattributable scratch and needs an explicit disposition. When the authoritative glossary byte-equals the staged written content, run verify once: on a pass, clean the paired entries as writer cleanup without surfacing a delta; if verify reports a delta, keep the surface-and-decide behaviour. A leftover whose content does not byte-equal the staged written copy likewise keeps the surface-and-decide behaviour.
-- `rewrite-before`: re-run the rule-file rewrite containment verification (every preserved unknown-field line unchanged in the current rule file), or surface the entry for disposition.
 - `restore`, `adoption`, `migration-restore`, `transport`, or a bare `pre-edit` with no paired flow: report the entry for disposition.
 - When the core cannot run, the session-entry verify defers: surface the pending check instead of skipping it silently.
 
@@ -50,18 +49,7 @@ If a load or verification fails, fail closed: do not claim governance is applied
 
 ### Check the Platform's Project Rule File
 
-A missing project rule file is an integration issue, not a governance failure. Report it as such. The sanctioned repair is an agent-proposed re-creation with explicit user approval under the same marker contract; removal plus re-initialisation remains available when the user prefers it.
-
-When a rule file bearing a parseable marker is present, run the update rewrite protocol:
-
-1. Compare the marker's recorded template revision against the installed integration's current rule-file template revision, taken from the integration's packaging metadata or its packaged rule-file template. Propose the rewrite only when the installed revision is strictly newer and the merged result would differ from the current file. When the installed revision is unavailable, propose nothing and surface the gap as an integration issue.
-2. Before applying, byte-compare the file's current content against the content the proposal was computed from; on divergence, stop and re-propose.
-3. Present the full difference and obtain explicit approval.
-4. Regenerate the marker with the file's actual location and the installed revision.
-5. After the rewrite, verify containment: every preserved unknown-field line must appear unchanged in the result.
-6. On a failed containment check, revert from the staged pre-rewrite copy after the byte-comparison pre-check, and report the failure.
-
-An unparseable or absent marker, or a recorded path that does not match the file's actual location, means a user-owned file: surface the difference and ask. Never rewrite or remove a user-owned rule file without approval.
+A missing project rule file is an integration issue, not a governance failure. Report it as such. The sanctioned repair is an agent-proposed re-creation from the packaged template with explicit user approval; removal plus re-initialisation remains available when the user prefers it. The rule file is otherwise never inspected or rewritten at session entry: it is write-once tool output, and regeneration happens only when the user asks for it or when the file is missing.
 
 ### Mention Governance-Template Currency Only
 
@@ -121,7 +109,7 @@ Removing Draftsman from a project is a conversational, agent-led workflow, and e
 1. The canonical files' disposition. `glossary.md` and `governance.md` are user-owned; delete them only with explicit per-file approval, and let the user keep them.
 2. Manifest-tracked generated artefacts. Verify their content against the manifest records via `status`, then take one batch approval covering the whole hash-verified set. Report modified files and decide them per file. When `status` cannot report per-artefact health (a newer-schema manifest), treat every tracked artefact as unverified and keep per-file approval. Remove the generated style directory only when it is left empty; user files inside it always block removal.
 3. `.vale.ini` reversion. Never assume the file's provenance; ask. Offer both dispositions: delete with explicit per-file approval, or revert the recipe edit. Reversion is the structural inverse of the opt-in recipe: remove the `Draftsman` style from the applicable `BasedOnStyles` entries wherever present. An unrecognisable configuration shape stops the flow. If neither the recipe nor Git can recover the original, report that automatic reversion is impossible; the file stays user-owned.
-4. The platform's project rule file, found by its embedded marker, which records the rule-file template revision, the file's own project-root-relative path and any collision-fallback name. A marker the integration cannot parse means a user file: never removed without approval.
+4. The platform's project rule file, at its conventional path — the one path seeding writes. Removal names it and deletes it only with your explicit approval.
 5. Before removing the manifest, inventory `.draftsman/` and `.draftsman-staging/`, and, using the manifest's recorded Vale style directory, name unrecognised files in that directory matching the generated rule-file naming convention (`DeprecatedSubstitution.yml`, `DeprecatedExistence.yml`) for explicit approval, so crash debris cannot silently survive removal. Name other unrecognised contents in the approval request and delete them only with approval of those contents.
 6. The manifest is removed last. The `.draftsman/` directory is removed only when it is empty afterwards; if the user kept a canonical file, the directory remains holding it.
 
@@ -196,14 +184,10 @@ Resolve the package root through whichever anchor is available:
 ### Project Rule File and Governance Delivery
 
 - Conventional path: `.opencode/rules/draftsman.md`, created from the package's `templates/rule-file.md` during initialisation, before the core's initialisation operation runs. If the operation fails after the rule file was created, remove it and name the outcome.
-- Collision handling: if a candidate path is occupied by a file that is not the integration's own prior artefact, never overwrite it. Use the first free name in the sequence `draftsman.md`, `draftsman-2.md`, `draftsman-3.md`, … `draftsman-99.md` (any existing entry, including a directory or symlink, occupies the name). If every candidate is occupied, or `.opencode/rules/` cannot be created as a real directory, stop and ask the user. The chosen path is named in the proposal and recorded in the created file's marker.
-- Own prior artefact: at initialisation time, a file at the candidate path bearing a parseable Draftsman marker whose recorded `path` equals the file's actual project-root-relative location is the integration's own prior artefact. Leave it in place; never rewrite or overwrite it during initialisation. Only the session-entry update rewrite flow changes it.
-- Marker: the rule file's initial content is an HTML-comment block beginning with the fixed token `<!-- draftsman:rule-file`, one `key: value` field per line (the value is the rest of the line, trimmed), terminated by a line whose trimmed content is exactly `-->`. Known fields: `template-revision` (decimal digits only) and `path` (non-empty, project-root-relative, not starting with `/`). The marker block spans from the opening token line to the first `-->` line; no terminator means unparseable. A line that is not `key: value` (key: lowercase letters and hyphens, beginning with a lowercase letter), or a duplicate known key, makes the marker unparseable; duplicate unknown keys are preserved as ordinary unknown fields.
-- A file bearing the token whose marker cannot be parsed, or whose recorded path does not match its actual location, is a user file: never rewrite or remove it without explicit approval.
-- Unknown fields are preserved verbatim, in place, on any rewrite; known fields are regenerated with the file's actual location and the installed revision.
-- Installed rule-file template revision: the value of `rule_file_template_revision` in the package's `metadata/compatibility.json` (currently **1**), equal to the packaged template's marker. Use the packaged `templates/rule-file.md` both for re-creation of a missing rule file (an agent-proposed repair requiring explicit user approval) and as the base of the update rewrite.
+- Overwrite at seed: seeding always writes the rule file at the conventional path `.opencode/rules/draftsman.md`, overwriting whatever occupies the path. The seeding proposal names any existing occupant and states that approving the seed will overwrite it; nothing is written before final approval. There is no own-prior-artefact check and no fallback filename. The single hard stop: an occupant that is a directory or a symlink, or `.opencode/rules/` that cannot be created as a real directory — the flow stops and reports; a non-regular entry cannot be overwritten by writing a file.
+- Marker: the rule file carries the fixed bare generated-by disclaimer — an HTML comment stating that the file is generated by Draftsman and may be overwritten when the project is re-seeded or when the user asks for it to be regenerated. There is no marker grammar, no fields and no revision to compare.
 - Governance delivery: the project loads the rule file through the `instructions` array in the project's `opencode.json` (or `.opencode/opencode.json(c)`). Propose it as a one-entry configuration diff — adding the rule file's project-root-relative path to the existing `instructions` array, or creating a minimal `opencode.json` when none exists — and apply it only after the user approves it, as part of the same coordinated initialisation. If an existing JSONC configuration cannot be edited safely, stop and ask.
-- Repair: when the rule file or its `instructions` entry is missing, propose re-creating it with explicit user approval under the same marker contract.
+- Repair: when the rule file or its `instructions` entry is missing, propose re-creating it with explicit user approval from the packaged template.
 - `AGENTS.md` is never modified by Draftsman: it is the user's file, and no step of any workflow reads it as a delivery channel or edits it during seeding, removal or repair.
 
 ### Integration Surface

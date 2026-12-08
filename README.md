@@ -1,10 +1,8 @@
 # Draftsman
 
-![Draftsman](assets/draftsman.png)
-
 **Lightweight language-governance framework for AI agents.** 
 
-It helps a project agree on what its terms mean and how the agent should write, then keeps the agent's language-producing work honest against that agreement. Draftsman is agent-native with a small deterministic core managing reproducible parts, such as validating the glossary and generating derived artefacts.
+![Draftsman](assets/draftsman.png)
 
 ## Why?
 
@@ -18,35 +16,38 @@ There are fantastic agent skills out there that manage an agent's language produ
 
 However, such skills lack the ability to converge the agent's language to a specific sub-set, or "allowed" semantics. 
 
-Draftsman was convieved to solve this with a glossary managed by a rust engine.
+Draftsman was concieved to solve this with a glossary managed by a rust engine.
 
 
 ## Overview
 
 ```text
-+ . . . . . . . . . . . . . . . . . . . . . . . . . . .+
-|                                                      |
-|                   PROJECT GOVERNANCE                 |
-|                       (Optional)                     |
-|                                                      |
-|      glossary + governance contract + manifest       |
-|       (exists only after you explicitly seed it)     |
-+ . . . . . . . . . . . . . . . . . . . . . . . . . . .+
++-----------------------------------------------------+
+|                                                     |
+|                  PROJECT GOVERNANCE                 |
+|                      (Optional)                     |
+|                                                     |
+|     glossary + governance contract + manifest       |
+|      (exists only after you explicitly seed it)     |
+|                                                     |
++-----------------------------------------------------+
                            |
-                           | applies its terms to
+                           | applies to
                            v
-+------------------------------------------------------+
-|                    DEFAULT SKILLS                    |
-|                (Immediately available)               |
-|                                                      |
-| +-----------------------+  +----------------------+  |
-| |   User Communication  |  | Editorial Standards  |  |
-| |                       |  |                      |  |
-| |     How the agent     |  |     How the agent    |  |
-| |     writes to YOU     |  | writes DOCUMENTATION |  |
-| +-----------------------+  +----------------------+  |
-|                                                      |
-+------------------------------------------------------+
++-----------------------------------------------------+
+|                                                     |
+|                    DEFAULT SKILLS                   |
+|                (Immediately available)              |
+|                                                     |
+| +-----------------------+  +----------------------+ |
+| |   User Communication  |  | Editorial Standards  | |
+| |                       |  |                      | |
+| |     How the agent     |  |     How the agent    | |
+| |       writes to       |  |         writes       | |
+| |          YOU          |  |     DOCUMENTATION    | |
+| +-----------------------+  +----------------------+ |
+|                                                     |
++-----------------------------------------------------+
 ```
 
 ### User Communication

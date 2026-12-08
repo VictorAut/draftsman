@@ -1,5 +1,5 @@
 #!/bin/sh
-# Assembles the Draftsman Claude Code plugin package (WI011 spec D1/D11).
+# Assembles the Draftsman Claude Code plugin package.
 #
 # Usage:
 #   build.sh --version <string> --contract-range <min>..<max> \

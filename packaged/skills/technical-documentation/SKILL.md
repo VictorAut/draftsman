@@ -1,6 +1,6 @@
 ---
 name: technical-documentation
-description: Writes and maintains the documents a project lives by: READMEs, API references, design and architecture documents. A complementary Draftsman editorial skill: its scope coexists with other editorial skills, and a relevant specialist editorial skill supersedes it for the overlapping scope, with the overlap surfaced; it remains available otherwise. Independently usable, replaceable and disableable through the host platform's normal mechanisms; it never disables, modifies or uninstalls independent plugins.
+description: Writes and maintains the documents a project lives by including READMEs, API references, design and architecture documents. As s complementary Draftsman editorial skill, its scope coexists with other editorial skills, and a relevant specialist editorial skill supersedes it for the overlapping scope, with the overlap surfaced; it remains available otherwise. Independently usable, replaceable and disableable through the host platform's normal mechanisms; it never disables, modifies or uninstalls independent plugins.
 ---
 
 ## Purpose and scope

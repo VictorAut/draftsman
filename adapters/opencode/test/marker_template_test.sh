@@ -1,6 +1,6 @@
 #!/bin/sh
 # Rule-file template test: the bare generated-by disclaimer and the five
-# governance directives (acceptance criterion 3, mechanical part).
+# governance directives (acceptance criterion 2, mechanical part).
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

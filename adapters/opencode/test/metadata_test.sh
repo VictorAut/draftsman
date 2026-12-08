@@ -7,7 +7,6 @@ PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
 REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
 META="$PKG/metadata/compatibility.json"
 SHARED="$REPO/packaged/compatibility.json"
-RULE="$PKG/templates/rule-file.md"
 
 fail() {
     printf 'metadata test: FAIL: %s\n' "$1" >&2

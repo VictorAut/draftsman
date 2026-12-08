@@ -56,7 +56,7 @@ Linux x86-64 only.
 
 ## Where Governance Lands After Seeding
 
-Seeding creates the canonical files under `.draftsman/` and one project rule file at `.opencode/rules/draftsman.md` (using the same first-free-name collision fallback as the Claude Code integration). To load the rule file, the agent proposes adding one entry to the `instructions` array in the project's `opencode.json`, or creating a minimal `opencode.json` when none exists; each of the two changes is proposed with your explicit approval as part of the same coordinated initialisation.
+Seeding creates the canonical files under `.draftsman/` and one project rule file at `.opencode/rules/draftsman.md`, which points the agent at the canonical files. Seeding always writes this file fresh, overwriting whatever occupies the path — any existing occupant is named in the proposal you approve before anything is written. If the occupant is a directory or a symlink, or the `rules` directory cannot be created, seeding stops and reports instead. To load the rule file, the agent proposes adding one entry to the `instructions` array in the project's `opencode.json`, or creating a minimal `opencode.json` when none exists; each of the two changes is proposed with your explicit approval as part of the same coordinated initialisation.
 
 **`AGENTS.md` is never modified by Draftsman.** Governance delivery uses the rule file and the `instructions` entry instead.
 

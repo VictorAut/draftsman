@@ -135,8 +135,8 @@ else
 fi
 
 # ------------------------------------------------------------- scenario 3
-# Own prior artefact: a marker-bearing rule file whose recorded path
-# matches its actual location is left byte-unchanged by initialisation.
+# A pre-existing file at the conventional rule-file path is not modified by
+# the core's init: the overwrite is agent-side, before init.
 proj="$tmp/s3"
 stage_and_prepare "$proj" seed-prior
 cp "$proj/.claude/rules/draftsman.md" "$tmp/s3-rule-before"
@@ -148,9 +148,9 @@ sh "$HELPER" "$proj/.draftsman-staging/agent/seed-prior/glossary.md" \
 
 if grep -q '"exit_category": "success"' "$tmp/s3-envelope" \
     && cmp -s "$tmp/s3-rule-before" "$proj/.claude/rules/draftsman.md"; then
-    ok "3 own prior artefact unchanged after a successful init"
+    ok "3 pre-existing rule file unchanged after a successful init"
 else
-    bad "3 own prior artefact unchanged after a successful init"
+    bad "3 pre-existing rule file unchanged after a successful init"
 fi
 
 printf '\ninit e2e tests: %d passed, %d failed\n' "$pass" "$fail"

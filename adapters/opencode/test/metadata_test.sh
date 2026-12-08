@@ -1,7 +1,5 @@
 #!/bin/sh
-# Metadata test: the package metadata carries the shared declaration's values
-# plus the adapter's rule-file template revision, which agrees with the
-# packaged rule template's own marker.
+# Metadata test: the package metadata carries the shared declaration's values.
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -41,14 +39,4 @@ parse "$SHARED" || fail "the shared compatibility declaration does not parse"
     || fail "supported_core_contract_range.max drifts from the shared declaration"
 [ "$(value "$META" 'd["packaged_core_target"]')" = "$(value "$SHARED" 'd["packaged_core_target"]')" ] \
     || fail "packaged_core_target drifts from the shared declaration"
-
-rev=$(value "$META" 'd["rule_file_template_revision"]')
-case $rev in
-    '' | *[!0-9]*) fail "rule_file_template_revision is not a decimal integer" ;;
-esac
-
-template_rev=$(sed -n 's/^template-revision: \([0-9][0-9]*\)$/\1/p' "$RULE")
-[ "$template_rev" = "$rev" ] \
-    || fail "rule template marker revision ($template_rev) disagrees with metadata ($rev)"
-
 printf 'metadata tests: all checks passed\n'

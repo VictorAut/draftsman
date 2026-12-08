@@ -1,5 +1,7 @@
 # Draftsman
 
+![Draftsman](assets/draftsman.png)
+
 **Lightweight language-governance framework for AI agents.** 
 
 It helps a project agree on what its terms mean and how the agent should write, then keeps the agent's language-producing work honest against that agreement. Draftsman is agent-native with a small deterministic core managing reproducible parts, such as validating the glossary and generating derived artefacts.

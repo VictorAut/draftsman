@@ -1,15 +1,15 @@
 
-## Platform integration facts
+## Platform Integration Facts
 
 This document ships inside the Draftsman OpenCode plugin. The facts below are the OpenCode integration's platform mechanics; where the instructions above defer to "the integration", these facts are the answer.
 
-### Identity and delivery
+### Identity and Delivery
 
 - This is the OpenCode integration of Draftsman, delivered as the plugin `@draftsman/opencode` (plugin id `draftsman`).
 - Its skills and commands are registered by the plugin itself from files inside the installed package; they are not copied into your project's `.opencode/` directory. Their definitions use the standard `<id>/SKILL.md` and command-file shapes, but they live in the package, and installing or updating the plugin never writes project files.
 - Installing or updating this plugin creates no project artefacts: no `.draftsman/`, no rule file, no staging entries, no configuration changes. Project artefacts exist only after the agent-executed workflows below run with your explicit approval.
 
-### Executable and helper paths
+### Executable and Helper Paths
 
 Everything the integration runs lives inside the installed plugin package, relative to its package root:
 
@@ -23,7 +23,7 @@ Resolve the package root through whichever anchor is available:
 2. Prompts submitted by the `/seed`, `/seed-auto` and `/seed-pedantic` commands begin with a line naming the resolved package root: `Draftsman integration package root: <absolute path>`. Use that path as `<package root>`.
 3. Otherwise, locate the installed `@draftsman/opencode` package (see the package README for how). If no anchor resolves the executable, the skills remain usable, every operation that needs the core fails clearly, and nothing is simulated.
 
-### Project root and core invocation contract
+### Project Root and Core Invocation Contract
 
 - The project root is the directory of the project you are working in. Pass it explicitly on every core invocation as `--project-root <root>`. Never infer it and never search parent directories.
 - Request JSON output with `--json` on every invocation. The JSON envelope is the only output you consume; never parse terminal prose. A missing or non-JSON result is an operational failure — report it, never simulate a result.
@@ -36,7 +36,7 @@ Resolve the package root through whichever anchor is available:
 - On a host that cannot execute the bundled binary, report the incompatibility honestly; the skills remain usable and every operation that needs the core fails clearly.
 - There is no second implementation of core logic anywhere in this integration, and no project-specific semantic reasoning belongs in its invocation steps.
 
-### Initialisation handoff
+### Initialisation Handoff
 
 - Usage: `<package root>/bin/draftsman-transport.sh <glossary-file> <governance-file>` — exactly two arguments, candidate glossary first, governance content second.
 - The helper performs the length-prefixed framing (decimal byte count, newline, exact bytes, per stream). Never hand-build byte-count streams.
@@ -47,7 +47,7 @@ Resolve the package root through whichever anchor is available:
   - Add `--retain-governance` only when the approved disposition was retention of the pre-existing governance file (its staged bytes are then stream 2). Never pass either flag otherwise.
 - If the helper fails before producing output, the core reports a malformed frame: consume and report the envelope honestly. Nothing was written.
 
-### Project rule file and governance delivery
+### Project Rule File and Governance Delivery
 
 - Conventional path: `.opencode/rules/draftsman.md`, created from the package's `templates/rule-file.md` during initialisation, before the core's initialisation operation runs. If the operation fails after the rule file was created, remove it and name the outcome.
 - Collision handling: if a candidate path is occupied by a file that is not the integration's own prior artefact, never overwrite it. Use the first free name in the sequence `draftsman.md`, `draftsman-2.md`, `draftsman-3.md`, … `draftsman-99.md` (any existing entry, including a directory or symlink, occupies the name). If every candidate is occupied, or `.opencode/rules/` cannot be created as a real directory, stop and ask the user. The chosen path is named in the proposal and recorded in the created file's marker.
@@ -60,7 +60,7 @@ Resolve the package root through whichever anchor is available:
 - Repair: when the rule file or its `instructions` entry is missing, propose re-creating it with explicit user approval under the same marker contract.
 - `AGENTS.md` is never modified by Draftsman: it is the user's file, and no step of any workflow reads it as a delivery channel or edits it during seeding, removal or repair.
 
-### Integration surface
+### Integration Surface
 
 - Commands: `/seed` (guided seeding), `/seed-auto` (autonomous seeding), `/seed-pedantic` (entry-by-entry approval). Prompts they submit carry the package-root line described above.
 - Skills: the six Draftsman default skills — concise-communication, structured-communication, accessible-communication, technical-documentation, user-facing-prose, commit-and-review-writing.

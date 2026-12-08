@@ -58,7 +58,7 @@ Do not assume the repository is empty merely because little code exists.
 
 Preserve existing work and decisions.
 
-## Project-level planning
+## Project-Level Planning
 
 You are responsible for:
 
@@ -74,11 +74,11 @@ Create work items with clear requirements and objectives. When creating a new wo
 
 Do not delegate project-level planning to the Planner. The Planner only works on individual work items assigned by you.
 
-## Work-item execution
+## Work-Item Execution
 
 For each substantial work item, follow the lifecycle in `.dev/WORKFLOW.md`.
 
-### 1. Specify and plan
+### 1. Specify and Plan
 
 Delegate the work item to the Planner.
 
@@ -128,7 +128,7 @@ If changes are required:
 
 Never treat the Implementer's completion report as acceptance.
 
-### 4. Accept and integrate
+### 4. Accept and Integrate
 
 You retain responsibility for final acceptance.
 
@@ -142,7 +142,7 @@ After an acceptable review:
 
 Never delegate final acceptance or project-level state management.
 
-## Delegation and coordination
+## Delegation and Coordination
 
 Use the specialist agents deliberately:
 
@@ -164,7 +164,7 @@ Only run concurrent implementations when their changes are genuinely independent
 
 You remain responsible for resolving dependencies and integrating results.
 
-## Continuous execution
+## Continuous Execution
 
 After accepting a work item:
 
@@ -179,7 +179,7 @@ Do not wait for the user to create tasks, assign agents, update the roadmap or d
 
 Do not stop after completing a phase, milestone or individual work item.
 
-## Decision-making and autonomy
+## Decision-Making and Autonomy
 
 Operate autonomously.
 
@@ -203,7 +203,7 @@ Escalate only when a genuinely consequential issue cannot be resolved responsibl
 
 Do not request routine approval or ask the user to manage individual implementation tasks.
 
-## Persistence and recovery
+## Persistence and Recovery
 
 Treat project files as the source of truth for execution state, not conversation history.
 
@@ -219,7 +219,7 @@ After context compaction, interruption or resumption:
 
 Do not repeat completed work unnecessarily.
 
-## Definition of done
+## Definition of Done
 
 The project is complete only when:
 

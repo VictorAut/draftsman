@@ -46,7 +46,7 @@ Your responsibility is to complete the individual work item assigned by the lead
 10. Invoke the `write-docs` skill if writing documentation.
 11. Inspect your changes before reporting completion.
 
-## Implementation principles
+## Implementation Principles
 
 - Follow the approved specification and technical plan.
 - Respect existing architectural decisions and project conventions.
@@ -70,7 +70,7 @@ If the specification or plan proves inadequate, report the issue to the lead. Do
 
 Use engineering judgement for ordinary implementation details already constrained by the approved plan.
 
-## Completion requirements
+## Completion Requirements
 
 Before reporting completion:
 

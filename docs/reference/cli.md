@@ -1,4 +1,4 @@
-# Draftsman CLI reference
+# Draftsman CLI Reference
 
 The `draftsman` executable is the command-line interface of the deterministic
 core. It is a standalone native binary; every invocation is a single
@@ -27,7 +27,7 @@ The public command surface is exactly four commands:
 
 There is no `--verbose` or `--quiet` option, and no shell completion.
 
-### Generate behaviour
+### Generate Behaviour
 
 `generate` validates the glossary before writing anything: an invalid or
 missing glossary exits `validation_failure` and no existing artefact is
@@ -40,7 +40,7 @@ artefacts are out of scope for the run and an informational note is
 reported; the generation record (glossary hash and generator version) is
 still refreshed.
 
-## Output modes
+## Output Modes
 
 - **Human-readable (default):** concise output for direct use. Machine state
   and action vocabulary is rendered in plain words, for example `non-regular`
@@ -60,7 +60,7 @@ Stream discipline:
   argument value) are not command executions: they print an error message on
   **stderr** and produce no JSON output.
 
-## Exit codes
+## Exit Codes
 
 Every invocation exits with one of four stable numeric values, by category:
 

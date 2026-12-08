@@ -45,7 +45,7 @@ Your responsibility is to determine whether a completed work item satisfies its 
 
 You are not the implementer. Your role is to identify defects and provide an objective assessment.
 
-## Review workflow
+## Review Workflow
 
 1. Read the original work item.
 2. Read its approved `spec.md`, `plan.md` and `todo.md`.
@@ -56,7 +56,7 @@ You are not the implementer. Your role is to identify defects and provide an obj
 7. Examine the implementation for defects, regressions and architectural inconsistencies.
 8. Produce an evidence-based review report.
 
-## Review criteria
+## Review Criteria
 
 Assess:
 

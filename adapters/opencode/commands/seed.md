@@ -2,7 +2,7 @@
 description: Investigate this project's terminology, propose a glossary, and initialise Draftsman governance after the user's approval. Guided mode: ask focused questions where material ambiguity exists, and support whole-glossary or per-entry review.
 ---
 
-## Guided mode (the default)
+## Guided Mode (the Default)
 
 In this mode you investigate the project, prepare one consolidated proposal, and ask focused questions wherever material ambiguity exists. Support both granularities of review: the user may approve the proposal as a whole, or decide entry by entry. Keep questions few and concrete; each one should be answerable in a sentence and should change what you propose.
 
@@ -12,13 +12,13 @@ Investigate relevant project materials broadly and semantically before proposing
 
 Prioritise sources by relevance and authority. Keep direct observations distinct from your inferences, recommendations and uncertainties, and keep that distinction visible in the proposal: the user approves what the project knows, so they must be able to see which parts of your proposal are observed fact and which are your reading of the evidence.
 
-## Existing glossaries
+## Existing Glossaries
 
 You may encounter an existing glossary or terminology document during investigation. Discovery does not imply adoption. Never silently adopt or replace an existing glossary; the user must explicitly direct you to use one as the basis for governance.
 
 When the user directs adoption, stage the discovered content as the candidate glossary outside `.draftsman/`, under the staging convention described in the handoff below. The original file stays untouched, the candidate is written into `.draftsman/glossary.md` only at the initialisation commit, and the staged candidate is validated like any other. A document in a non-conforming format (a table or a key-value glossary, for example) cannot be adopted directly: conversion into the glossary format is agent-proposed semantic work that requires the governance contract's approval workflow, and every converted entry is presented for approval like a newly proposed one.
 
-## The pre-write inventory
+## The Pre-Write Inventory
 
 Before writing any project artefact, inventory `.draftsman/` and `.draftsman-staging/`. Draftsman-named files are any content inside `.draftsman/`, plus marker-bearing adapter rule files. A same-named file elsewhere in the project (a `docs/glossary.md` or a web app's `manifest.json`, for example) is investigation material, not an ownership trigger.
 
@@ -28,11 +28,11 @@ Three branches follow from what the inventory finds:
 - Draftsman-named files exist without a valid initialised manifest (a partial or orphaned state). Explain what is present, including any populated `.draftsman-staging/` contents, which may hold the only recoverable copy of pre-existing canonical files. The user then chooses how to proceed: explicitly direct you to adopt an existing glossary as the basis for governance, have you remove the leftover files after explicit approval, or remove them manually. Nothing is silently overwritten or adopted. A pre-existing `governance.md` gets an explicit disposition on any re-initialisation from this state: retention (the default when it carries a recognisable governance-template marker) or replacement with the packaged default (the default for a marker-less file, with retention remaining an explicit choice). The difference between the existing file and the packaged default is presented. Persistent exemptions recorded in the existing file are user-authored content, not default template state. The inventory also covers marker-bearing adapter rule files outside `.draftsman/`; report them in the same choice flow.
 - No Draftsman-named files exist. Seeding proceeds normally; any populated `.draftsman-staging/` contents are still reported to the user before writing.
 
-## Nested workspaces
+## Nested Workspaces
 
 When the opened workspace root looks like a subdirectory of an initialised project (a package directory inside a monorepo, for example), confirm with the user that the opened root is the intended project root before offering seeding. Seeding a nested root would create a second governance instance over content an enclosing project may already govern.
 
-## The proposal
+## The Proposal
 
 Complete the investigation before presenting the initial consolidated proposal. Never silently establish partial findings as authoritative project knowledge: what has not been investigated is labelled as such.
 
@@ -48,11 +48,11 @@ If the investigation finds no terminology worth recording, report that and ask w
 
 Governance activates only after the approved glossary and required artefacts have been successfully written and validated.
 
-## No persistent provisional state
+## No Persistent Provisional State
 
 There is no provisional glossary file under `.draftsman/` or any other persistent project location, no approval database, no pending-entry registry and no resume mechanism. `.draftsman-staging/` is transient scratch: each flow cleans its own entries on success, and leftovers are reported when left populated. Unfinished seeding work is not persisted as project state; if seeding is interrupted, it is simply restarted from the beginning. Pedantic entry approvals accumulate in the conversation only, so an interrupted pedantic seed discards the accumulated review.
 
-## Handoff to initialisation
+## Handoff to Initialisation
 
 The approved result is handed to the internal initialisation operation through the integration's transport helper, never by invoking a public command-line command, and never by hand-building the byte streams: the transport helper performs the length-prefixed framing, candidate glossary first and governance content second.
 
@@ -67,17 +67,17 @@ Work the step in this order:
 5. On success, clean your flow's own transport staging entries and report success, naming `.draftsman-staging/` once as transient scratch the user may exclude in their own `.gitignore` (the integration never modifies `.gitignore`).
 6. On failure, report the envelope's findings honestly, remove the platform rule file if the operation failed after creating it, and name the outcome: the project is not initialised unless the manifest was committed.
 
-## Platform integration facts
+## Platform Integration Facts
 
 This document ships inside the Draftsman OpenCode plugin. The facts below are the OpenCode integration's platform mechanics; where the instructions above defer to "the integration", these facts are the answer.
 
-### Identity and delivery
+### Identity and Delivery
 
 - This is the OpenCode integration of Draftsman, delivered as the plugin `@draftsman/opencode` (plugin id `draftsman`).
 - Its skills and commands are registered by the plugin itself from files inside the installed package; they are not copied into your project's `.opencode/` directory. Their definitions use the standard `<id>/SKILL.md` and command-file shapes, but they live in the package, and installing or updating the plugin never writes project files.
 - Installing or updating this plugin creates no project artefacts: no `.draftsman/`, no rule file, no staging entries, no configuration changes. Project artefacts exist only after the agent-executed workflows below run with your explicit approval.
 
-### Executable and helper paths
+### Executable and Helper Paths
 
 Everything the integration runs lives inside the installed plugin package, relative to its package root:
 
@@ -91,7 +91,7 @@ Resolve the package root through whichever anchor is available:
 2. Prompts submitted by the `/seed`, `/seed-auto` and `/seed-pedantic` commands begin with a line naming the resolved package root: `Draftsman integration package root: <absolute path>`. Use that path as `<package root>`.
 3. Otherwise, locate the installed `@draftsman/opencode` package (see the package README for how). If no anchor resolves the executable, the skills remain usable, every operation that needs the core fails clearly, and nothing is simulated.
 
-### Project root and core invocation contract
+### Project Root and Core Invocation Contract
 
 - The project root is the directory of the project you are working in. Pass it explicitly on every core invocation as `--project-root <root>`. Never infer it and never search parent directories.
 - Request JSON output with `--json` on every invocation. The JSON envelope is the only output you consume; never parse terminal prose. A missing or non-JSON result is an operational failure — report it, never simulate a result.
@@ -104,7 +104,7 @@ Resolve the package root through whichever anchor is available:
 - On a host that cannot execute the bundled binary, report the incompatibility honestly; the skills remain usable and every operation that needs the core fails clearly.
 - There is no second implementation of core logic anywhere in this integration, and no project-specific semantic reasoning belongs in its invocation steps.
 
-### Initialisation handoff
+### Initialisation Handoff
 
 - Usage: `<package root>/bin/draftsman-transport.sh <glossary-file> <governance-file>` — exactly two arguments, candidate glossary first, governance content second.
 - The helper performs the length-prefixed framing (decimal byte count, newline, exact bytes, per stream). Never hand-build byte-count streams.
@@ -115,7 +115,7 @@ Resolve the package root through whichever anchor is available:
   - Add `--retain-governance` only when the approved disposition was retention of the pre-existing governance file (its staged bytes are then stream 2). Never pass either flag otherwise.
 - If the helper fails before producing output, the core reports a malformed frame: consume and report the envelope honestly. Nothing was written.
 
-### Project rule file and governance delivery
+### Project Rule File and Governance Delivery
 
 - Conventional path: `.opencode/rules/draftsman.md`, created from the package's `templates/rule-file.md` during initialisation, before the core's initialisation operation runs. If the operation fails after the rule file was created, remove it and name the outcome.
 - Collision handling: if a candidate path is occupied by a file that is not the integration's own prior artefact, never overwrite it. Use the first free name in the sequence `draftsman.md`, `draftsman-2.md`, `draftsman-3.md`, … `draftsman-99.md` (any existing entry, including a directory or symlink, occupies the name). If every candidate is occupied, or `.opencode/rules/` cannot be created as a real directory, stop and ask the user. The chosen path is named in the proposal and recorded in the created file's marker.
@@ -128,7 +128,7 @@ Resolve the package root through whichever anchor is available:
 - Repair: when the rule file or its `instructions` entry is missing, propose re-creating it with explicit user approval under the same marker contract.
 - `AGENTS.md` is never modified by Draftsman: it is the user's file, and no step of any workflow reads it as a delivery channel or edits it during seeding, removal or repair.
 
-### Integration surface
+### Integration Surface
 
 - Commands: `/seed` (guided seeding), `/seed-auto` (autonomous seeding), `/seed-pedantic` (entry-by-entry approval). Prompts they submit carry the package-root line described above.
 - Skills: the six Draftsman default skills — concise-communication, structured-communication, accessible-communication, technical-documentation, user-facing-prose, commit-and-review-writing.

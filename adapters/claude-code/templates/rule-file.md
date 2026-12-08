@@ -3,7 +3,7 @@ template-revision: 1
 path: .claude/rules/draftsman.md
 -->
 
-# Draftsman project governance
+# Draftsman Project Governance
 
 This project uses Draftsman language governance. Honour these obligations for language-producing work in this project:
 

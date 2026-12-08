@@ -1,6 +1,6 @@
 ---
 name: user-facing-prose
-description: Writes the words end users read: guides, announcements and onboarding text with low jargon and task-oriented steps. A complementary Draftsman editorial skill: its scope coexists with other editorial skills, and a relevant specialist editorial skill supersedes it for the overlapping scope, with the overlap surfaced; it remains available otherwise. Independently usable, replaceable and disableable through the host platform's normal mechanisms; it never disables, modifies or uninstalls independent plugins.
+description: Writes the words end users read; guides, announcements and onboarding text with low jargon and task-oriented steps. A complementary Draftsman editorial skill; its scope coexists with other editorial skills, and a relevant specialist editorial skill supersedes it for the overlapping scope, with the overlap surfaced; it remains available otherwise. Independently usable, replaceable and disableable through the host platform's normal mechanisms; it never disables, modifies or uninstalls independent plugins.
 ---
 
 ## Purpose and Scope

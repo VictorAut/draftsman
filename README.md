@@ -1,14 +1,55 @@
 # Draftsman
 
-Draftsman is a lightweight language-governance framework for AI agents. It helps a project agree on what its terms mean and how the agent should write, then keeps the agent's language-producing work honest against that agreement. It is agent-native: the host agent platform does the reasoning and conversation, and a small deterministic core does the part that must be reproducible, such as validating the glossary and generating derived artefacts.
+**Lightweight language-governance framework for AI agents.** 
 
-## What It Provides
+It helps a project agree on what its terms mean and how the agent should write, then keeps the agent's language-producing work honest against that agreement. Draftsman is agent-native with a small deterministic core managing reproducible parts, such as validating the glossary and generating derived artefacts.
 
-Draftsman ships two capability domains of default skills, with optional project governance layered on top. Both domains work immediately after installation, with or without governance; what depends on host-platform behaviour is collected under the platform notes in the [Claude Code](docs/guide/installation-claude-code.md) and [OpenCode](docs/guide/installation-opencode.md) installation guides. The defaults are ordinary skills: independently usable, replaceable and disableable through your platform's normal mechanisms. Installing Draftsman never creates files in any project.
+## Why?
+
+There are fantastic agent skills out there that manage an agent's language production. These tools are great ways to manage an agent's:
+
+- Tone
+- Style
+- Verbosity
+- Pedantism
+- Token usage
+
+However, such skills lack the ability to converge the agent's language to a specific sub-set, or "allowed" semantics. 
+
+Draftsman was convieved to solve this with a glossary managed by a rust engine.
+
+
+## Overview
+
+```text
++ . . . . . . . . . . . . . . . . . . . . . . . . . . .+
+|                                                      |
+|                   PROJECT GOVERNANCE                 |
+|                       (Optional)                     |
+|                                                      |
+|      glossary + governance contract + manifest       |
+|       (exists only after you explicitly seed it)     |
++ . . . . . . . . . . . . . . . . . . . . . . . . . . .+
+                           |
+                           | applies its terms to
+                           v
++------------------------------------------------------+
+|                    DEFAULT SKILLS                    |
+|                (Immediately available)               |
+|                                                      |
+| +-----------------------+  +----------------------+  |
+| |   User Communication  |  | Editorial Standards  |  |
+| |                       |  |                      |  |
+| |     How the agent     |  |     How the agent    |  |
+| |     writes to YOU     |  | writes DOCUMENTATION |  |
+| +-----------------------+  +----------------------+  |
+|                                                      |
++------------------------------------------------------+
+```
 
 ### User Communication
 
-Three default skills cover how the agent talks to you. They form a fallback family: exactly one member governs an interaction, and a specialist communication skill you have selected supersedes the whole family.
+Three default skills cover how the agent talks to you. Their scopes coexist, and a relevant specialist communication skill supersedes a default for the overlapping scope.
 
 - `concise-communication`: terse, direct answers with minimal preamble.
 - `structured-communication`: organised technical depth with headings and explicit caveats.

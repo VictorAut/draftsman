@@ -1,6 +1,6 @@
 ---
 name: commit-and-review-writing
-description: Writes commit messages, PR descriptions and code-review comments: what changed, why, and what a reviewer should look at. A complementary Draftsman editorial skill: its scope coexists with other editorial skills, and a relevant specialist editorial skill supersedes it for the overlapping scope, with the overlap surfaced; it remains available otherwise. Independently usable, replaceable and disableable through the host platform's normal mechanisms; it never disables, modifies or uninstalls independent plugins.
+description: Writes commit messages, PR descriptions and code-review comments; what changed, why, and what a reviewer should look at. A complementary Draftsman editorial skill; its scope coexists with other editorial skills, and a relevant specialist editorial skill supersedes it for the overlapping scope, with the overlap surfaced; it remains available otherwise. Independently usable, replaceable and disableable through the host platform's normal mechanisms; it never disables, modifies or uninstalls independent plugins.
 ---
 
 ## Purpose and Scope

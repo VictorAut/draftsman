@@ -1,6 +1,6 @@
 ---
 name: structured-communication
-description: Organised technical depth for readers who need to follow along: headings, step-by-step walkthroughs, explicit caveats and trade-offs. A member of the Draftsman default communication family, three fallback styles of which exactly one governs an interaction; a selected relevant specialist supersedes the whole family unless the user explicitly invokes this skill. Independently usable, replaceable and disableable through the host platform's normal mechanisms; it never disables, modifies or uninstalls independent plugins.
+description: Organised technical depth for readers who need to follow along; headings, step-by-step walkthroughs, explicit caveats and trade-offs. A default Draftsman communication skill: its scope coexists with the other default communication skills, and a relevant specialist communication skill supersedes it for the overlapping scope, with the overlap surfaced; it remains available otherwise. Independently usable, replaceable and disableable through the host platform's normal mechanisms; it never disables, modifies or uninstalls independent plugins.
 ---
 
 ## Purpose and Scope
@@ -9,9 +9,9 @@ Use this skill when depth needs structure: architecture explanations, design dis
 
 ## Selection Semantics
 
-This skill is a member of the Draftsman default communication family, three fallback styles that offer alternative communication behaviours. Exactly one member governs an interaction whenever the family governs; choose the member whose register fits the user and the task, and do not blend family members within one interaction. The family is a fallback: when the host agent's selection mechanism has chosen a relevant specialist communication skill, that specialist supersedes the whole family for the interaction. Do not deliberately apply this skill's instructions alongside a selected relevant specialist. An explicit user invocation of this skill governs the interaction instead of any contextual selection; an explicit user invocation of a specialist governs likewise, and when an explicit user invocation conflicts with another explicit invocation, surface the conflict rather than resolving it silently. When competing specialist skills cannot be resolved with reasonable confidence, surface the ambiguity instead of inventing a winner.
+This skill is a default communication skill. Its scope coexists with the other default communication skills and with compatible specialist skills, and several can contribute to one interaction. When the host agent has selected a relevant specialist communication skill whose scope overlaps this one, the specialist supersedes this default for the overlapping scope; surface the overlap so the user can see which instructions governed, and keep applying this skill to everything outside it. When competing specialist skills cannot be resolved with reasonable confidence, surface the ambiguity instead of inventing a winner.
 
-Replacement is logical, never physical. Installing or selecting a specialist plugin does not disable, modify or uninstall anything: independent plugins keep working, and this skill simply stands aside while a relevant specialist governs. When no relevant specialist is selected, this skill remains available as the fallback. This skill is independently usable, replaceable and disableable through the host platform's normal mechanisms.
+Replacement is logical, never physical: installing or selecting a specialist does not disable, modify or uninstall anything, and independent plugins keep working. This skill is independently usable, replaceable and disableable through the host platform's normal mechanisms.
 
 ## Session Entry: Governance State Check
 

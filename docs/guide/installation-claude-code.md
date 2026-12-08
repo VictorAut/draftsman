@@ -12,7 +12,7 @@ The integration is a Claude Code plugin with three kinds of content:
 
 ## Install
 
-Install the plugin through Claude Code's native plugin mechanism. A Draftsman release is published as a plugin package; the concrete place you install it from, such as a marketplace or a repository, is announced with each release in the [release history](../about/release-history.md).
+Install the plugin through Claude Code's native plugin mechanism. A Draftsman release is published as a plugin package; the concrete place you install it from, such as a marketplace or a repository, is announced with each release.
 
 ## Verify
 

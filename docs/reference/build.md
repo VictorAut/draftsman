@@ -1,11 +1,11 @@
-# Draftsman build and release reference
+# Draftsman Build and Release Reference
 
 How the Draftsman core is built for release, what the release artifact is,
 and the packaging metadata integrations consume. The core is a standalone
 native binary: a release build has no runtime dependency on Rust, Python or
 any other language runtime.
 
-## Supported target
+## Supported Target
 
 The release artifact targets **Linux x86-64** (`x86_64-unknown-linux-musl`).
 It is a fully static ELF executable.
@@ -20,7 +20,7 @@ run an incompatible binary. The core performs no
 runtime operating-system or architecture detection: on every system where it
 exists, the target is already correct, so such detection would be dead code.
 
-## Linking strategy and ABI baseline
+## Linking Strategy and ABI Baseline
 
 The release build links **fully statically against musl libc**. The target
 is `x86_64-unknown-linux-musl` with the `crt-static` target feature pinned
@@ -60,7 +60,7 @@ builds are hermetic — the same command with
 `--offline` succeeds without registry access. The canonical output path is
 `target/x86_64-unknown-linux-musl/release/draftsman`.
 
-## Release procedure
+## Release Procedure
 
 `scripts/build-release.sh` performs the full release run: build, mechanical
 static-linking checks, a smoke run of `draftsman version --json`, and
@@ -98,7 +98,7 @@ build-time version injection). The provenance record pins that build to a
 commit and a toolchain, which is what makes a distributed artifact
 attributable.
 
-## Packaging compatibility metadata
+## Packaging Compatibility Metadata
 
 `packaged/compatibility.json` declares what a packaged release supports:
 
@@ -124,7 +124,7 @@ integrations may add their own fields on copy. A test in the core suite
 guards the file against drifting out of sync with the core's contract
 version and target.
 
-## Distribution and updates
+## Distribution and Updates
 
 There is no central installer and no update framework.
 Each integration distributes the bundled core through its host platform's

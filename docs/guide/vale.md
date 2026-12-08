@@ -1,8 +1,8 @@
-# Vale guide
+# Vale Guide
 
 Draftsman can generate Vale rules from your project's glossary, so that the deprecated terminology you have recorded is flagged where Vale runs. This guide explains what the integration does, what it deliberately does not do, and how to control the result. It assumes your project is already initialised; see the [governance guide](governance.md) if it is not.
 
-## Vale is optional and never automatic
+## Vale Is Optional and Never Automatic
 
 Vale is never installed, enabled or inferred by Draftsman. Governance works fully without it, and generating rules enables no editor hooks, no pre-commit hooks, no CI jobs and no automatic remediation. Enforcement remains opt-in end to end: the user chooses whether and how to run Vale through Vale's own mechanisms. Draftsman may explain how to run Vale, but no validator or enforcement framework ships with it.
 
@@ -14,19 +14,19 @@ The opt-in is a proposed, approved change, never a silent one. The agent inspect
 
 One collision stops everything: if the project already has a user-authored Vale style named `Draftsman`, the agent stops and asks, and nothing is written until you decide (renaming your style is the usual resolution).
 
-## The generated rules
+## The Generated Rules
 
 The generated rules live in a `Draftsman` style directory under the project's effective `StylesPath`. The agent resolves that directory from the project's own configuration and passes it to the core as `--vale-styles-path <dir>` (the [CLI reference](../reference/cli.md) documents the parameter); if the project configuration sets no `StylesPath`, the agent proposes adding one, so the effective directory is decided by project-owned configuration rather than Vale's global search list.
 
 The style contains at most two rule files with fixed names, `DeprecatedSubstitution.yml` and `DeprecatedExistence.yml`, carrying the fixed rule identities `Draftsman.DeprecatedSubstitution` and `Draftsman.DeprecatedExistence`. The identities are stable across versions, so your own severity configuration can target them without chasing renames. Only deprecated terminology generates rules: deprecated terms with a known replacement produce substitution suggestions, deprecated terms without one produce existence flags, and canonical terms, aliases and historical terms generate nothing. Every generated alert has `suggestion` severity by default.
 
-## Control severity
+## Control Severity
 
 Severities are adjusted with normal Vale configuration targeting the stable rule identities above. Draftsman never edits severity for you; if you want a deprecated-term alert raised to `warning`, you add that to your own configuration and the generated style stays as generated.
 
 One interaction to know about: if the project configuration sets `MinAlertLevel` above `suggestion`, Vale suppresses every alert the generated style can produce, because all of them are suggestions. The opt-in explanation states this when it applies, and you decide whether to adjust the level; nothing is changed silently.
 
-## Keep the style in sync
+## Keep the Style in Sync
 
 The style is regenerated from the glossary by the normal maintenance workflow. When an approved glossary edit deprecates a new term, the next generation run produces the corresponding rule; there is no separate sync step to remember.
 
@@ -34,11 +34,11 @@ The generated files are core-owned. A manually edited generated file is an owner
 
 Discontinuing Vale later is an approved, agent-led workflow: the agent proposes removing the generated style, reverting the `.vale.ini` recipe edit, and clearing the recorded state; you approve each step. The removal itself runs through the generation operation's discontinuation parameter (`--vale-discontinue`), which removes each generated file whose content still matches its recorded hash and reports modified files as conflicts instead of deleting them.
 
-## What verification can tell you
+## What Verification Can Tell You
 
 Verification is honest about its limits. Vale is not bundled with Draftsman. If Vale is installed, the agent may run it read-only after the opt-in to smoke-test the integration; that is verification, not enforcement — never a hook, never automatic enforcement. If Vale is not installed, the agent says it cannot verify the result rather than claiming success. The generated rule files themselves are deterministic core output, and the manifest records each file with a content hash, so any later change to one is detected rather than assumed.
 
-## Known limitations
+## Known Limitations
 
 Three limitations of the generated rules are documented in the limitations catalogue, each with its observable effect and remedy:
 

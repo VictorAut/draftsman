@@ -1,4 +1,4 @@
-# @draftsman/opencode
+# @Draftsman/Opencode
 
 Draftsman language governance for [OpenCode](https://opencode.ai): six default
 communication and editorial skills, three seeding commands, governance
@@ -50,7 +50,7 @@ With an explicit contract range the command also reports compatibility:
 <package root>/bin/draftsman --json version --contract-range 1..1
 ```
 
-## What installation does and does not do
+## What Installation Does and Does Not Do
 
 - The skills and commands are registered by the plugin from files inside the
   installed package. They use the standard `<id>/SKILL.md` and command-file
@@ -75,7 +75,7 @@ terminology, proposes a glossary, and — after your approval — initialises
 governance. `/seed-auto` prepares the proposal with minimal interruptions;
 `/seed-pedantic` approves entry by entry.
 
-## After seeding
+## After Seeding
 
 Seeding creates the canonical files under `.draftsman/`, a project rule file
 at `.opencode/rules/draftsman.md` (carrying a machine-readable marker), and —

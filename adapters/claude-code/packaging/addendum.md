@@ -1,19 +1,19 @@
-## Platform integration facts
+## Platform Integration Facts
 
 This document ships inside the Draftsman Claude Code plugin. The facts below are the Claude Code integration's platform mechanics; where the instructions above defer to "the integration", these facts are the answer.
 
-### Identity and paths
+### Identity and Paths
 
 - This is the Claude Code integration of Draftsman.
 - Core executable: `${CLAUDE_PLUGIN_ROOT}/core/draftsman`
 - Transport helper: `${CLAUDE_PLUGIN_ROOT}/scripts/draftsman-transport.sh`
 - Packaged templates: `${CLAUDE_PLUGIN_ROOT}/templates/` — `governance.md`, `glossary.md`, `rule-file.md`.
 
-### Project root
+### Project Root
 
 The project root is the opened project directory, `${CLAUDE_PROJECT_DIR}`. Pass it explicitly on every core invocation as `--project-root ${CLAUDE_PROJECT_DIR}`. Never infer it and never search parent directories.
 
-### Core invocation contract
+### Core Invocation Contract
 
 - Request JSON output with `--json` on every invocation. The JSON envelope is the only output you consume; never parse terminal prose. A missing or non-JSON result is an operational failure — report it, never simulate a result.
 - Pass `--contract-range __CONTRACT_RANGE__` on every invocation. If the core rejects the range, report the incompatibility honestly.
@@ -25,14 +25,14 @@ The project root is the opened project directory, `${CLAUDE_PROJECT_DIR}`. Pass 
   - Add `--retain-governance` only when the approved disposition was retention of the pre-existing governance file (its staged bytes are then stream 2). Never pass either flag otherwise.
 - There is no second implementation of core logic anywhere in this integration, and no project-specific semantic reasoning belongs in its invocation steps.
 
-### Transport helper contract
+### Transport Helper Contract
 
 - Usage: `${CLAUDE_PLUGIN_ROOT}/scripts/draftsman-transport.sh <glossary-file> <governance-file>` — exactly two arguments, candidate glossary first, governance content second.
 - The helper performs the length-prefixed framing (decimal byte count, newline, exact bytes, per stream). Never hand-build byte-count streams.
 - Stage both files under `.draftsman-staging/agent/` with `transport` sidecars; never under `.draftsman/`. The helper refuses any input path containing a `.draftsman` path component; `.draftsman-staging/` is the required location and is accepted.
 - If the helper fails before producing output, the core reports a malformed frame: consume and report the envelope honestly. Nothing was written.
 
-### Project rule file
+### Project Rule File
 
 - Conventional path: `.claude/rules/draftsman.md`, created from `${CLAUDE_PLUGIN_ROOT}/templates/rule-file.md` during initialisation, before the core's initialisation operation runs. If the operation fails after the rule file was created, remove it and name the outcome.
 - Collision handling: if a candidate path is occupied by a file that is not the adapter's own prior artefact, never overwrite it. Use the first free name in the sequence `draftsman.md`, `draftsman-2.md`, `draftsman-3.md`, … `draftsman-99.md` (any existing entry, including a directory or symlink, occupies the name). If every candidate is occupied, or `.claude/rules/` cannot be created as a real directory, stop and ask the user. The chosen path is named in the proposal and recorded in the created file's marker.
@@ -42,6 +42,6 @@ The project root is the opened project directory, `${CLAUDE_PROJECT_DIR}`. Pass 
 - Unknown fields are preserved verbatim, in place, on any rewrite; known fields are regenerated with the file's actual location and the installed revision.
 - Installed rule-file template revision: **1** (equal to the packaged template's marker and the manifest metadata). Use `${CLAUDE_PLUGIN_ROOT}/templates/rule-file.md` both for re-creation of a missing rule file (an agent-proposed repair requiring explicit user approval) and as the base of the update rewrite.
 
-### No automatic initialisation
+### No Automatic Initialisation
 
 Installing or updating this plugin creates no project artefacts: no `.draftsman/`, no rule file, no staging entries. Project artefacts exist only after the agent-executed workflows above run with explicit user approval.

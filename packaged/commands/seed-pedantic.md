@@ -2,7 +2,7 @@
 description: Work through the glossary entry by entry, asking focused questions and obtaining the user's approval for each entry before initialising Draftsman governance. No partially approved glossary is persisted.
 ---
 
-## Pedantic mode
+## Pedantic Mode
 
 In this mode you work through the proposed glossary entries individually. Ask focused questions as each entry comes up, and obtain the user's approval entry by entry. No partially approved glossary is persisted: entry approvals accumulate in the conversation only, and the glossary is written only when the workflow completes and the result is explicitly finalised. If seeding is interrupted, the accumulated review is discarded and the workflow restarts from the beginning.
 
@@ -12,13 +12,13 @@ Investigate relevant project materials broadly and semantically before proposing
 
 Prioritise sources by relevance and authority. Keep direct observations distinct from your inferences, recommendations and uncertainties, and keep that distinction visible in the proposal: the user approves what the project knows, so they must be able to see which parts of your proposal are observed fact and which are your reading of the evidence.
 
-## Existing glossaries
+## Existing Glossaries
 
 You may encounter an existing glossary or terminology document during investigation. Discovery does not imply adoption. Never silently adopt or replace an existing glossary; the user must explicitly direct you to use one as the basis for governance.
 
 When the user directs adoption, stage the discovered content as the candidate glossary outside `.draftsman/`, under the staging convention described in the handoff below. The original file stays untouched, the candidate is written into `.draftsman/glossary.md` only at the initialisation commit, and the staged candidate is validated like any other. A document in a non-conforming format (a table or a key-value glossary, for example) cannot be adopted directly: conversion into the glossary format is agent-proposed semantic work that requires the governance contract's approval workflow, and every converted entry is presented for approval like a newly proposed one.
 
-## The pre-write inventory
+## The Pre-Write Inventory
 
 Before writing any project artefact, inventory `.draftsman/` and `.draftsman-staging/`. Draftsman-named files are any content inside `.draftsman/`, plus marker-bearing adapter rule files. A same-named file elsewhere in the project (a `docs/glossary.md` or a web app's `manifest.json`, for example) is investigation material, not an ownership trigger.
 
@@ -28,11 +28,11 @@ Three branches follow from what the inventory finds:
 - Draftsman-named files exist without a valid initialised manifest (a partial or orphaned state). Explain what is present, including any populated `.draftsman-staging/` contents, which may hold the only recoverable copy of pre-existing canonical files. The user then chooses how to proceed: explicitly direct you to adopt an existing glossary as the basis for governance, have you remove the leftover files after explicit approval, or remove them manually. Nothing is silently overwritten or adopted. A pre-existing `governance.md` gets an explicit disposition on any re-initialisation from this state: retention (the default when it carries a recognisable governance-template marker) or replacement with the packaged default (the default for a marker-less file, with retention remaining an explicit choice). The difference between the existing file and the packaged default is presented. Persistent exemptions recorded in the existing file are user-authored content, not default template state. The inventory also covers marker-bearing adapter rule files outside `.draftsman/`; report them in the same choice flow.
 - No Draftsman-named files exist. Seeding proceeds normally; any populated `.draftsman-staging/` contents are still reported to the user before writing.
 
-## Nested workspaces
+## Nested Workspaces
 
 When the opened workspace root looks like a subdirectory of an initialised project (a package directory inside a monorepo, for example), confirm with the user that the opened root is the intended project root before offering seeding. Seeding a nested root would create a second governance instance over content an enclosing project may already govern.
 
-## The proposal
+## The Proposal
 
 Complete the investigation before presenting the initial consolidated proposal. Never silently establish partial findings as authoritative project knowledge: what has not been investigated is labelled as such.
 
@@ -48,11 +48,11 @@ If the investigation finds no terminology worth recording, report that and ask w
 
 Governance activates only after the approved glossary and required artefacts have been successfully written and validated.
 
-## No persistent provisional state
+## No Persistent Provisional State
 
 There is no provisional glossary file under `.draftsman/` or any other persistent project location, no approval database, no pending-entry registry and no resume mechanism. `.draftsman-staging/` is transient scratch: each flow cleans its own entries on success, and leftovers are reported when left populated. Unfinished seeding work is not persisted as project state; if seeding is interrupted, it is simply restarted from the beginning. Pedantic entry approvals accumulate in the conversation only, so an interrupted pedantic seed discards the accumulated review.
 
-## Handoff to initialisation
+## Handoff to Initialisation
 
 The approved result is handed to the internal initialisation operation through the integration's transport helper, never by invoking a public command-line command, and never by hand-building the byte streams: the transport helper performs the length-prefixed framing, candidate glossary first and governance content second.
 

@@ -51,7 +51,7 @@ The lead retains exclusive ownership of project-level planning, prioritisation, 
 6. Ensure all three documents are consistent with one another and the original work item.
 7. Report the completed planning package to the lead.
 
-## Task decomposition
+## Task Decomposition
 
 Ensure the assignment is sufficiently bounded to be implemented and independently reviewed.
 

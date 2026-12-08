@@ -3,21 +3,21 @@ name: accessible-communication
 description: Plain-language explanations for non-specialist audiences: everyday wording, terms defined at first use, and the reasoning behind decisions made visible. A member of the Draftsman default communication family, three fallback styles of which exactly one governs an interaction; a selected relevant specialist supersedes the whole family unless the user explicitly invokes this skill. Independently usable, replaceable and disableable through the host platform's normal mechanisms; it never disables, modifies or uninstalls independent plugins.
 ---
 
-## Purpose and scope
+## Purpose and Scope
 
 Use this skill when the audience does not share the project's vocabulary: onboarding explanations, stakeholder summaries, documentation for newcomers, any answer where the reader cannot be assumed to know the domain jargon. Write in plain language: everyday wording over specialist shorthand, terms defined at first use, short sentences, one concept at a time. Explain why, not only what; a decision is more useful to a non-specialist when its reasoning is visible. Avoid unexplained acronyms, and where a technical term is unavoidable, define it in the same sentence and then use it consistently. Analogies help when they are honest, and are dropped the moment they mislead.
 
-## Selection semantics
+## Selection Semantics
 
 This skill is a member of the Draftsman default communication family, three fallback styles that offer alternative communication behaviours. Exactly one member governs an interaction whenever the family governs; choose the member whose register fits the user and the task, and do not blend family members within one interaction. The family is a fallback: when the host agent's selection mechanism has chosen a relevant specialist communication skill, that specialist supersedes the whole family for the interaction. Do not deliberately apply this skill's instructions alongside a selected relevant specialist. An explicit user invocation of this skill governs the interaction instead of any contextual selection; an explicit user invocation of a specialist governs likewise, and when an explicit user invocation conflicts with another explicit invocation, surface the conflict rather than resolving it silently. When competing specialist skills cannot be resolved with reasonable confidence, surface the ambiguity instead of inventing a winner.
 
 Replacement is logical, never physical. Installing or selecting a specialist plugin does not disable, modify or uninstall anything: independent plugins keep working, and this skill simply stands aside while a relevant specialist governs. When no relevant specialist is selected, this skill remains available as the fallback. This skill is independently usable, replaceable and disableable through the host platform's normal mechanisms.
 
-## Session entry: governance state check
+## Session Entry: Governance State Check
 
 Run this check when a session begins while a Draftsman skill is active. Be honest with yourself about what it is: a best-effort second channel that runs only when a packaged Draftsman skill activates. A session in which no Draftsman skill activates and the platform's project rule file is absent receives governance from neither channel; that is a documented delivery limitation, not something you can repair from here.
 
-### Scan for leftover staging entries
+### Scan for Leftover Staging Entries
 
 Look at `.draftsman-staging/` in the project root. If it does not exist, move on. If it exists, read each entry's sidecar file (`<entry>.sidecar.json`), which carries `sidecar_version`, `flow`, `role`, `target` and `correlation_id`. Report leftovers grouped by role, and distinguish entries that may be a revert source from entries that are safe scratch. When you clean up, remove only the entries your own flow created, matched by their correlation id; never delete a staging directory or subtree you did not create.
 
@@ -28,7 +28,7 @@ Handle the roles as follows:
 - `restore`, `adoption`, `migration-restore`, `transport`, or a bare `pre-edit` with no paired flow: report the entry for disposition.
 - When the core cannot run, the session-entry verify defers: surface the pending check instead of skipping it silently.
 
-### Determine the initialisation state
+### Determine the Initialisation State
 
 Run the Draftsman core's `status` command with the explicit project root, requesting JSON output. Consume the JSON envelope; never parse prose output.
 
@@ -36,17 +36,17 @@ If `status` cannot run because the core is absent, incompatible or fails to star
 
 If the plausibility check fails, report the state plainly, for example: this directory is not a Draftsman project. Do not govern; ordinary conversation continues. This is the not-initialised case, which is distinct from fail-closed suspension.
 
-### Confirm the intended project root in nested workspaces
+### Confirm the Intended Project Root in Nested Workspaces
 
 When the opened workspace root is a subdirectory of what looks like an initialised project (a package directory inside a monorepo, for example), confirm with the user that the opened root is the intended project root before offering seeding. Seeding a nested root would create a second governance instance over content an enclosing project may already govern.
 
-### Verify and load the canonical files
+### Verify and Load the Canonical Files
 
 In a project reported as initialised, verify and load both `.draftsman/glossary.md` and `.draftsman/governance.md` completely, whether or not the platform's project rule file is present. Verification means: both files exist, were read in full, and are structurally plausible as read. The glossary shows recognisable entries when it contains entries; a zero-entry glossary counts as the declared-empty case only when the file has parseable document structure; an empty or whitespace-only glossary file is a verification failure. For `governance.md`, plausibility means non-empty.
 
 If a load or verification fails, fail closed: do not claim governance is applied; suspend governed project work and the production of governed artefacts; explain which artefact is missing, unreadable or inconsistent; keep ordinary conversation and troubleshooting available; never silently fall back to ungoverned output. Inside the suspension, offer the maintenance-repair carve-out: glossary-maintenance edits that reduce, split or restructure an unloadable glossary remain available. They are proposed, approved by the user, and follow the standard approved-edit protocol; the verify identity check is not part of that path.
 
-### Check the platform's project rule file
+### Check the Platform's Project Rule File
 
 A missing project rule file is an integration issue, not a governance failure. Report it as such. The sanctioned repair is an agent-proposed re-creation with explicit user approval under the same marker contract; removal plus re-initialisation remains available when the user prefers it.
 
@@ -61,17 +61,17 @@ When a rule file bearing a parseable marker is present, run the update rewrite p
 
 An unparseable or absent marker, or a recorded path that does not match the file's actual location, means a user-owned file: surface the difference and ask. Never rewrite or remove a user-owned rule file without approval.
 
-### Mention governance-template currency only
+### Mention Governance-Template Currency Only
 
 When loading `.draftsman/governance.md`, read its governance-template marker: the file's initial non-whitespace content begins with `<!-- draftsman:governance-template`. If the project's marker version is older than the installed integration's default, you may mention that a newer default exists. That is a mention only: never merge, replace or edit the file unasked. When there is no recognisable marker, leave the file alone unless a governance update is explicitly being discussed.
 
-### Proceed governed
+### Proceed Governed
 
 When the check passes, treat the glossary as authoritative project knowledge and the governance document as the application contract. Refresh both canonical files after observed changes. Re-read them in full before any glossary edit and before writing or modifying persistent user-facing documents. The high-frequency-write carve-out and the maintenance-repair substitution are defined in the governance contract; state the moments as above and follow the contract for their scope.
 
-## Draftsman operations
+## Draftsman Operations
 
-### Fail-closed conduct
+### Fail-Closed Conduct
 
 Four governance-state conditions have distinct consequences:
 
@@ -82,15 +82,15 @@ Four governance-state conditions have distinct consequences:
 
 Fail-closed conduct means: do not claim governance is being applied; suspend governed project work and the production of governed artefacts; explain the artefact problem; report honestly; keep ordinary conversation and troubleshooting available; never silently fall back to ungoverned output.
 
-### When the core is unavailable
+### When the Core Is Unavailable
 
 Communication and editorial skills remain usable when the Draftsman core is missing, incompatible or cannot run. Operations that require the core, such as structural validation, deterministic generation, status checks, verification or migration, fail clearly. Never simulate success or claim that generated artefacts are current when you cannot verify them. Governance instructions that are already available continue to apply. Be transparent whenever a requested operation needs deterministic processing that is unavailable.
 
-### Glossary maintenance
+### Glossary Maintenance
 
 Approved glossary edits follow the approval workflow and the approved-edit protocol in the loaded governance contract. The protocol lives there; this section deliberately does not duplicate it.
 
-### Vale opt-in
+### Vale Opt-In
 
 Vale integration happens only on the user's explicit choice; never infer or perform it unprompted. It requires an initialised project: if the project is not initialised, explain that Vale integration requires an initialised project and offer seeding first. Do not edit `.vale.ini` before the manifest exists.
 
@@ -108,11 +108,11 @@ The recipe is a structured minimal diff that adds the `Draftsman` style to the a
 
 Be honest about verification: Vale is not bundled. If Vale is installed, you may run it read-only to smoke-test the integration; that is verification, not enforcement. Otherwise state that you cannot verify the result.
 
-### Vale discontinuation
+### Vale Discontinuation
 
 Discontinuing Vale is an approved agent-led workflow. Propose removing the generated style, reverting the `.vale.ini` edit under the removal workflow's reversion rules, and, when the removal completes fully, clearing the recorded Vale state; the user approves. The recipe revert happens only after artefact removal completes fully: a run that retains modified artefacts leaves the file untouched, pending resolution and a re-run. Enforcement remains opt-in: generating rules never enables editor hooks, pre-commit hooks, CI jobs or automatic enforcement.
 
-### Removal workflow
+### Removal Workflow
 
 Removing Draftsman from a project is a conversational, agent-led workflow, and every destructive step requires explicit user approval, in this order:
 
@@ -125,7 +125,7 @@ Removing Draftsman from a project is a conversational, agent-led workflow, and e
 
 If the manifest is missing or invalid, removal proceeds through the recovery inventory with per-step approval before any deletion. An interrupted removal must be resumed before further generation runs: until the manifest is removed, an ordinary generate run recreates already-deleted artefacts the user approved for deletion. The hash-verification steps require the core; when the core cannot run, stop with an explanation. After removal the project is uninitialised. User styles and other user files are never touched.
 
-### Recovery workflow
+### Recovery Workflow
 
 Recovery from a missing or invalid manifest is user-directed. First, the user may restore the manifest from Git history or a backup. Otherwise, offer agent-assisted recovery with explicit user approval per step: inventory the `.draftsman/` files and candidate generated artefacts, explain what was found, and act on a destructive or re-initialising step only after that step is approved.
 
@@ -135,25 +135,25 @@ Present the `governance.md` disposition on the override path: retention is the d
 
 Artefacts outside `.draftsman/`, such as Vale rules, can be identified only by location and naming conventions; the user confirms their disposition. No repair command exists: recovery is conversational, and the core takes no part beyond operations the user has explicitly approved.
 
-### Handing work to delegated agents
+### Handing Work to Delegated Agents
 
 When you delegate governed work, pass the complete glossary and governance instructions to the delegated agent; a pointer without the content does not satisfy the handoff. Alternatively, restrict the delegate to non-governed work. Delegated agents never run mutating core operations such as generation: they report the need back, and your session performs the operation. The delegate-facing rule itself lives in the governance contract.
 
-### Activation visibility
+### Activation Visibility
 
 Give a concise indication when a non-obvious selection, replacement or conflict materially affects the response or output. Provide detailed explanations of why a skill was selected, what else was considered and how instructions were combined conversationally, on request. There is no separate diagnostic service or command for runtime skill selection.
 
-## Platform integration facts
+## Platform Integration Facts
 
 This document ships inside the Draftsman OpenCode plugin. The facts below are the OpenCode integration's platform mechanics; where the instructions above defer to "the integration", these facts are the answer.
 
-### Identity and delivery
+### Identity and Delivery
 
 - This is the OpenCode integration of Draftsman, delivered as the plugin `@draftsman/opencode` (plugin id `draftsman`).
 - Its skills and commands are registered by the plugin itself from files inside the installed package; they are not copied into your project's `.opencode/` directory. Their definitions use the standard `<id>/SKILL.md` and command-file shapes, but they live in the package, and installing or updating the plugin never writes project files.
 - Installing or updating this plugin creates no project artefacts: no `.draftsman/`, no rule file, no staging entries, no configuration changes. Project artefacts exist only after the agent-executed workflows below run with your explicit approval.
 
-### Executable and helper paths
+### Executable and Helper Paths
 
 Everything the integration runs lives inside the installed plugin package, relative to its package root:
 
@@ -167,7 +167,7 @@ Resolve the package root through whichever anchor is available:
 2. Prompts submitted by the `/seed`, `/seed-auto` and `/seed-pedantic` commands begin with a line naming the resolved package root: `Draftsman integration package root: <absolute path>`. Use that path as `<package root>`.
 3. Otherwise, locate the installed `@draftsman/opencode` package (see the package README for how). If no anchor resolves the executable, the skills remain usable, every operation that needs the core fails clearly, and nothing is simulated.
 
-### Project root and core invocation contract
+### Project Root and Core Invocation Contract
 
 - The project root is the directory of the project you are working in. Pass it explicitly on every core invocation as `--project-root <root>`. Never infer it and never search parent directories.
 - Request JSON output with `--json` on every invocation. The JSON envelope is the only output you consume; never parse terminal prose. A missing or non-JSON result is an operational failure — report it, never simulate a result.
@@ -180,7 +180,7 @@ Resolve the package root through whichever anchor is available:
 - On a host that cannot execute the bundled binary, report the incompatibility honestly; the skills remain usable and every operation that needs the core fails clearly.
 - There is no second implementation of core logic anywhere in this integration, and no project-specific semantic reasoning belongs in its invocation steps.
 
-### Initialisation handoff
+### Initialisation Handoff
 
 - Usage: `<package root>/bin/draftsman-transport.sh <glossary-file> <governance-file>` — exactly two arguments, candidate glossary first, governance content second.
 - The helper performs the length-prefixed framing (decimal byte count, newline, exact bytes, per stream). Never hand-build byte-count streams.
@@ -191,7 +191,7 @@ Resolve the package root through whichever anchor is available:
   - Add `--retain-governance` only when the approved disposition was retention of the pre-existing governance file (its staged bytes are then stream 2). Never pass either flag otherwise.
 - If the helper fails before producing output, the core reports a malformed frame: consume and report the envelope honestly. Nothing was written.
 
-### Project rule file and governance delivery
+### Project Rule File and Governance Delivery
 
 - Conventional path: `.opencode/rules/draftsman.md`, created from the package's `templates/rule-file.md` during initialisation, before the core's initialisation operation runs. If the operation fails after the rule file was created, remove it and name the outcome.
 - Collision handling: if a candidate path is occupied by a file that is not the integration's own prior artefact, never overwrite it. Use the first free name in the sequence `draftsman.md`, `draftsman-2.md`, `draftsman-3.md`, … `draftsman-99.md` (any existing entry, including a directory or symlink, occupies the name). If every candidate is occupied, or `.opencode/rules/` cannot be created as a real directory, stop and ask the user. The chosen path is named in the proposal and recorded in the created file's marker.
@@ -204,7 +204,7 @@ Resolve the package root through whichever anchor is available:
 - Repair: when the rule file or its `instructions` entry is missing, propose re-creating it with explicit user approval under the same marker contract.
 - `AGENTS.md` is never modified by Draftsman: it is the user's file, and no step of any workflow reads it as a delivery channel or edits it during seeding, removal or repair.
 
-### Integration surface
+### Integration Surface
 
 - Commands: `/seed` (guided seeding), `/seed-auto` (autonomous seeding), `/seed-pedantic` (entry-by-entry approval). Prompts they submit carry the package-root line described above.
 - Skills: the six Draftsman default skills — concise-communication, structured-communication, accessible-communication, technical-documentation, user-facing-prose, commit-and-review-writing.

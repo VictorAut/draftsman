@@ -36,20 +36,28 @@ pub struct GenerateScope {
 }
 
 /// The `init` arguments (§8.4): the shared project scope plus the two
-/// initialisation parameters. The subcommand is hidden; these flags never
-/// appear in help output.
+/// staged input paths and the two initialisation parameters. The subcommand
+/// is hidden; these flags never appear in help output.
 #[derive(Debug, Args)]
 pub struct InitScope {
     #[command(flatten)]
     pub scope: ProjectScope,
+
+    /// The staged candidate glossary path.
+    #[arg(long = "glossary-file", value_name = "path")]
+    pub glossary_file: PathBuf,
+
+    /// The staged governance content path.
+    #[arg(long = "governance-file", value_name = "path")]
+    pub governance_file: PathBuf,
 
     /// Permit overwriting pre-existing canonical files with the handed
     /// content; never lifts the valid-initialised-manifest refusal.
     #[arg(long = "override")]
     pub override_: bool,
 
-    /// Retain the pre-existing governance file: stream 2 is the retained
-    /// governance content.
+    /// Retain the pre-existing governance file: the governance input is the
+    /// retained governance content.
     #[arg(long)]
     pub retain_governance: bool,
 }
@@ -237,6 +245,10 @@ mod tests {
             "init",
             "--project-root",
             "/p",
+            "--glossary-file",
+            "/g",
+            "--governance-file",
+            "/gov",
             "--contract-range",
             "2..2",
         ])
@@ -350,6 +362,10 @@ mod tests {
             "init",
             "--project-root",
             "/p",
+            "--glossary-file",
+            "/staged/glossary.md",
+            "--governance-file",
+            "/staged/governance.md",
             "--override",
             "--retain-governance",
         ])
@@ -359,8 +375,68 @@ mod tests {
                 assert!(scope.override_);
                 assert!(scope.retain_governance);
                 assert_eq!(scope.scope.project_root.to_str(), Some("/p"));
+                assert_eq!(scope.glossary_file.to_str(), Some("/staged/glossary.md"));
+                assert_eq!(
+                    scope.governance_file.to_str(),
+                    Some("/staged/governance.md")
+                );
             }
             _ => panic!("wrong command parsed"),
+        }
+    }
+
+    #[test]
+    fn init_requires_both_input_paths() {
+        // Each path argument is required: a missing one is a parse failure.
+        let missing_glossary = Cli::try_parse_from([
+            "draftsman",
+            "init",
+            "--project-root",
+            "/p",
+            "--governance-file",
+            "/gov",
+        ])
+        .unwrap_err();
+        assert_eq!(missing_glossary.kind(), ErrorKind::MissingRequiredArgument);
+        let missing_governance = Cli::try_parse_from([
+            "draftsman",
+            "init",
+            "--project-root",
+            "/p",
+            "--glossary-file",
+            "/g",
+        ])
+        .unwrap_err();
+        assert_eq!(
+            missing_governance.kind(),
+            ErrorKind::MissingRequiredArgument
+        );
+    }
+
+    #[test]
+    fn the_init_input_arguments_use_the_pinned_spellings() {
+        // The user-facing spellings are exactly `--glossary-file` and
+        // `--governance-file`.
+        for bad in [
+            "--glossary",
+            "--governance",
+            "--candidate-glossary",
+            "--governance-content",
+        ] {
+            let error = Cli::try_parse_from([
+                "draftsman",
+                "init",
+                "--project-root",
+                "/p",
+                "--glossary-file",
+                "/g",
+                "--governance-file",
+                "/gov",
+                bad,
+                "/x",
+            ])
+            .unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{bad}");
         }
     }
 
@@ -388,8 +464,18 @@ mod tests {
         // The user-facing spellings are exactly `--override` and
         // `--retain-governance`.
         for bad in ["--override_", "--retention", "--retain"] {
-            let error = Cli::try_parse_from(["draftsman", "init", "--project-root", "/p", bad])
-                .unwrap_err();
+            let error = Cli::try_parse_from([
+                "draftsman",
+                "init",
+                "--project-root",
+                "/p",
+                "--glossary-file",
+                "/g",
+                "--governance-file",
+                "/gov",
+                bad,
+            ])
+            .unwrap_err();
             assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{bad}");
         }
     }

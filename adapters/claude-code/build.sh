@@ -76,7 +76,7 @@ sh "$SHARED/compose.sh" --template "$SHARED/rule-file.md" \
 # Fresh output tree.
 rm -rf "$OUT"
 mkdir -p "$OUT/.claude-plugin" "$OUT/skills" "$OUT/commands" \
-    "$OUT/templates" "$OUT/scripts" "$OUT/core"
+    "$OUT/templates" "$OUT/core"
 
 # Skills: copy each packaged SKILL.md verbatim, with no platform addendum.
 for src in "$PACKAGED/skills"/*/; do
@@ -92,15 +92,14 @@ for cmd in seed seed-auto seed-pedantic; do
     cat "$addendum" >> "$OUT/commands/$cmd.md"
 done
 
-# Templates: the two packaged templates byte-verbatim (the §8.4 stream-2
-# source and the empty-result skeleton), plus the adapter rule-file template.
+# Templates: the two packaged templates byte-verbatim (the §8.4
+# governance-content source and the empty-result skeleton), plus the adapter
+# rule-file template.
 cp "$PACKAGED/templates/governance.md" "$OUT/templates/governance.md"
 cp "$PACKAGED/templates/glossary.md" "$OUT/templates/glossary.md"
 cp "$rule_file" "$OUT/templates/rule-file.md"
 
-# Transport helper (executable bit preserved) and the bundled core.
-cp "$HERE/scripts/draftsman-transport.sh" "$OUT/scripts/draftsman-transport.sh"
-chmod +x "$OUT/scripts/draftsman-transport.sh"
+# The bundled core.
 cp "$core_bin" "$OUT/core/draftsman"
 chmod +x "$OUT/core/draftsman"
 

@@ -15,7 +15,7 @@
 # `--core-bin bin/draftsman` from that directory); the check proves the tree is
 # complete and current, not where the core's bytes came from.
 #
-# The authored package files (package.json, README.md, src/, bin/) are copied
+# The authored package files (package.json, README.md, src/) are copied
 # verbatim. The skills, commands, rule-file template and metadata are derived
 # from packaged/ and the shared platform sources at assembly time. The authored
 # tree is never modified; dist/ is the only output.
@@ -104,7 +104,6 @@ fi
 [ -f "$PKG/README.md" ] || fail "missing $PKG/README.md"
 [ -f "$PKG/src/index.ts" ] || fail "missing $PKG/src/index.ts"
 [ -f "$PKG/src/resources.ts" ] || fail "missing $PKG/src/resources.ts"
-[ -f "$PKG/bin/draftsman-transport.sh" ] || fail "missing $PKG/bin/draftsman-transport.sh"
 
 addendum=$(mktemp)
 rule_file=$(mktemp)
@@ -142,8 +141,7 @@ cp "$PKG/package.json" "$out/package.json"
 cp "$PKG/README.md" "$out/README.md"
 cp "$PKG/src/index.ts" "$PKG/src/resources.ts" "$out/src/"
 cp "$core_bin" "$out/bin/draftsman"
-cp "$PKG/bin/draftsman-transport.sh" "$out/bin/draftsman-transport.sh"
-chmod +x "$out/bin/draftsman" "$out/bin/draftsman-transport.sh"
+chmod +x "$out/bin/draftsman"
 
 for id in $SKILL_IDS; do
     mkdir -p "$out/skills/$id"
@@ -185,7 +183,7 @@ done
     || mismatch "$check_root contains a non-regular file"
 
 exes=$(cd "$check_root" && find . -type f -perm -u=x | LC_ALL=C sort | tr '\n' ' ')
-[ "$exes" = "./bin/draftsman ./bin/draftsman-transport.sh " ] \
+[ "$exes" = "./bin/draftsman " ] \
     || mismatch "$check_root has an unexpected executable set: $exes"
 
 printf 'assemble.sh: %s matches a fresh assembly\n' "$check_root"

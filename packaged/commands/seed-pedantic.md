@@ -56,15 +56,15 @@ There is no provisional glossary file under `.draftsman/` or any other persisten
 
 ## Handoff to Initialisation
 
-The approved result is handed to the internal initialisation operation through the integration's transport helper, never by invoking a public command-line command, and never by hand-building the byte streams: the transport helper performs the length-prefixed framing, candidate glossary first and governance content second.
+The approved result is handed to the hidden `init` subcommand as two staged files — the candidate glossary and the governance content — never by invoking a public command-line command.
 
-The integration defines the platform-specific facts of this step: the platform's project rule file (its native location and name) and the transport helper's invocation shape. Follow the integration's platform instructions for both.
+The integration defines the platform-specific facts of this step: the platform's project rule file (its native location and name) and the core invocation's path arguments. Follow the integration's platform instructions for both.
 
 Work the step in this order:
 
-1. Stage the candidate glossary and the governance content as two files outside `.draftsman/`, under `.draftsman-staging/agent/`, each with a transport sidecar. Never stage transport content under `.draftsman/`.
+1. Stage the candidate glossary and the governance content as two regular files outside `.draftsman/`, under `.draftsman-staging/agent/`, each with a `transport` sidecar. Never stage input content under `.draftsman/`.
 2. Create the platform's project rule file before the initialisation operation runs, overwriting the conventional path as disclosed in the proposal.
-3. Invoke the transport helper to hand both staged files to the internal initialisation operation. Pass the override parameter only after the orphan-state choice or a recovery approval, and pass the retention parameter only when the approved disposition was retention of the pre-existing governance file.
+3. Invoke the hidden `init` subcommand with the two staged paths. Pass the override parameter only after the orphan-state choice or a recovery approval, and the retention parameter only when the approved disposition was retention of the pre-existing governance file.
 4. Consume the operation's JSON envelope; never parse terminal prose.
-5. On success, clean your flow's own transport staging entries and report success, naming `.draftsman-staging/` once as transient scratch the user may exclude in their own `.gitignore` (the integration never modifies `.gitignore`).
+5. On success, clean your flow's own staged input entries and report success, naming `.draftsman-staging/` once as transient scratch the user may exclude in their own `.gitignore` (the integration never modifies `.gitignore`).
 6. On failure, report the envelope's findings honestly, remove the platform rule file if the operation failed after creating it, and name the outcome: the project is not initialised unless the manifest was committed.

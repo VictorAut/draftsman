@@ -234,7 +234,7 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 5);
         assert_eq!(lines[0], "draftsman 0.1.0");
-        assert_eq!(lines[1], "core contract version: 3");
+        assert_eq!(lines[1], "core contract version: 4");
         assert_eq!(lines[2], "manifest schema version: 1");
         assert_eq!(lines[3], "unicode version: 15.0.0");
         assert_eq!(lines[4], "compatible: yes");

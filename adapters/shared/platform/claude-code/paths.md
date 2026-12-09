@@ -1,3 +1,2 @@
 - Core executable: `${CLAUDE_PLUGIN_ROOT}/core/draftsman`
-- Transport helper: `${CLAUDE_PLUGIN_ROOT}/scripts/draftsman-transport.sh`
 - Packaged templates: `${CLAUDE_PLUGIN_ROOT}/templates/` — `governance.md`, `glossary.md`, `rule-file.md`.

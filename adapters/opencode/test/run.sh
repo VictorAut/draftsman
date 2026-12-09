@@ -27,8 +27,7 @@ metadata_test.sh
 executable_test.sh
 pack_test.sh
 registration_test.sh
-transport_framing_test.sh
-transport_roundtrip_test.sh
+init_handoff_test.sh
 hygiene_test.sh
 "
 

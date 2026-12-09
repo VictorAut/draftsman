@@ -3,8 +3,8 @@
 //! file scope (§11.5 edge 7), the manifest assessment and the refusal
 //! classification.
 //!
-//! Every refusal check precedes frame parsing entirely: standard input is
-//! not read before the refusal checks resolve.
+//! Every refusal check precedes the input reads entirely: neither staged
+//! input file is resolved or read before the refusal checks resolve.
 
 use std::path::{Path, PathBuf};
 

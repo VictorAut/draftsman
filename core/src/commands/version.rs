@@ -30,7 +30,7 @@ mod tests {
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["compatibility"]["compatible"], true);
         assert_eq!(value["compatibility"]["core_version"], "0.1.0");
-        assert_eq!(value["compatibility"]["core_contract_version"], 3);
+        assert_eq!(value["compatibility"]["core_contract_version"], 4);
         assert_eq!(value["compatibility"]["manifest_schema_version"], 1);
         assert_eq!(value["compatibility"]["unicode_version"], "15.0.0");
         assert!(run.envelope.findings().is_empty());
@@ -40,7 +40,7 @@ mod tests {
     fn version_human_output_carries_the_same_substance() {
         let run = run();
         assert!(run.human.contains("draftsman 0.1.0"));
-        assert!(run.human.contains("core contract version: 3"));
+        assert!(run.human.contains("core contract version: 4"));
         assert!(run.human.contains("manifest schema version: 1"));
         assert!(run.human.contains("unicode version: 15.0.0"));
         assert!(run.human.contains("compatible: yes"));

@@ -190,7 +190,7 @@ fn generate_no_manifest_operational_failure() {
     assert_eq!(envelope["findings"][0]["code"], "NOT_INITIALISED");
     assert_eq!(envelope["findings"][0]["severity"], "info");
     assert_eq!(envelope["artefacts"], json!([]));
-    assert_eq!(envelope["generation"]["generator_version"], 3);
+    assert_eq!(envelope["generation"]["generator_version"], 4);
     assert!(envelope["generation"].get("styles_path").is_none());
     cleanup(&fixture);
 }
@@ -265,7 +265,7 @@ fn generate_generator_gated_invocation_failure() {
     let manifest = json!({
         "schema_version": 1,
         "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 4,
+        "generator_version": 5,
         "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
         "artefacts": [],
     });

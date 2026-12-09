@@ -1,13 +1,11 @@
 #!/bin/sh
-# End-to-end initialisation tests through the transport helper and the real
-# core (WI011 plan T8; WI007 D11 sequencing contract).
+# End-to-end initialisation tests through the real core (WI026 D11).
 #
 # All scenarios run in temp project trees; no real project is touched.
 # Skipped with a recorded SKIP when the core binary is absent.
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-HELPER="$HERE/../scripts/draftsman-transport.sh"
 REPO=$(CDPATH= cd -- "$HERE/../../.." && pwd)
 PACKAGED="$REPO/packaged"
 SHARED="$REPO/adapters/shared/platform"
@@ -69,9 +67,9 @@ proj="$tmp/s1"
 stage_and_prepare "$proj" seed-success
 cp "$proj/.claude/rules/draftsman.md" "$tmp/s1-rule-before"
 
-sh "$HELPER" "$proj/.draftsman-staging/agent/seed-success/glossary.md" \
-    "$proj/.draftsman-staging/agent/seed-success/governance.md" \
-    | "$CORE" --json init --project-root "$proj" \
+"$CORE" --json init --project-root "$proj" \
+    --glossary-file "$proj/.draftsman-staging/agent/seed-success/glossary.md" \
+    --governance-file "$proj/.draftsman-staging/agent/seed-success/governance.md" \
     > "$tmp/s1-envelope" 2> /dev/null
 
 if grep -q '"command":"init"' "$tmp/s1-envelope" \
@@ -102,42 +100,58 @@ else
     bad "1 committed glossary byte-equals the staged candidate"
 fi
 
-# The flow cleans its own transport staging entries on success.
+# The flow cleans its own staging entries on success.
 rm -rf "$proj/.draftsman-staging/agent/seed-success"
 if [ ! -e "$proj/.draftsman-staging/agent/seed-success" ]; then
-    ok "1 flow's transport staging entries cleaned on success"
+    ok "1 flow's staged input entries cleaned on success"
 else
-    bad "1 flow's transport staging entries cleaned on success"
+    bad "1 flow's staged input entries cleaned on success"
 fi
 
-# ------------------------------------------------------------- scenario 2
-# Failure before output: the helper emits nothing, the core reports
-# MALFORMED_FRAME / validation_failure, and nothing is written.
-proj="$tmp/s2"
+# ------------------------------------------------------------- scenario 2a
+# A missing glossary input yields INIT_INPUT_UNREADABLE / operational_failure
+# and nothing is written.
+proj="$tmp/s2a"
 mkdir -p "$proj"
-sh "$HELPER" "$tmp/does-not-exist" "$PACKAGED/templates/governance.md" \
-    > "$tmp/s2-helper-out" 2> "$tmp/s2-helper-err"
-helper_status=$?
-if [ "$helper_status" -ne 0 ] && [ ! -s "$tmp/s2-helper-out" ] && [ -s "$tmp/s2-helper-err" ]; then
-    ok "2 failing helper exits non-zero with empty stdout and a stderr diagnostic"
+"$CORE" --json init --project-root "$proj" \
+    --glossary-file "$proj/.draftsman-staging/agent/missing/glossary.md" \
+    --governance-file "$PACKAGED/templates/governance.md" \
+    > "$tmp/s2a-envelope" 2> /dev/null
+if grep -q 'INIT_INPUT_UNREADABLE' "$tmp/s2a-envelope" \
+    && grep -q '"exit_category":"operational_failure"' "$tmp/s2a-envelope"; then
+    ok "2a missing glossary input reports INIT_INPUT_UNREADABLE / operational_failure"
 else
-    bad "2 failing helper exits non-zero with empty stdout and a stderr diagnostic"
+    bad "2a missing glossary input reports INIT_INPUT_UNREADABLE / operational_failure"
 fi
-
-sh "$HELPER" "$tmp/does-not-exist" "$PACKAGED/templates/governance.md" 2> /dev/null \
-    | "$CORE" --json init --project-root "$proj" \
-    > "$tmp/s2-envelope" 2> /dev/null
-if grep -q 'MALFORMED_FRAME' "$tmp/s2-envelope" \
-    && grep -q '"exit_category":"validation_failure"' "$tmp/s2-envelope"; then
-    ok "2 core reports MALFORMED_FRAME with validation_failure"
-else
-    bad "2 core reports MALFORMED_FRAME with validation_failure"
-fi
-
 if [ ! -e "$proj/.draftsman" ]; then
-    ok "2 nothing written to the project on the failure path"
+    ok "2a nothing written on the missing-input failure path"
 else
-    bad "2 nothing written to the project on the failure path"
+    bad "2a nothing written on the missing-input failure path"
+fi
+
+# ------------------------------------------------------------- scenario 2b
+# A governance file without the marker yields GOVERNANCE_MARKER_MISSING /
+# validation_failure and nothing is written (the anti-swap check exercised
+# at adapter level).
+proj="$tmp/s2b"
+mkdir -p "$proj/.draftsman-staging/agent/seed-unmarked"
+cp "$PACKAGED/templates/glossary.md" "$proj/.draftsman-staging/agent/seed-unmarked/glossary.md"
+printf 'governance content without the marker\n' \
+    > "$proj/.draftsman-staging/agent/seed-unmarked/governance.md"
+"$CORE" --json init --project-root "$proj" \
+    --glossary-file "$proj/.draftsman-staging/agent/seed-unmarked/glossary.md" \
+    --governance-file "$proj/.draftsman-staging/agent/seed-unmarked/governance.md" \
+    > "$tmp/s2b-envelope" 2> /dev/null
+if grep -q 'GOVERNANCE_MARKER_MISSING' "$tmp/s2b-envelope" \
+    && grep -q '"exit_category":"validation_failure"' "$tmp/s2b-envelope"; then
+    ok "2b marker-less governance reports GOVERNANCE_MARKER_MISSING / validation_failure"
+else
+    bad "2b marker-less governance reports GOVERNANCE_MARKER_MISSING / validation_failure"
+fi
+if [ ! -e "$proj/.draftsman" ]; then
+    ok "2b nothing written on the marker-check failure path"
+else
+    bad "2b nothing written on the marker-check failure path"
 fi
 
 # ------------------------------------------------------------- scenario 3
@@ -147,9 +161,9 @@ proj="$tmp/s3"
 stage_and_prepare "$proj" seed-prior
 cp "$proj/.claude/rules/draftsman.md" "$tmp/s3-rule-before"
 
-sh "$HELPER" "$proj/.draftsman-staging/agent/seed-prior/glossary.md" \
-    "$proj/.draftsman-staging/agent/seed-prior/governance.md" \
-    | "$CORE" --json init --project-root "$proj" \
+"$CORE" --json init --project-root "$proj" \
+    --glossary-file "$proj/.draftsman-staging/agent/seed-prior/glossary.md" \
+    --governance-file "$proj/.draftsman-staging/agent/seed-prior/governance.md" \
     > "$tmp/s3-envelope" 2> /dev/null
 
 if grep -q '"exit_category":"success"' "$tmp/s3-envelope" \

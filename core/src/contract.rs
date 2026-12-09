@@ -4,7 +4,7 @@
 
 /// The core contract version: a single integer governing the command surface
 /// and the JSON contract (§15.1).
-pub const CORE_CONTRACT_VERSION: u64 = 3;
+pub const CORE_CONTRACT_VERSION: u64 = 4;
 
 /// The core's supported manifest schema version (§15.1).
 pub const MANIFEST_SCHEMA_VERSION: u64 = 1;

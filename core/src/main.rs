@@ -36,11 +36,16 @@ fn main() -> ExitCode {
             scope.vale_discontinue,
         ),
         Command::Status(scope) => commands::status::run(scope.project_root.as_os_str()),
-        Command::Init(scope) => commands::internal::run_init(
-            scope.scope.project_root.as_os_str(),
-            scope.override_,
-            scope.retain_governance,
-        ),
+        Command::Init(scope) => {
+            let root = scope.scope.project_root;
+            commands::internal::run_init(
+                root.as_os_str(),
+                scope.glossary_file,
+                scope.governance_file,
+                scope.override_,
+                scope.retain_governance,
+            )
+        }
     };
 
     write_output(&run, cli.json);

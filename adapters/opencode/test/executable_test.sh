@@ -18,7 +18,6 @@ cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT INT TERM
 
 [ -f "$BIN" ] && [ -x "$BIN" ] || fail "bin/draftsman missing or not executable"
-[ -x "$DIST/bin/draftsman-transport.sh" ] || fail "bin/draftsman-transport.sh is not executable"
 
 "$BIN" version > "$tmp/out" 2>&1 \
     || fail "draftsman version failed"
@@ -33,8 +32,8 @@ grep -q '"schema_version"' "$tmp/env" \
     || fail "version envelope lacks schema_version"
 grep -q '"compatible":true' "$tmp/env" \
     || fail "version envelope does not report compatible: true"
-grep -q '"core_contract_version":3' "$tmp/env" \
-    || fail "version envelope does not report core_contract_version 3"
+grep -q '"core_contract_version":4' "$tmp/env" \
+    || fail "version envelope does not report core_contract_version 4"
 
 if command -v file > /dev/null 2>&1; then
     desc=$(file -b "$BIN")

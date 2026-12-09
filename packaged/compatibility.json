@@ -1,4 +1,4 @@
 {
-  "supported_core_contract_range": { "min": 3, "max": 3 },
+  "supported_core_contract_range": { "min": 4, "max": 4 },
   "packaged_core_target": "x86_64-unknown-linux-musl"
 }

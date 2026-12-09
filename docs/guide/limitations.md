@@ -29,7 +29,7 @@ What to do: when the agent surfaces the term at proposal time, either choose a r
 
 ## 4. `.draftsman-staging/` Is Transient Scratch
 
-Draftsman stages temporary copies of files under `.draftsman-staging/` while it works: the transport staging used during seeding. Each operation cleans up the entries it created, and a leftover is reported rather than hidden.
+Draftsman stages temporary copies of files under `.draftsman-staging/` while it works: the staged input files and restore copies used during seeding. Each operation cleans up the entries it created, and a leftover is reported rather than hidden.
 
 What you may observe: a populated `.draftsman-staging/` directory while an operation runs, or left behind after an interruption. It is scratch state, not project content, and it is never committed by Draftsman.
 

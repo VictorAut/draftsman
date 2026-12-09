@@ -139,25 +139,51 @@ fn top_level_help_lists_exactly_the_four_public_commands() {
 #[test]
 fn hidden_subcommands_run_and_emit_envelopes() {
     // The hidden `init` subcommand is dispatchable and emits the
-    // Appendix B envelope: with no framed streams on stdin the transport
+    // Appendix B envelope: with two nonexistent input paths the input read
     // fails before anything is written.
     let fixture = unique_dir("hidden-init");
+    let missing_glossary = fixture.join("absent-glossary.md");
+    let missing_governance = fixture.join("absent-governance.md");
     let (code, stdout, _) = run(&[
         "--json",
         "init",
         "--project-root",
         fixture.to_str().unwrap(),
+        "--glossary-file",
+        missing_glossary.to_str().unwrap(),
+        "--governance-file",
+        missing_governance.to_str().unwrap(),
     ]);
-    assert_eq!(code, Some(3));
+    assert_eq!(code, Some(4));
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["command"], "init");
     assert_eq!(envelope["outcome"], "failure");
-    assert_eq!(envelope["exit_category"], "validation_failure");
-    assert_eq!(envelope["findings"][0]["code"], "MALFORMED_FRAME");
+    assert_eq!(envelope["exit_category"], "operational_failure");
+    assert_eq!(envelope["findings"][0]["code"], "INIT_INPUT_UNREADABLE");
     assert!(envelope["compatibility"].is_object());
     assert!(envelope.get("artefacts").is_none());
     assert!(envelope.get("generation").is_none());
     assert!(!fixture.join(".draftsman").exists());
+    cleanup(&fixture);
+}
+
+#[test]
+fn init_missing_input_argument_is_a_parse_failure_without_an_envelope() {
+    // A missing required input path is a clap parse failure: exit 2 with no
+    // envelope.
+    let fixture = unique_dir("init-missing-arg");
+    let (code, stdout, stderr) = run(&[
+        "--json",
+        "init",
+        "--project-root",
+        fixture.to_str().unwrap(),
+        "--glossary-file",
+        "/some/glossary.md",
+    ]);
+    assert_eq!(code, Some(2));
+    assert!(stdout.is_empty(), "no envelope exists");
+    assert!(!stderr.contains("schema_version"));
+    assert!(stderr.contains("error"));
     cleanup(&fixture);
 }
 
@@ -263,7 +289,7 @@ fn version_envelope_matches_the_appendix_b_shape() {
 
     let compatibility = &envelope["compatibility"];
     assert_eq!(compatibility["core_version"], env!("CARGO_PKG_VERSION"));
-    assert_eq!(compatibility["core_contract_version"], 3);
+    assert_eq!(compatibility["core_contract_version"], 4);
     assert_eq!(compatibility["manifest_schema_version"], 1);
     assert_eq!(compatibility["compatible"], true);
     assert_eq!(compatibility["unicode_version"], "15.0.0");
@@ -336,14 +362,19 @@ fn contract_range_is_rejected_without_an_envelope_on_every_command() {
         assert!(stderr.contains("error"), "{command}");
     }
     for command in ["version", "init"] {
-        let (code, stdout, stderr) = run(&[
+        let mut args = vec![
             "--json",
             command,
             "--project-root",
             fixture.to_str().unwrap(),
-            "--contract-range",
-            "2..2",
-        ]);
+        ];
+        if command == "init" {
+            // The required input paths are supplied so the unknown argument
+            // is the parse failure under test.
+            args.extend(["--glossary-file", "/g", "--governance-file", "/gov"]);
+        }
+        args.extend(["--contract-range", "2..2"]);
+        let (code, stdout, stderr) = run(&args);
         assert_eq!(code, Some(2), "{command}");
         assert!(stdout.is_empty(), "{command} produced no envelope");
         assert!(!stderr.contains("schema_version"), "{command}");
@@ -359,7 +390,7 @@ fn version_reports_compatible_always() {
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["compatibility"]["compatible"], true);
-    assert_eq!(envelope["compatibility"]["core_contract_version"], 3);
+    assert_eq!(envelope["compatibility"]["core_contract_version"], 4);
 }
 
 // --- Criterion 5 support: human-mode captures ----------------------------

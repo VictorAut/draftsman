@@ -447,7 +447,7 @@ mod tests {
         // object with the generator version only.
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["artefacts"], serde_json::json!([]));
-        assert_eq!(value["generation"]["generator_version"], 3);
+        assert_eq!(value["generation"]["generator_version"], 4);
         assert!(value["generation"].get("styles_path").is_none());
         cleanup(&fixture);
     }
@@ -488,7 +488,7 @@ mod tests {
         let manifest = json!({
             "schema_version": 1,
             "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 4,
+            "generator_version": 5,
             "glossary_hash": draftsman_core::manifest::sha256_hex(GLOSSARY.as_bytes()),
             "artefacts": [],
         });
@@ -649,7 +649,7 @@ mod tests {
         assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["artefacts"], serde_json::json!([]));
-        assert_eq!(value["generation"]["generator_version"], 3);
+        assert_eq!(value["generation"]["generator_version"], 4);
         assert!(value["generation"].get("styles_path").is_none());
         assert!(
             run.envelope

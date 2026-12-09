@@ -29,25 +29,23 @@ for d in skills commands templates metadata; do
 done
 top=$(listing "$PKG")
 case $top in
-    "README.md bin dist package.json scripts src test "|\
-    "README.md bin package.json scripts src test ") : ;;
+    "README.md dist package.json scripts src test "|\
+    "README.md package.json scripts src test ") : ;;
     *) fail "unexpected authored top-level entries: $top" ;;
 esac
 [ "$(listing "$PKG/src")" = "index.ts resources.ts " ] \
     || fail "src/ must contain exactly the server part"
 [ "$(listing "$PKG/scripts")" = "assemble.sh " ] \
     || fail "scripts/ must contain exactly assemble.sh"
-[ "$(listing "$PKG/bin")" = "draftsman-transport.sh " ] \
-    || fail "authored bin/ must contain exactly the transport helper"
+[ ! -e "$PKG/bin" ] || fail "the authored package must not contain bin/"
 
 # ------------------------------------------------------------------ dist tree
 [ -d "$DIST" ] || fail "dist/ missing: run scripts/assemble.sh"
 [ "$(listing "$DIST")" = "README.md bin commands metadata package.json skills src templates " ] \
     || fail "unexpected dist/ top-level entries"
 [ "$(listing "$DIST/src")" = "index.ts resources.ts " ] || fail "dist/src layout"
-[ "$(listing "$DIST/bin")" = "draftsman draftsman-transport.sh " ] || fail "dist/bin layout"
+[ "$(listing "$DIST/bin")" = "draftsman " ] || fail "dist/bin layout"
 [ -x "$DIST/bin/draftsman" ] || fail "dist/bin/draftsman is not executable"
-[ -x "$DIST/bin/draftsman-transport.sh" ] || fail "dist/bin/draftsman-transport.sh is not executable"
 
 # Skills: exactly the six catalogue IDs, each a directory holding SKILL.md.
 [ "$(listing "$DIST/skills")" = "$(listing "$PACKAGED/skills")" ] || fail "dist skills set"
@@ -102,8 +100,7 @@ done
 # Copied authored files are byte-identical in both trees. bin/draftsman has no
 # authored counterpart: it is the --core-bin build input, checked by
 # assembly_test.sh against that input.
-for f in package.json README.md src/index.ts src/resources.ts \
-    bin/draftsman-transport.sh; do
+for f in package.json README.md src/index.ts src/resources.ts; do
     cmp -s "$PKG/$f" "$DIST/$f" || fail "dist/$f is not a byte copy of the authored file"
 done
 

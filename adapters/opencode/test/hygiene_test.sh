@@ -11,8 +11,7 @@ DIST="$PKG/dist"
 REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
 SHARED="$REPO/adapters/shared/platform"
 CONTENT="$DIST/skills $DIST/commands $DIST/templates $DIST/README.md \
-$DIST/metadata/compatibility.json $DIST/src/index.ts $DIST/src/resources.ts \
-$DIST/bin/draftsman-transport.sh"
+$DIST/metadata/compatibility.json $DIST/src/index.ts $DIST/src/resources.ts"
 
 fail() {
     printf 'hygiene test: FAIL: %s\n' "$1" >&2
@@ -38,18 +37,6 @@ if grep -rn -E 'child_process|node:child_process|\bspawn\(|\bexec\(|\bexecFile\(
     fail "the plugin server part contains process-execution machinery"
 fi
 
-# The helper transports bytes; it never interprets content.
-if grep -Eq '(^|[^a-zA-Z])(grep|awk|sed|perl|python|head|tail|cut|sort|strings|od)([^a-zA-Z]|$)' \
-    "$DIST/bin/draftsman-transport.sh"; then
-    fail "the transport helper interprets content instead of transporting bytes"
-fi
-
-# The helper's only redirects are the sanctioned >&2 diagnostics and `<`
-# reads; any other `>` would be a file write.
-if grep -v '>&2' "$DIST/bin/draftsman-transport.sh" | grep -q '>'; then
-    fail "the transport helper writes to a file"
-fi
-
 # The instruction content directs JSON consumption only.
 [ "$(grep -c -- '--json' "$addendum")" -ge 5 ] \
     || fail "the addendum does not request --json on every invocation line"
@@ -66,9 +53,9 @@ if grep -rFq '@@' "$DIST/skills" "$DIST/commands" "$DIST/templates/rule-file.md"
 fi
 
 # ------------------------------------------------------- no AGENTS.md writes
-# No AGENTS.md reference at all in the plugin code or the helper.
+# No AGENTS.md reference at all in the plugin code or the bundled core.
 if grep -rn 'AGENTS\.md' "$DIST/src/index.ts" "$DIST/src/resources.ts" "$DIST/bin"; then
-    fail "AGENTS.md appears in the package's code or helper"
+    fail "AGENTS.md appears in the package's code or core"
 fi
 # In content, AGENTS.md may appear only in the never-modified statement.
 for hit in $(grep -rln 'AGENTS\.md' $CONTENT 2> /dev/null); do
@@ -102,13 +89,6 @@ fi
 if grep -rn -E 'Claude Code|\.claude' $CONTENT; then
     fail "another platform's conventions referenced in this package's content"
 fi
-# Regression (review correction M1): the shipped transport helper's header
-# must name this integration; a wrong-platform reference in a shipped,
-# binary-adjacent file would have been caught by the scan above only after
-# bin/ was added to it. The helper's .draftsman-component refusal logic is
-# unaffected: .draftsman does not match .claude.
-grep -E 'Claude Code|\.claude' "$DIST/bin/draftsman-transport.sh" \
-    && fail "the transport helper references another platform"
 
 # ------------------------------------------------------- authored/derived split
 for d in skills commands templates metadata; do
@@ -120,8 +100,8 @@ done
     || fail "derived files are still tracked by git"
 [ ! -e "$PKG/bin/draftsman" ] \
     || fail "the authored package still contains bin/draftsman"
-[ "$(cd "$PKG/bin" && LC_ALL=C ls -A | LC_ALL=C sort | tr '\n' ' ')" = "draftsman-transport.sh " ] \
-    || fail "authored bin/ must contain exactly the transport helper"
+[ ! -e "$PKG/bin" ] \
+    || fail "the authored package must not contain bin/"
 [ -z "$(git -C "$REPO" ls-files -- adapters/opencode/bin/draftsman)" ] \
     || fail "a core binary is still tracked at adapters/opencode/bin/draftsman"
 

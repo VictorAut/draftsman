@@ -392,7 +392,7 @@ mod tests {
 
         let compatibility = &value["compatibility"];
         assert_eq!(compatibility["core_version"], CORE_VERSION);
-        assert_eq!(compatibility["core_contract_version"], 3);
+        assert_eq!(compatibility["core_contract_version"], 4);
         assert_eq!(compatibility["manifest_schema_version"], 1);
         assert_eq!(compatibility["compatible"], true);
         assert_eq!(compatibility["unicode_version"], "15.0.0");

@@ -6,7 +6,7 @@ This document ships inside the Draftsman __PLATFORM_NAME__ plugin. The facts bel
 
 - Installing or updating this plugin creates no project artefacts: no `.draftsman/`, no rule file, no staging entries, no configuration changes. Project artefacts exist only after the agent-executed workflows below run with your explicit approval.
 
-### Executable and Helper Paths
+### Executable Path
 
 @@paths@@
 
@@ -23,14 +23,17 @@ This document ships inside the Draftsman __PLATFORM_NAME__ plugin. The facts bel
 
 ### Initialisation Handoff
 
-- Usage: `__TRANSPORT_HELPER_PATH__ <glossary-file> <governance-file>` — exactly two arguments, candidate glossary first, governance content second.
-- The helper performs the length-prefixed framing (decimal byte count, newline, exact bytes, per stream). Never hand-build byte-count streams.
-- Stage both files under `.draftsman-staging/agent/` with `transport` sidecars; never under `.draftsman/`. The helper refuses any input path containing a `.draftsman` path component; `.draftsman-staging/` is the required location and is accepted.
-- Initialisation (through the transport helper, never a public command):
-  `__TRANSPORT_HELPER_PATH__ <staged-glossary> <staged-governance> | __CORE_EXECUTABLE__ --json init --project-root __PROJECT_ROOT_FLAG__`
+- Stage both files as two regular files under `.draftsman-staging/agent/`, each
+  with a `transport` sidecar; never under `.draftsman/`. The staged candidate
+  glossary is passed with `--glossary-file`; the staged governance content with
+  `--governance-file`.
+- Initialisation (never a public command):
+  `__CORE_EXECUTABLE__ --json init --project-root __PROJECT_ROOT_FLAG__ --glossary-file <staged-glossary> --governance-file <staged-governance>`
   - Add `--override` only after the orphan-state choice or a recovery approval has been given.
-  - Add `--retain-governance` only when the approved disposition was retention of the pre-existing governance file (its staged bytes are then stream 2). Never pass either flag otherwise.
-- If the helper fails before producing output, the core reports a malformed frame: consume and report the envelope honestly. Nothing was written.
+  - Add `--retain-governance` only when the approved disposition was retention of the pre-existing governance file (pass its staged bytes as `--governance-file`). Never pass either flag otherwise.
+- The core validates and reads both files before writing anything. A refused
+  path or an unreadable/non-regular file is reported in the envelope; nothing
+  was written.
 
 ### Project Rule File and Governance Delivery
 

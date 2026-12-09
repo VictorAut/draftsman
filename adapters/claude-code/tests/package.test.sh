@@ -38,12 +38,15 @@ sh "$SHARED/compose.test.sh" || fail "composer: unit tests failed"
 # Layout: exactly the spec D1 entries; no bin/, no hooks/, no .mcp.json,
 # no other top-level entries.
 top=$(find "$PLUGIN" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | tr '\n' ' ')
-[ "$top" = ".claude-plugin commands core scripts skills templates " ] \
+[ "$top" = ".claude-plugin commands core skills templates " ] \
     || fail "layout: unexpected top-level entries: $top"
 
-for d in skills commands templates scripts core .claude-plugin; do
+for d in skills commands templates core .claude-plugin; do
     [ -d "$PLUGIN/$d" ] || fail "layout: missing directory: $d"
 done
+[ ! -e "$PLUGIN/scripts" ] || fail "layout: scripts/ must be absent"
+[ -z "$(find "$PLUGIN" -name 'draftsman-transport.sh')" ] \
+    || fail "layout: the transport helper is still packaged"
 
 skill_ids=$(ls "$PLUGIN/skills" | sort | tr '\n' ' ')
 expected_ids=$(ls "$PACKAGED/skills" | sort | tr '\n' ' ')
@@ -59,14 +62,12 @@ expected_ids=$(ls "$PACKAGED/skills" | sort | tr '\n' ' ')
     || fail "layout: commands/ must contain exactly the three seeding entry points"
 [ "$(ls "$PLUGIN/templates" | sort | tr '\n' ' ')" = "glossary.md governance.md rule-file.md " ] \
     || fail "layout: templates/ must contain exactly the three templates"
-[ "$(ls "$PLUGIN/scripts" | sort | tr '\n' ' ')" = "draftsman-transport.sh " ] \
-    || fail "layout: scripts/ must contain exactly the transport helper"
 [ "$(ls "$PLUGIN/core" | sort | tr '\n' ' ')" = "draftsman " ] \
     || fail "layout: core/ must contain exactly the bundled executable"
 [ "$(ls "$PLUGIN/.claude-plugin" | sort | tr '\n' ' ')" = "plugin.json " ] \
     || fail "layout: .claude-plugin/ must contain exactly plugin.json"
 
-for forbidden in bin hooks agents monitors output-styles themes workflows; do
+for forbidden in bin scripts hooks agents monitors output-styles themes workflows; do
     [ ! -e "$PLUGIN/$forbidden" ] || fail "layout: forbidden entry present: $forbidden/"
 done
 for forbidden in .mcp.json .lsp.json marketplace.json; do
@@ -109,7 +110,7 @@ for cmd in seed seed-auto seed-pedantic; do
 done
 
 # ---------------------------------------------------------------- check 3
-# Templates byte-verbatim (protects the §8.4 stream-2 byte-prefix guarantee).
+# Templates byte-verbatim (protects the §8.4 governance-file byte-prefix guarantee).
 cmp -s "$PACKAGED/templates/governance.md" "$PLUGIN/templates/governance.md" \
     || fail "templates: governance.md is not byte-verbatim"
 cmp -s "$PACKAGED/templates/glossary.md" "$PLUGIN/templates/glossary.md" \
@@ -179,27 +180,19 @@ grep -qF '__CONTRACT_RANGE__' "$suffix" \
 
 # ---------------------------------------------------------------- check 6
 # No auto-initialisation: no hooks, no install scripts, no lifecycle keys;
-# the only script is the transport helper, which writes only stdout/stderr.
+# the bundled core is the only executable and carries no file writes.
 grep -Eq '"(hooks|mcpServers|lspServers|userConfig|experimental|monitors|channels|dependencies)"' "$MANIFEST" \
     && fail "manifest: lifecycle or automation key present"
-[ "$(find "$PLUGIN" -type f -perm -u=x ! -name draftsman ! -name draftsman-transport.sh)" = "" ] \
+[ "$(find "$PLUGIN" -type f -perm -u=x ! -name draftsman)" = "" ] \
     || fail "auto-init: unexpected executable file in the package"
-# The helper's only redirects are the sanctioned >&2 diagnostics and `<`
-# reads; any other `>` (on a line without >&2) would be a file write.
-if grep -v '>&2' "$PLUGIN/scripts/draftsman-transport.sh" | grep -q '>'; then
-    fail "auto-init: the transport helper writes to a file"
-fi
 
 # ---------------------------------------------------------------- check 7
 # No prose parsing: the addendum requests --json everywhere and states the
-# envelope-only consumption rule; the helper is byte transport only.
+# envelope-only consumption rule.
 [ "$(grep -c -- '--json' "$suffix")" -ge 6 ] \
     || fail "prose parsing: the addendum does not request --json on every invocation line"
 grep -q 'never parse terminal prose' "$suffix" \
     || fail "prose parsing: the envelope-only consumption rule is missing"
-grep -Eq '(^|[^a-zA-Z])(grep|awk|sed|perl|python|head|tail|cut|sort|strings|od)([^a-zA-Z]|$)' \
-    "$PLUGIN/scripts/draftsman-transport.sh" \
-    && fail "prose parsing: the helper interprets content instead of transporting bytes"
 
 # Parity addition: validate/generate/version appear exactly once each.
 for verb in validate generate version; do
@@ -222,6 +215,15 @@ grep -qF 'supported_core_contract_range' "$suffix" \
     && fail "range: the addendum still instructs a runtime range read"
 grep -qF 'metadata/compatibility.json' "$suffix" \
     && fail "range: the addendum still references metadata/compatibility.json"
+# The handoff names the two path arguments and no removed helper.
+grep -qF -- '--glossary-file' "$suffix" \
+    || fail "handoff: --glossary-file is missing from the addendum"
+grep -qF -- '--governance-file' "$suffix" \
+    || fail "handoff: --governance-file is missing from the addendum"
+grep -qF 'draftsman-transport' "$suffix" \
+    && fail "handoff: the addendum names the removed transport helper"
+grep -qF 'TRANSPORT_HELPER_PATH' "$suffix" \
+    && fail "handoff: the addendum carries the removed helper token"
 # The platform governance-delivery fact is present exactly once.
 [ "$(grep -c -F -- 'Claude Code loads project rules under `.claude/rules/`' "$suffix")" -eq 1 ] \
     || fail "governance delivery: the Claude Code delivery fact is missing or duplicated"

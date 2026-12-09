@@ -43,8 +43,8 @@ pub const VALE_ZERO_RULES: &str = "VALE_ZERO_RULES";
 pub const VALE_DISCONTINUE_NOOP: &str = "VALE_DISCONTINUE_NOOP";
 pub const ARTEFACT_CONFLICT: &str = "ARTEFACT_CONFLICT";
 
-// Internal initialisation (§8.4, §6.6): refusal and transport codes; the
-// probe and staging failures reuse the filesystem codes above. The
+// Internal initialisation (§8.4, §6.6): refusal and governance-content
+// codes; the probe and staging failures reuse the filesystem codes above. The
 // non-regular canonical-path condition carries the established canonical
 // spelling used by the canonical-file observation edges.
 pub const NON_REGULAR_CANONICAL_PATH: &str = "NON_REGULAR_CANONICAL_PATH";
@@ -52,10 +52,14 @@ pub const ALREADY_INITIALISED: &str = "ALREADY_INITIALISED";
 pub const ALREADY_EXISTS: &str = "ALREADY_EXISTS";
 pub const RETENTION_REQUIRES_OVERRIDE: &str = "RETENTION_REQUIRES_OVERRIDE";
 pub const RETENTION_WITHOUT_EXISTING_GOVERNANCE: &str = "RETENTION_WITHOUT_EXISTING_GOVERNANCE";
-pub const TRANSPORT_SIZE_EXCEEDED: &str = "TRANSPORT_SIZE_EXCEEDED";
-pub const MALFORMED_FRAME: &str = "MALFORMED_FRAME";
 pub const GOVERNANCE_MARKER_MISSING: &str = "GOVERNANCE_MARKER_MISSING";
 pub const EMPTY_GOVERNANCE_STREAM: &str = "EMPTY_GOVERNANCE_STREAM";
+
+// The staged-file initialisation inputs (§8.4): the path-safety, lstat
+// regular-file and read-failure conditions.
+pub const INIT_INPUT_PATH_INVALID: &str = "INIT_INPUT_PATH_INVALID";
+pub const INIT_INPUT_NOT_REGULAR: &str = "INIT_INPUT_NOT_REGULAR";
+pub const INIT_INPUT_UNREADABLE: &str = "INIT_INPUT_UNREADABLE";
 pub const STAGING_CLEANUP_INCOMPLETE: &str = "STAGING_CLEANUP_INCOMPLETE";
 
 #[cfg(test)]

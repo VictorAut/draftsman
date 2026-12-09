@@ -13,7 +13,7 @@ pub const SUPPORTED_SCHEMA_VERSION: i64 = 1;
 /// The core contract version the recorded `generator_version` is compared
 /// against (§12.2 rule 5). Mirrors the constant in `contract.rs`; the
 /// command wiring pins the two together with a test.
-pub const CORE_CONTRACT_VERSION: i64 = 3;
+pub const CORE_CONTRACT_VERSION: i64 = 4;
 
 /// The assessment outcome for a manifest (§12.2). `Absent` and
 /// `Unreadable` are constructed by the command ladders, which own the
@@ -291,9 +291,9 @@ mod tests {
     }
 
     #[test]
-    fn mutation_gate_generator_version_4_gated() {
+    fn mutation_gate_generator_version_5_gated() {
         let document = ValidManifest::from_value(
-            &serde_json::from_slice::<Value>(valid_manifest(4).as_bytes()).unwrap(),
+            &serde_json::from_slice::<Value>(valid_manifest(5).as_bytes()).unwrap(),
         )
         .unwrap();
         assert_eq!(mutation_gate(&document), MutationGate::GeneratorGated);

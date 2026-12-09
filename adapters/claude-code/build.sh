@@ -7,7 +7,8 @@
 #
 # All three parameters are required; there are no silent defaults. The
 # shared packaged/ content tree is copied verbatim and never modified; the
-# platform addendum is appended to the nine instruction documents at
+# platform addendum and rule-file template are composed from the shared
+# sources and the addendum is appended to the nine instruction documents at
 # assembly time. Output: target/claude-code-plugin/.
 #
 # POSIX sh + coreutils only.
@@ -16,6 +17,7 @@ set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO=$(CDPATH= cd -- "$HERE/../.." && pwd)
 PACKAGED="$REPO/packaged"
+SHARED="$REPO/adapters/shared/platform"
 OUT="$REPO/target/claude-code-plugin"
 
 version=
@@ -70,11 +72,17 @@ esac
 [ -d "$PACKAGED/commands" ] || { echo "build.sh: missing $PACKAGED/commands" >&2; exit 2; }
 [ -d "$PACKAGED/templates" ] || { echo "build.sh: missing $PACKAGED/templates" >&2; exit 2; }
 
-# The substituted addendum: one contract-range value baked into every copy.
+# The addendum and rule-file template are composed from the shared sources;
+# the addendum carries one contract-range value baked into every copy.
 addendum=$(mktemp)
-cleanup() { rm -f "$addendum"; }
+rule_file=$(mktemp)
+cleanup() { rm -f "$addendum" "$rule_file"; }
 trap cleanup EXIT INT TERM
-sed "s|__CONTRACT_RANGE__|$range|g" "$HERE/packaging/addendum.md" > "$addendum"
+sh "$SHARED/compose.sh" --template "$SHARED/addendum.md" \
+    --platform "$SHARED/claude-code" --contract-range "$range" \
+    --output "$addendum"
+sh "$SHARED/compose.sh" --template "$SHARED/rule-file.md" \
+    --platform "$SHARED/claude-code" --output "$rule_file"
 
 # Fresh output tree.
 rm -rf "$OUT"
@@ -102,7 +110,7 @@ done
 # source and the empty-result skeleton), plus the adapter rule-file template.
 cp "$PACKAGED/templates/governance.md" "$OUT/templates/governance.md"
 cp "$PACKAGED/templates/glossary.md" "$OUT/templates/glossary.md"
-cp "$HERE/templates/rule-file.md" "$OUT/templates/rule-file.md"
+cp "$rule_file" "$OUT/templates/rule-file.md"
 
 # Transport helper (executable bit preserved) and the bundled core.
 cp "$HERE/scripts/draftsman-transport.sh" "$OUT/scripts/draftsman-transport.sh"

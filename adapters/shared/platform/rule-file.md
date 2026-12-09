@@ -10,4 +10,4 @@ This project uses Draftsman language governance. Honour these obligations for la
 4. **Keep the files fresh.** Refresh both files after observed changes, and re-read them in full before any glossary edit and before writing or modifying persistent user-facing documents, as the governance contract details.
 5. **Fail closed.** If either canonical file is missing, malformed or cannot be loaded and verified in full, do not claim governance is being applied: suspend governed work and the production of governed artefacts, explain the problem, and continue only ordinary conversation and troubleshooting until it is resolved. Never silently fall back to ungoverned output.
 
-The governance contract in `.draftsman/governance.md` defines the complete approval workflow, exemptions and maintenance rules; this file is only the pointer that loads it.
+The governance contract in `.draftsman/governance.md` defines the complete approval workflow, exemptions and maintenance rules; this file is only the pointer that loads it.__RULE_SCOPE_SENTENCE__

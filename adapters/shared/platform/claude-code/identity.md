@@ -1,0 +1,1 @@
+- This is the Claude Code integration of Draftsman.

@@ -7,14 +7,25 @@ set -u
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
 REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
-ADDENDUM="$PKG/src/addendum.md"
 README="$PKG/README.md"
-CONTENT="$PKG/skills $PKG/commands $PKG/templates $ADDENDUM $README $PKG/metadata/compatibility.json $PKG/src/index.ts $PKG/src/resources.ts $PKG/bin/draftsman-transport.sh"
+SHARED="$REPO/adapters/shared/platform"
+CONTENT="$PKG/skills $PKG/commands $PKG/templates $README $PKG/metadata/compatibility.json $PKG/src/index.ts $PKG/src/resources.ts $PKG/bin/draftsman-transport.sh"
 
 fail() {
     printf 'hygiene test: FAIL: %s\n' "$1" >&2
     exit 1
 }
+
+tmp=$(mktemp -d)
+cleanup() { rm -rf "$tmp"; }
+trap cleanup EXIT INT TERM
+
+# The composed OpenCode addendum replaces the deleted authored source as the
+# subject of the instruction-content checks below.
+addendum="$tmp/addendum.md"
+sh "$SHARED/compose.sh" --template "$SHARED/addendum.md" \
+    --platform "$SHARED/opencode" --contract-range "$(sh "$SHARED/range.sh")" \
+    --output "$addendum" || fail "could not compose the OpenCode addendum"
 
 # ---------------------------------------------------------- no core invocation
 # The plugin only registers resources: no subprocess machinery of any kind in
@@ -37,10 +48,19 @@ if grep -v '>&2' "$PKG/bin/draftsman-transport.sh" | grep -q '>'; then
 fi
 
 # The instruction content directs JSON consumption only.
-[ "$(grep -c -- '--json' "$ADDENDUM")" -ge 5 ] \
+[ "$(grep -c -- '--json' "$addendum")" -ge 5 ] \
     || fail "the addendum does not request --json on every invocation line"
-grep -q 'never parse terminal prose' "$ADDENDUM" \
+grep -q 'never parse terminal prose' "$addendum" \
     || fail "the envelope-only consumption rule is missing"
+
+# Shipped content carries no unresolved template tokens.
+if grep -rEq '__[A-Z][A-Z0-9_]*__' \
+    "$PKG/skills" "$PKG/commands" "$PKG/templates/rule-file.md"; then
+    fail "shipped content contains an unresolved __TOKEN__"
+fi
+if grep -rFq '@@' "$PKG/skills" "$PKG/commands" "$PKG/templates/rule-file.md"; then
+    fail "shipped content contains a residual @@ block token"
+fi
 
 # ------------------------------------------------------- no AGENTS.md writes
 # No AGENTS.md reference at all in the plugin code or the helper.

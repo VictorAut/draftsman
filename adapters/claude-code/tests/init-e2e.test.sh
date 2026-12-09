@@ -10,7 +10,7 @@ HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 HELPER="$HERE/../scripts/draftsman-transport.sh"
 REPO=$(CDPATH= cd -- "$HERE/../../.." && pwd)
 PACKAGED="$REPO/packaged"
-RULE_TEMPLATE="$HERE/../templates/rule-file.md"
+SHARED="$REPO/adapters/shared/platform"
 
 CORE=
 for candidate in "$REPO/dist/draftsman-linux-x86_64" "$REPO/target/release/draftsman"; do
@@ -29,6 +29,12 @@ bad() { fail=$((fail + 1)); printf 'FAIL: %s\n' "$1"; }
 tmp=$(mktemp -d)
 cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT INT TERM
+
+# The rule template is composed from the shared source.
+RULE_TEMPLATE="$tmp/rule-file.md"
+sh "$SHARED/compose.sh" --template "$SHARED/rule-file.md" \
+    --platform "$SHARED/claude-code" --output "$RULE_TEMPLATE" \
+    || { printf 'FAIL: could not compose the Claude rule template\n' >&2; exit 1; }
 
 # Stages the candidate glossary and governance content under the §12.5
 # convention with transport sidecars, and creates the platform rule file

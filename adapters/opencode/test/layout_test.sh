@@ -24,8 +24,8 @@ top=$(listing "$PKG")
 [ "$top" = "README.md bin commands metadata package.json scripts skills src templates test " ] \
     || fail "unexpected top-level entries: $top"
 
-[ "$(listing "$PKG/src")" = "addendum.md index.ts resources.ts " ] \
-    || fail "src/ must contain exactly the server part and the addendum"
+[ "$(listing "$PKG/src")" = "index.ts resources.ts " ] \
+    || fail "src/ must contain exactly the server part"
 [ "$(listing "$PKG/scripts")" = "assemble.sh " ] \
     || fail "scripts/ must contain exactly assemble.sh"
 

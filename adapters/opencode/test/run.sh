@@ -21,6 +21,12 @@ hygiene_test.sh
 "
 
 failed=0
+printf '\n=== shared compose.test.sh ===\n'
+if sh "$HERE/../../shared/platform/compose.test.sh"; then
+    :
+else
+    failed=$((failed + 1))
+fi
 for t in $tests; do
     printf '\n=== %s ===\n' "$t"
     if sh "$HERE/$t"; then

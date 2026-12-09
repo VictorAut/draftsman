@@ -78,7 +78,7 @@ governance. `/seed-auto` prepares the proposal with minimal interruptions;
 ## After Seeding
 
 Seeding creates the canonical files under `.draftsman/`, a project rule file
-at `.opencode/rules/draftsman.md` (carrying a machine-readable marker), and —
+at `.opencode/rules/draftsman.md`, and —
 with your explicit approval of a one-entry diff — an `instructions` entry in
 the project's `opencode.json` that loads the rule file. `AGENTS.md` is never
 modified by Draftsman.

@@ -739,6 +739,10 @@ fn generate_invalid_glossary_touches_nothing() {
         CONTENT_A,
         "existing generated artefacts remain untouched"
     );
+    assert!(
+        !tree.root.join(".draftsman-staging").exists(),
+        "a failing run never creates the staging area"
+    );
     cleanup(&tree.root);
 }
 
@@ -865,11 +869,11 @@ fn generate_human_output_parity_spot_check() {
     cleanup(&tree.root);
 }
 
-// --- Staging (§12.5) ---
+// --- Staging (§12.5): generate does not stage ---
 
 #[test]
-fn generate_idempotent_run_never_touches_staging() {
-    // A run that writes nothing must not create or use the staging area.
+fn generate_no_write_run_never_touches_staging() {
+    // A run that writes no artefact never creates the staging area.
     let tree = Tree::new("no-staging", &manifest_json(None, json!([])));
     let (_, _, _) = generate_json(&tree.root, &[]);
     let (_, _, _) = generate_json(&tree.root, &[]);

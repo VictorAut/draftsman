@@ -227,6 +227,40 @@ impl Tree {
 // --- §13.2 creation ---
 
 #[test]
+fn generate_write_run_never_touches_staging() {
+    // A real creation write — and a subsequent recreate of a deleted rule
+    // file — never creates or uses the staging area: generated artefact
+    // bytes are written directly by atomic in-place replacement.
+    let tree = Tree::new("vale-write-no-staging", GLOSSARY_WITH_RULES, json!([]));
+    let (code, envelope, _) = generate_json(&tree.root, &["--vale-styles-path", "styles"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(envelope["outcome"], "success");
+    let substitution = tree
+        .root
+        .join("styles/Draftsman/DeprecatedSubstitution.yml");
+    let existence = tree.root.join("styles/Draftsman/DeprecatedExistence.yml");
+    assert!(
+        substitution.is_file() && existence.is_file(),
+        "the creation run wrote both rule files"
+    );
+    assert!(
+        !tree.root.join(".draftsman-staging").exists(),
+        "a writing run never creates the staging area"
+    );
+
+    // Deleting one rule file forces a recreate write on the next run.
+    std::fs::remove_file(&existence).unwrap();
+    let (code, _, _) = generate_json(&tree.root, &[]);
+    assert_eq!(code, Some(0));
+    assert!(existence.is_file(), "the missing rule is recreated");
+    assert!(
+        !tree.root.join(".draftsman-staging").exists(),
+        "the recreate run never creates the staging area"
+    );
+    cleanup(&tree.root);
+}
+
+#[test]
 fn creation_run_creates_style_directory_writes_rules_and_records_styles_path() {
     let tree = Tree::new("vale-creation", GLOSSARY_WITH_RULES, json!([]));
     let (code, envelope, _) = generate_json(&tree.root, &["--vale-styles-path", "styles"]);

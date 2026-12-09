@@ -33,7 +33,6 @@ use crate::generate::provider::{PlannedArtefact, validate_planned_paths};
 use crate::generate::rules::ValeRuleProvider;
 use crate::generate::scope::ValeScope;
 use crate::generate::write::{RollbackJournal, atomic_write, remove_file};
-use crate::staging::{self, StagingHandle};
 
 /// The engine's parameters: the canonical project root plus the two
 /// Vale-scoping arguments (§13.2).
@@ -1168,11 +1167,10 @@ impl<'a> Engine<'a> {
         })
     }
 
-    /// Executes the classified actions (§12.5): staging preparation, then
-    /// artefact writes → obsolete removals → directory removals → the
-    /// manifest write last (the single commit point). Classification is
-    /// complete before this runs; adoption and conflict actions perform
-    /// no file writes.
+    /// Executes the classified actions (§12.5): artefact writes → obsolete
+    /// removals → directory removals → the manifest write last (the single
+    /// commit point). Classification is complete before this runs; adoption
+    /// and conflict actions perform no file writes.
     fn execute_phase(
         &self,
         mut results: Vec<ArtefactResult>,
@@ -1199,32 +1197,12 @@ impl<'a> Engine<'a> {
             }
         }
 
-        // The staging area is prepared only when the run must create or
-        // use it (§12.5); unrecognisable pre-existing content in the
-        // `core/` subtree is refused before any artefact write.
-        let staging_needed = !writes.is_empty();
-        let staging_handle = if staging_needed {
-            let handle = StagingHandle::new(self.root);
-            if let Err(error) = handle.prepare() {
-                findings.push(Finding::new(
-                    domain::FILESYSTEM,
-                    severity::ERROR,
-                    error.code,
-                    error.message,
-                ));
-                return aborted(findings, report_styles_path);
-            }
-            Some(handle)
-        } else {
-            None
-        };
-
-        // The write phase with the rollback journal.
+        // The write phase with the rollback journal. Artefact bytes are
+        // written directly by atomic in-place replacement (§12.5);
+        // `generate` never creates or uses the staging convention.
         let mut journal = RollbackJournal::new();
-        let mut staged_entries: Vec<PathBuf> = Vec::new();
-        let correlation_id = format!("generate-{}", staging::unique_suffix());
 
-        for action in writes.iter() {
+        for action in &writes {
             let PlannedAction::Write {
                 target,
                 bytes,
@@ -1233,63 +1211,14 @@ impl<'a> Engine<'a> {
             else {
                 unreachable!("filtered above");
             };
-            if let Some(handle) = &staging_handle {
-                // The adoption candidate is staged and the atomic write is
-                // sourced from the staged copy, so the sidecar is written
-                // and consumed within the run (§12.5).
-                let target_relative = target
-                    .strip_prefix(self.root)
-                    .unwrap_or(target)
-                    .to_string_lossy()
-                    .into_owned();
-                let staged = handle
-                    .stage(
-                        "generate",
-                        "adoption",
-                        &target_relative,
-                        &correlation_id,
-                        bytes,
-                    )
-                    .and_then(|entry| handle.read_entry(&entry).map(|bytes| (entry, bytes)));
-                match staged {
-                    Ok((entry, staged_bytes)) => {
-                        staged_entries.push(entry);
-                        journal.record_write(target, prior.clone());
-                        if let Err(error) = atomic_write(target, &staged_bytes) {
-                            return self.fail_after_mutation(
-                                filesystem_error_finding(target, &error),
-                                findings,
-                                &mut journal,
-                                &staged_entries,
-                                staging_handle.as_ref(),
-                                report_styles_path,
-                            );
-                        }
-                    }
-                    Err(error) => {
-                        return self.fail_after_mutation(
-                            staging_error_finding(&error),
-                            findings,
-                            &mut journal,
-                            &staged_entries,
-                            staging_handle.as_ref(),
-                            report_styles_path,
-                        );
-                    }
-                }
-            } else {
-                // Defensive: no staging handle with pending writes.
-                journal.record_write(target, prior.clone());
-                if let Err(error) = atomic_write(target, bytes) {
-                    return self.fail_after_mutation(
-                        filesystem_error_finding(target, &error),
-                        findings,
-                        &mut journal,
-                        &staged_entries,
-                        None,
-                        report_styles_path,
-                    );
-                }
+            journal.record_write(target, prior.clone());
+            if let Err(error) = atomic_write(target, bytes) {
+                return self.fail_after_mutation(
+                    filesystem_error_finding(target, &error),
+                    findings,
+                    &mut journal,
+                    report_styles_path,
+                );
             }
         }
 
@@ -1303,8 +1232,6 @@ impl<'a> Engine<'a> {
                     filesystem_error_finding(target, &error),
                     findings,
                     &mut journal,
-                    &staged_entries,
-                    staging_handle.as_ref(),
                     report_styles_path,
                 );
             }
@@ -1331,21 +1258,7 @@ impl<'a> Engine<'a> {
         {
             let finding = filesystem_error_finding(&self.manifest_path, &error)
                 .with_location(".draftsman/manifest.json");
-            return self.fail_after_mutation(
-                finding,
-                findings,
-                &mut journal,
-                &staged_entries,
-                staging_handle.as_ref(),
-                report_styles_path,
-            );
-        }
-        // Terminal outcome: the writer cleans its own staged entries
-        // (§12.5).
-        if let Some(handle) = &staging_handle {
-            for entry in &staged_entries {
-                let _ = handle.clean_entry(entry);
-            }
+            return self.fail_after_mutation(finding, findings, &mut journal, report_styles_path);
         }
         let artefacts: Vec<ArtefactEntry> = results
             .iter()
@@ -1369,8 +1282,6 @@ impl<'a> Engine<'a> {
         finding: Finding,
         mut findings: Vec<Finding>,
         journal: &mut RollbackJournal,
-        staged_entries: &[PathBuf],
-        staging: Option<&StagingHandle>,
         report_styles_path: Option<String>,
     ) -> EngineReport {
         findings.push(finding);
@@ -1387,11 +1298,6 @@ impl<'a> Engine<'a> {
                 codes::ROLLBACK_INCOMPLETE,
                 format!("the rollback of the failed generation run is incomplete: {named}"),
             ));
-        }
-        if let Some(staging) = staging {
-            for entry in staged_entries {
-                let _ = staging.clean_entry(entry);
-            }
         }
         aborted(findings, report_styles_path)
     }
@@ -1506,15 +1412,6 @@ fn filesystem_error_finding(path: &Path, error: &std::io::Error) -> Finding {
         severity::ERROR,
         codes::FILESYSTEM_ERROR,
         format!("the file operation failed: {} ({error})", path.display()),
-    )
-}
-
-fn staging_error_finding(error: &staging::StagingError) -> Finding {
-    Finding::new(
-        domain::FILESYSTEM,
-        severity::ERROR,
-        error.code,
-        error.message.clone(),
     )
 }
 
@@ -2301,8 +2198,6 @@ mod tests {
         assert_eq!(updated["artefacts"][1]["kind"], "future-kind");
         cleanup(&tree.root);
     }
-
-    // --- Staging in the flow (§12.5) ---
 
     // --- Out-of-scope, creation and regeneration notes (§13.2) ---
 

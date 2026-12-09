@@ -470,8 +470,8 @@ mod tests {
             core.join("entry.sidecar.json"),
             serde_json::json!({
                 "sidecar_version": 2,
-                "flow": "generate",
-                "role": "adoption",
+                "flow": "init",
+                "role": role::RESTORE,
                 "target": "a/b",
                 "correlation_id": "c"
             })
@@ -493,8 +493,8 @@ mod tests {
             core.join("entry.sidecar.json"),
             serde_json::json!({
                 "sidecar_version": 1,
-                "flow": "generate",
-                "role": "adoption",
+                "flow": "init",
+                "role": role::RESTORE,
                 "target": "a/b"
             })
             .to_string(),
@@ -526,9 +526,9 @@ mod tests {
             core.join("old-entry.sidecar.json"),
             serde_json::json!({
                 "sidecar_version": 1,
-                "flow": "generate",
-                "role": "adoption",
-                "target": "styles/Draftsman/R.yml",
+                "flow": "init",
+                "role": role::RESTORE,
+                "target": ".draftsman/glossary.md",
                 "correlation_id": "old-run"
             })
             .to_string(),
@@ -557,8 +557,8 @@ mod tests {
         staging.prepare().unwrap();
         let entry = staging
             .stage(
-                "generate",
-                "adoption",
+                "init",
+                role::RESTORE,
                 "styles/Draftsman/R.yml",
                 "corr-1",
                 b"content",
@@ -567,8 +567,8 @@ mod tests {
         let sidecar_bytes = std::fs::read(sidecar_path(&entry)).expect("sidecar reads");
         let sidecar = Sidecar::from_json(&sidecar_bytes).expect("sidecar parses");
         assert_eq!(sidecar.sidecar_version, 1);
-        assert_eq!(sidecar.flow, "generate");
-        assert_eq!(sidecar.role, "adoption");
+        assert_eq!(sidecar.flow, "init");
+        assert_eq!(sidecar.role, "restore");
         assert_eq!(sidecar.target, "styles/Draftsman/R.yml");
         assert_eq!(sidecar.correlation_id, "corr-1");
         // The written sidecar file parses to the same five fields.
@@ -592,10 +592,10 @@ mod tests {
         let staging = handle(&fixture);
         staging.prepare().unwrap();
         let first = staging
-            .stage("generate", "adoption", "t", "c", b"one")
+            .stage("init", role::RESTORE, "t", "c", b"one")
             .unwrap();
         let second = staging
-            .stage("generate", "adoption", "t", "c", b"two")
+            .stage("init", role::RESTORE, "t", "c", b"two")
             .unwrap();
         assert_ne!(first, second, "staged names never collide");
         cleanup(&fixture);
@@ -607,7 +607,7 @@ mod tests {
         let staging = handle(&fixture);
         staging.prepare().unwrap();
         let entry = staging
-            .stage("generate", "adoption", "t", "c", b"x")
+            .stage("init", role::RESTORE, "t", "c", b"x")
             .unwrap();
         // A foreign entry in the same subtree survives writer cleanup.
         fs::write(staging.core_directory().join("other"), b"keep").unwrap();

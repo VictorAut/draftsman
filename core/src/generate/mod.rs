@@ -1,7 +1,7 @@
 //! The generation engine (architecture §11.8): the deterministic,
 //! idempotent, ownership-safe generation of derived artefacts, with the
-//! §13.2 Vale scoping, the normative artefact state machine, safe atomic
-//! writes with best-effort rollback, and the §12.5 staging convention.
+//! §13.2 Vale scoping, the normative artefact state machine, and safe atomic
+//! writes with best-effort rollback.
 //!
 //! Rule *content* is owned by the rule generator behind the
 //! [`provider::PlannedArtefact`] split point; this module owns everything

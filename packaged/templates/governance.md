@@ -107,7 +107,7 @@ Look at `.draftsman-staging/` in the project root. If it does not exist, move on
 
 Handle the roles as follows:
 
-- `restore`, `adoption` or `transport`: report the entry for disposition.
+- `restore` or `transport`: report the entry for disposition.
 
 ### The Approved-Edit Protocol
 

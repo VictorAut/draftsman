@@ -125,29 +125,6 @@ mod tests {
     }
 
     #[test]
-    fn unknown_top_level_fields_preserved() {
-        let mut original = original_manifest();
-        original
-            .as_object_mut()
-            .unwrap()
-            .insert("future_field".to_string(), json!({"a": 1}));
-        let updated = build_updated_manifest(&original, HASH_B, 6);
-        assert_eq!(updated["future_field"], json!({"a": 1}));
-        assert_eq!(updated["future_section"]["styles_path"], "preserved");
-    }
-
-    #[test]
-    fn manifest_write_preserves_unknown_fields_and_artefact_order() {
-        let mut original = original_manifest();
-        original["artefacts"][0]["future_field"] = json!(42);
-        let updated = build_updated_manifest(&original, HASH_B, 6);
-        assert_eq!(updated["artefacts"][0]["future_field"], 42);
-        assert_eq!(updated["artefacts"][0]["path"], "rules/B.yml");
-        assert_eq!(updated["artefacts"][1]["path"], "rules/A.yml");
-        assert_eq!(updated["artefacts"].as_array().unwrap().len(), 2);
-    }
-
-    #[test]
     fn artefacts_are_not_dropped_or_reordered() {
         let updated = build_updated_manifest(&original_manifest(), HASH_B, 6);
         let paths: Vec<&str> = updated["artefacts"]

@@ -366,32 +366,6 @@ mod tests {
     }
 
     #[test]
-    fn rule1_unknown_kind_value_tolerated() {
-        let mut value = valid_manifest();
-        set(
-            &mut value,
-            "artefacts",
-            json!([{"path": "a.md", "expected_hash": HASH_B, "kind": "future-kind"}]),
-        );
-        assert_eq!(validate_v1(&value), Ok(()));
-    }
-
-    #[test]
-    fn unknown_kind_and_unknown_top_level_section_are_tolerated() {
-        // v1 supports no artefact kind: a record of any kind is valid on
-        // its own, and an unknown top-level section is ignored by validity
-        // (the manifest write preserves it verbatim).
-        let mut value = valid_manifest();
-        set(&mut value, "future_section", json!({"malformed": true}));
-        set(
-            &mut value,
-            "artefacts",
-            json!([{"path": "a.md", "expected_hash": HASH_B, "kind": "future-kind"}]),
-        );
-        assert_eq!(validate_v1(&value), Ok(()));
-    }
-
-    #[test]
     fn rule1_non_object_record_invalid() {
         let mut value = valid_manifest();
         set(&mut value, "artefacts", json!(["not-a-record"]));

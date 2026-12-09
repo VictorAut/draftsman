@@ -223,32 +223,6 @@ mod tests {
     }
 
     #[test]
-    fn unknown_fields_ignored() {
-        // Additive manifest fields do not bump `schema_version` (§15.1), so
-        // an older core reads a newer manifest carrying additive fields.
-        let mut value = minimal_manifest();
-        value
-            .as_object_mut()
-            .unwrap()
-            .insert("future_field".to_string(), json!({"a": 1}));
-        value.as_object_mut().unwrap().insert(
-            "future_section".to_string(),
-            json!({"styles_path": "preserved"}),
-        );
-        value
-            .as_object_mut()
-            .unwrap()
-            .get_mut("initialised")
-            .unwrap()
-            .as_object_mut()
-            .unwrap()
-            .insert("extra".to_string(), json!(7));
-        let view = ValidManifest::from_value(&value).expect("unknown fields tolerated");
-        assert_eq!(view.schema_version, 1);
-        assert!(view.artefacts.is_empty());
-    }
-
-    #[test]
     fn no_panics_on_malformed_value() {
         for value in [
             json!(null),

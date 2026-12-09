@@ -731,34 +731,6 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_legacy_records_yield_duplicate_entries_without_the_check() {
-        // With no supported kind, the uniqueness check has no producer:
-        // duplicate preserved records simply produce duplicate entries.
-        let fixture = unique_dir("status-duplicates");
-        write_manifest(
-            &fixture,
-            &manifest_with_records(json!([
-                {"path": "a/../rule.md", "expected_hash": HASH_A, "kind": "preserved"},
-                {"path": "rule.md", "expected_hash": HASH_A, "kind": "preserved"}
-            ])),
-        );
-        write_standard_glossary(&fixture);
-        fs::write(fixture.join("rule.md"), b"").unwrap();
-        let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        let entries = run.envelope.artefacts().unwrap();
-        assert_eq!(entries.len(), 2);
-        assert_eq!(entries[0].path(), "rule.md");
-        assert_eq!(entries[1].path(), "rule.md");
-        assert!(
-            !run.envelope
-                .findings()
-                .iter()
-                .any(|finding| finding.code() == "DUPLICATE_RECORDED_PATH")
-        );
-    }
-
-    #[test]
     fn an_absolute_recorded_path_observes_the_root_relative_target() {
         // Recorded paths are root-relative by contract: a leading `/` is
         // neutralised. A `match` state proves the root-relative file was

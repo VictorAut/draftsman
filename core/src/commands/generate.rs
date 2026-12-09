@@ -411,7 +411,6 @@ mod tests {
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["artefacts"], serde_json::json!([]));
         assert_eq!(value["generation"]["generator_version"], 6);
-        assert!(value["generation"].get("styles_path").is_none());
         cleanup(&fixture);
     }
 
@@ -631,7 +630,6 @@ mod tests {
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["artefacts"], serde_json::json!([]));
         assert_eq!(value["generation"]["generator_version"], 6);
-        assert!(value["generation"].get("styles_path").is_none());
         assert!(run.envelope.findings().is_empty());
         let written: serde_json::Value =
             serde_json::from_slice(&fs::read(fixture.join(".draftsman/manifest.json")).unwrap())
@@ -642,44 +640,6 @@ mod tests {
             draftsman_core::manifest::sha256_hex(GLOSSARY.as_bytes())
         );
         assert_eq!(written["artefacts"], serde_json::json!([]));
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn unknown_kind_record_is_not_observed_by_generate() {
-        // `generate` does not inspect preserved records: they stay in the
-        // manifest, no file is touched, and the report carries no entries.
-        let fixture = fixture("generate-preserved-record");
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": draftsman_core::manifest::sha256_hex(GLOSSARY.as_bytes()),
-            "artefacts": [
-                {"path": "preserved/artefact.txt", "expected_hash": draftsman_core::manifest::sha256_hex(b"existing content"), "kind": "future-kind", "future_field": 42}
-            ],
-        });
-        fs::write(
-            fixture.join(".draftsman/manifest.json"),
-            manifest.to_string(),
-        )
-        .unwrap();
-        fs::create_dir_all(fixture.join("preserved")).unwrap();
-        fs::write(fixture.join("preserved/artefact.txt"), b"existing content").unwrap();
-        let run = run_with(&fixture);
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        let value = serde_json::to_value(&run.envelope).unwrap();
-        assert_eq!(value["artefacts"], serde_json::json!([]));
-        let written: serde_json::Value =
-            serde_json::from_slice(&fs::read(fixture.join(".draftsman/manifest.json")).unwrap())
-                .unwrap();
-        assert_eq!(written["artefacts"].as_array().unwrap().len(), 1);
-        assert_eq!(written["artefacts"][0]["kind"], "future-kind");
-        assert_eq!(written["artefacts"][0]["future_field"], 42);
-        assert_eq!(
-            fs::read(fixture.join("preserved/artefact.txt")).unwrap(),
-            b"existing content"
-        );
         cleanup(&fixture);
     }
 

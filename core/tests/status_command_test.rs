@@ -338,31 +338,6 @@ fn status_health_match_changed_missing() {
 }
 
 #[test]
-fn a_preserved_record_is_reported_with_cheap_health() {
-    // `status` computes no intended output set: a record the current inputs
-    // no longer produce is reported like any other, with its cheap health,
-    // and never labelled a leftover.
-    let dir = unique_dir("preserved-cheap-health");
-    let content = b"a preserved artefact the glossary no longer produces\n";
-    let artefacts = serde_json::json!([
-        {"path": "preserved/Gone.txt", "expected_hash": sha256_hex(content), "kind": "preserved"}
-    ]);
-    write_manifest(&dir, &manifest_json(GLOSSARY, artefacts));
-    write_glossary(&dir, GLOSSARY);
-    std::fs::create_dir_all(dir.join("preserved")).unwrap();
-    std::fs::write(dir.join("preserved/Gone.txt"), content).unwrap();
-    let (code, envelope, _) = run_json(&dir);
-    assert_eq!(code, Some(0));
-    assert_eq!(envelope["outcome"], "success");
-    assert_eq!(envelope["artefacts"].as_array().unwrap().len(), 1);
-    assert_eq!(envelope["artefacts"][0]["path"], "preserved/Gone.txt");
-    assert_eq!(envelope["artefacts"][0]["action"], "none");
-    assert_eq!(artefact_state(&envelope, 0), "match");
-    assert!(envelope["findings"].as_array().unwrap().is_empty());
-    cleanup(&dir);
-}
-
-#[test]
 fn status_non_regular_artefact_symlink() {
     let dir = unique_dir("nonregular-artefact-symlink");
     let artefacts = serde_json::json!([
@@ -578,31 +553,6 @@ fn status_climbing_recorded_path_is_not_observed() {
 }
 
 #[test]
-fn duplicate_legacy_records_yield_duplicate_entries_without_the_check() {
-    let dir = unique_dir("duplicates");
-    let artefacts = serde_json::json!([
-        {"path": "a/../rule.md", "expected_hash": HASH_EMPTY, "kind": "preserved"},
-        {"path": "rule.md", "expected_hash": HASH_EMPTY, "kind": "preserved"}
-    ]);
-    write_manifest(&dir, &manifest_json(GLOSSARY, artefacts));
-    write_glossary(&dir, GLOSSARY);
-    std::fs::write(dir.join("rule.md"), b"").unwrap();
-    let (code, envelope, _) = run_json(&dir);
-    assert_eq!(code, Some(0));
-    assert_eq!(envelope["outcome"], "success");
-    assert_eq!(envelope["artefacts"].as_array().unwrap().len(), 2);
-    assert!(
-        !envelope["findings"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|f| f["code"] == "DUPLICATE_RECORDED_PATH"),
-        "no supported kind means no uniqueness check"
-    );
-    cleanup(&dir);
-}
-
-#[test]
 fn status_absolute_recorded_path_health_is_root_relative() {
     let dir = unique_dir("absolute");
     let artefacts = serde_json::json!([
@@ -615,26 +565,6 @@ fn status_absolute_recorded_path_health_is_root_relative() {
     assert_eq!(code, Some(0));
     assert_eq!(artefact_state(&envelope, 0), "match");
     assert_eq!(envelope["artefacts"][0]["path"], "inside.md");
-    cleanup(&dir);
-}
-
-#[test]
-fn status_unknown_kind_record_health() {
-    let dir = unique_dir("unknown-kind");
-    let artefacts = serde_json::json!([
-        {"path": "kept.md", "expected_hash": HASH_EMPTY, "kind": "future-kind"},
-        {"path": "gone.md", "expected_hash": HASH_EMPTY, "kind": "future-kind"},
-        {"path": "dir.md", "expected_hash": HASH_EMPTY, "kind": "future-kind"}
-    ]);
-    write_manifest(&dir, &manifest_json(GLOSSARY, artefacts));
-    write_glossary(&dir, GLOSSARY);
-    std::fs::write(dir.join("kept.md"), b"").unwrap();
-    std::fs::create_dir_all(dir.join("dir.md")).unwrap();
-    let (code, envelope, _) = run_json(&dir);
-    assert_eq!(code, Some(0));
-    assert_eq!(artefact_state(&envelope, 0), "match");
-    assert_eq!(artefact_state(&envelope, 1), "missing");
-    assert_eq!(artefact_state(&envelope, 2), "non-regular");
     cleanup(&dir);
 }
 

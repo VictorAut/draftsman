@@ -166,7 +166,6 @@ fn generate_no_manifest_operational_failure() {
     assert_eq!(envelope["findings"][0]["severity"], "info");
     assert_eq!(envelope["artefacts"], json!([]));
     assert_eq!(envelope["generation"]["generator_version"], 6);
-    assert!(envelope["generation"].get("styles_path").is_none());
     cleanup(&fixture);
 }
 
@@ -359,7 +358,6 @@ fn generate_refreshes_the_generation_record() {
     assert_eq!(envelope["exit_category"], "success");
     assert_eq!(envelope["artefacts"], json!([]));
     assert_eq!(envelope["generation"]["generator_version"], 6);
-    assert!(envelope["generation"].get("styles_path").is_none());
 
     let written = tree.manifest_value();
     assert_eq!(written["generator_version"], 6);

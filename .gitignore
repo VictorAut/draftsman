@@ -1,5 +1,6 @@
 /target
 /dist
+adapters/opencode/dist/
 node_modules/
 .agents/*
 *.local*

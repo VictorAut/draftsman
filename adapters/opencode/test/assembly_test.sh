@@ -1,9 +1,10 @@
 #!/bin/sh
-# Assembly test: every assembled document byte-equals its shared source plus a
-# blank-line separator and the composed platform addendum, and that suffix is
-# byte-identical across all nine documents. Also verifies the shared content
-# tree is untouched, that a fresh assembly passes --check, that the assembly is
-# deterministic, and that --check rejects stale, empty and missing trees.
+# Assembly test: every assembled seeding command byte-equals its shared source
+# plus a blank-line separator and the composed platform addendum, and that
+# suffix is byte-identical across the three commands. Also verifies the shared
+# content tree is untouched, that a fresh assembly passes --check, that the
+# assembly is deterministic, and that --check rejects stale, empty and missing
+# trees.
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -58,10 +59,6 @@ check_appended() { # shared-source assembled-doc label
         || fail "$3 suffix is not the byte-identical separator plus addendum"
 }
 
-for src in "$PACKAGED/skills"/*/SKILL.md; do
-    id=$(basename "$(dirname "$src")")
-    check_appended "$src" "$DIST/skills/$id/SKILL.md" "skill $id"
-done
 for cmd in seed seed-auto seed-pedantic; do
     check_appended "$PACKAGED/commands/$cmd.md" "$DIST/commands/$cmd.md" "command $cmd"
 done

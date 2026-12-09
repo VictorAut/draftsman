@@ -10,7 +10,8 @@
 // Failure behaviour: a packaged file that is missing or unreadable skips its
 // registration with a logged warning. Registration never throws; a broken
 // installation must not take the host down — the affected capabilities are
-// simply absent, and the skills' session-entry check is the discovery path.
+// simply absent, and governance is undelivered in sessions where no rule file
+// was delivered.
 
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"

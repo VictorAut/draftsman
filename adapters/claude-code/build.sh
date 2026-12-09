@@ -8,7 +8,7 @@
 # All three parameters are required; there are no silent defaults. The
 # shared packaged/ content tree is copied verbatim and never modified; the
 # platform addendum and rule-file template are composed from the shared
-# sources and the addendum is appended to the nine instruction documents at
+# sources and the addendum is appended to the three seeding commands at
 # assembly time. Output: target/claude-code-plugin/.
 #
 # POSIX sh + coreutils only.
@@ -89,14 +89,11 @@ rm -rf "$OUT"
 mkdir -p "$OUT/.claude-plugin" "$OUT/skills" "$OUT/commands" \
     "$OUT/templates" "$OUT/scripts" "$OUT/core"
 
-# Skills: copy each packaged SKILL.md verbatim, then append the addendum
-# under a single blank-line separator.
+# Skills: copy each packaged SKILL.md verbatim, with no platform addendum.
 for src in "$PACKAGED/skills"/*/; do
     id=$(basename "$src")
     mkdir -p "$OUT/skills/$id"
     cp "$src/SKILL.md" "$OUT/skills/$id/SKILL.md"
-    printf '\n' >> "$OUT/skills/$id/SKILL.md"
-    cat "$addendum" >> "$OUT/skills/$id/SKILL.md"
 done
 
 # Seeding entry points: copy verbatim, then append the addendum.

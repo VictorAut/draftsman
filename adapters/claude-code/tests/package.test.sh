@@ -88,11 +88,10 @@ suffix="$PLUGIN/.package-test-suffix"
 suffix_len=$(stat -c %s "$suffix")
 
 # ---------------------------------------------------------------- check 2
-# Addendum identity: each of the nine assembled documents minus the
+# Addendum identity: each of the three assembled commands minus the
 # addendum suffix is byte-equal to its packaged/ source, and the suffix is
-# byte-identical across all nine (the per-document comparison against the
-# same suffix file proves both). This preserves WI010's Blocks A/B
-# byte-identity across the six packaged skills.
+# byte-identical across all three (the per-document comparison against the
+# same suffix file proves both).
 check_appended() { # packaged-source assembled-doc label
     src_size=$(stat -c %s "$1")
     doc_size=$(stat -c %s "$2")
@@ -102,10 +101,6 @@ check_appended() { # packaged-source assembled-doc label
     tail -c +"$((src_size + 1))" "$2" | cmp -s - "$suffix" \
         || fail "addendum: $3's suffix is not the byte-identical platform addendum"
 }
-for src in "$PACKAGED/skills"/*/SKILL.md; do
-    id=$(basename "$(dirname "$src")")
-    check_appended "$src" "$PLUGIN/skills/$id/SKILL.md" "skill $id"
-done
 for cmd in seed seed-auto seed-pedantic; do
     check_appended "$PACKAGED/commands/$cmd.md" "$PLUGIN/commands/$cmd.md" "command $cmd"
 done
@@ -224,9 +219,10 @@ grep -qF 'metadata/compatibility.json' "$suffix" \
     || fail "governance delivery: the Claude Code delivery fact is missing or duplicated"
 
 # ---------------------------------------------------------------- check 8
-# Addendum placeholders present literally in all nine assembled documents
-# (substitution happens at load time; they must never be pre-substituted).
-for doc in "$PLUGIN"/skills/*/SKILL.md "$PLUGIN"/commands/*.md; do
+# Addendum placeholders present literally in all three assembled seeding
+# commands (substitution happens at load time; they must never be
+# pre-substituted).
+for doc in "$PLUGIN"/commands/*.md; do
     grep -Fq '${CLAUDE_PLUGIN_ROOT}' "$doc" \
         || fail "placeholders: ${CLAUDE_PLUGIN_ROOT} missing in $doc"
     grep -Fq '${CLAUDE_PROJECT_DIR}' "$doc" \

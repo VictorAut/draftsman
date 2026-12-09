@@ -2,6 +2,8 @@
 
 This file is the project's governance contract: it defines how the glossary is interpreted, applied and maintained. It is user-owned. You may edit and extend it directly at any time; an agent edits it only with your explicit approval of the edit, and no software update rewrites, merges or replaces it. The project's terminology itself lives in `.draftsman/glossary.md`, which this contract governs.
 
+When loading `.draftsman/governance.md`, read its governance-template marker: the file's initial non-whitespace content begins with `<!-- draftsman:governance-template`. If the project's marker version is older than the installed integration's default, you may mention that a newer default exists. That is a mention only: never merge, replace or edit the file unasked. When there is no recognisable marker, leave the file alone unless a governance update is explicitly being discussed.
+
 ## Applying the Glossary
 
 ### The Glossary Is Authoritative
@@ -109,7 +111,13 @@ The identity invariant is mechanically enforced. Stage both the pre-edit and the
 
 ### Session-Entry Staging Leftovers
 
-A leftover `written` staging entry whose sidecar records the autonomous flow mandates a verify run at session entry. A reported delta at session entry is surfaced to the user, never mechanically reverted; a missing pre-edit copy makes the leftover unattributable scratch requiring disposition. When the authoritative file byte-equals the staged written content, run verify once and, on a pass, clean the paired entries as writer cleanup. The session-entry check in the packaged skills carries the full handling.
+Look at `.draftsman-staging/` in the project root. If it does not exist, move on. If it exists, read each entry's sidecar file (`<entry>.sidecar.json`), which carries `sidecar_version`, `flow`, `role`, `target` and `correlation_id`. Report leftovers grouped by role, and distinguish entries that may be a revert source from entries that are safe scratch. When you clean up, remove only the entries your own flow created, matched by their correlation id; never delete a staging directory or subtree you did not create.
+
+Handle the roles as follows:
+
+- `written`, where the sidecar records the autonomous edit flow: the session-entry verify is mandatory. Run the Draftsman core's verify operation with the staged pre-edit copy and the explicit project root. If verify reports a delta, surface it to the user and let them decide; never mechanically revert it. If the staged pre-edit copy is missing, the entry is unattributable scratch and needs an explicit disposition. When the authoritative glossary byte-equals the staged written content, run verify once: on a pass, clean the paired entries as writer cleanup without surfacing a delta; if verify reports a delta, keep the surface-and-decide behaviour. A leftover whose content does not byte-equal the staged written copy likewise keeps the surface-and-decide behaviour.
+- `restore`, `adoption`, `migration-restore`, `transport`, or a bare `pre-edit` with no paired flow: report the entry for disposition.
+- When the core cannot run, the session-entry verify defers: surface the pending check instead of skipping it silently.
 
 ### The Approved-Edit Protocol
 
@@ -136,6 +144,51 @@ Failed reversion: if reversion itself fails, suspend governed work, report the u
 A wholesale replacement of the glossary's content (re-seeding an initialised project) is a substantive change requiring explicit user approval of the proposed replacement. After approval, write the glossary, run `validate`, then run `generate`, with the pre-replacement glossary retained as the revert source and the approved-edit protocol applied to the replacement. The project's initialisation state is unchanged by re-seeding, and `governance.md` is never rewritten by it.
 
 A full reset discards project governance: remove Draftsman's project artefacts with explicit user approval, following the removal safeguards, and then run first-time seeding.
+
+### Removal Workflow
+
+Removing Draftsman from a project is a conversational, agent-led workflow, and every destructive step requires explicit user approval, in this order:
+
+1. The canonical files' disposition. `glossary.md` and `governance.md` are user-owned; delete them only with explicit per-file approval, and let the user keep them.
+2. Manifest-tracked generated artefacts. Verify their content against the manifest records via `status`, then take one batch approval covering the whole hash-verified set. Report modified files and decide them per file. When `status` cannot report per-artefact health (a newer-schema manifest), treat every tracked artefact as unverified and keep per-file approval. Remove the generated style directory only when it is left empty; user files inside it always block removal.
+3. `.vale.ini` reversion. Never assume the file's provenance; ask. Offer both dispositions: delete with explicit per-file approval, or revert the recipe edit. Reversion is the structural inverse of the opt-in recipe: remove the `Draftsman` style from the applicable `BasedOnStyles` entries wherever present. An unrecognisable configuration shape stops the flow. If neither the recipe nor Git can recover the original, report that automatic reversion is impossible; the file stays user-owned.
+4. The platform's project rule file, at its conventional path — the one path seeding writes. Removal names it and deletes it only with your explicit approval.
+5. Before removing the manifest, inventory `.draftsman/` and `.draftsman-staging/`, and, using the manifest's recorded Vale style directory, name unrecognised files in that directory matching the generated rule-file naming convention (`DeprecatedSubstitution.yml`, `DeprecatedExistence.yml`) for explicit approval, so crash debris cannot silently survive removal. Name other unrecognised contents in the approval request and delete them only with approval of those contents.
+6. The manifest is removed last. The `.draftsman/` directory is removed only when it is empty afterwards; if the user kept a canonical file, the directory remains holding it.
+
+If the manifest is missing or invalid, removal proceeds through the recovery inventory with per-step approval before any deletion. An interrupted removal must be resumed before further generation runs: until the manifest is removed, an ordinary generate run recreates already-deleted artefacts the user approved for deletion. The hash-verification steps require the core; when the core cannot run, stop with an explanation. After removal the project is uninitialised. User styles and other user files are never touched.
+
+### Recovery Workflow
+
+Recovery from a missing or invalid manifest is user-directed. First, the user may restore the manifest from Git history or a backup. Otherwise, offer agent-assisted recovery with explicit user approval per step: inventory the `.draftsman/` files and candidate generated artefacts, explain what was found, and act on a destructive or re-initialising step only after that step is approved.
+
+Re-initialisation routes through the orphan-state flow of the seeding entry points, with the surviving glossary's disposition as the user's explicit choice: adopting the existing glossary is the default, and a fresh seed proposal is available only as an explicit alternative. When adoption exceeds the transport size cap, name the continuations: the user shrinks or splits the user-owned glossary and adoption is re-run, the manifest is restored from a backup, or the explicit fresh-seed alternative is chosen.
+
+Present the `governance.md` disposition on the override path: retention is the default for a file carrying a recognisable governance-template marker; replacement with the packaged default is the default for a marker-less file, with retention remaining an explicit choice; and the difference between the existing file and the default is presented. Persistent exemptions recorded in an existing file are user-authored content, not default template state.
+
+Artefacts outside `.draftsman/`, such as Vale rules, can be identified only by location and naming conventions; the user confirms their disposition. No repair command exists: recovery is conversational, and the core takes no part beyond operations the user has explicitly approved.
+
+### Vale Opt-In
+
+Vale integration happens only on the user's explicit choice; never infer or perform it unprompted. It requires an initialised project: if the project is not initialised, explain that Vale integration requires an initialised project and offer seeding first. Do not edit `.vale.ini` before the manifest exists.
+
+Inspect the existing configuration before proposing anything: `.vale.ini` or the effective project configuration and its `StylesPath`, configuration discovered by walking up the directory tree (ancestor configuration), and, when Vale is installed, `vale ls-config`. Stop and explain before proposing a new project-level configuration when the effective configuration originates outside the project root, or when `vale ls-config` reports settings the project configuration lacks, because creating a project configuration would silently stop the ancestor configuration from applying to the subtree.
+
+Preserve existing settings, styles and user rule files, and propose only the minimum required changes. When no project configuration exists, propose the minimal configuration together with the style directory location before the generation run; create the (possibly empty) style directory before or together with the minimal configuration, because Vale requires the `StylesPath` to exist when the configuration loads, and create the configuration without the recipe entry. Apply the `.vale.ini` recipe edit only after a successful generation run with no blocked findings; if generation fails, apply no edit and report the failure. Whenever a recorded Vale scope exists but the recipe cannot be confirmed as applied, re-offer the recipe edit.
+
+Three conditions stop the flow:
+
+- A user-authored style named `Draftsman` already exists: explain the collision and let the user decide (for example by renaming their style); write nothing until it is resolved.
+- The effective configuration sets `MinAlertLevel` above `suggestion`: state the interaction, that every generated glossary alert is `suggestion` and would be suppressed, and let the user decide on an adjustment; change nothing silently.
+- A project `StylesPath` that resolves outside the project root is unsupported in this version: stop and explain.
+
+The recipe is a structured minimal diff that adds the `Draftsman` style to the applicable `BasedOnStyles` entries; severity adjustments are left to user-owned configuration. Known configuration shapes (a minimal single-section configuration, and a multi-section configuration divided by content type) have recipe templates. An unrecognisable or ambiguous configuration is never edited: stop and explain. State Vale's search-path shadowing limitation: Vale's search path is a list, and platform-default and user-level locations are read even when the project sets its own, so a `Draftsman` style at an earlier search location would shadow the generated one.
+
+Be honest about verification: Vale is not bundled. If Vale is installed, you may run it read-only to smoke-test the integration; that is verification, not enforcement. Otherwise state that you cannot verify the result.
+
+### Vale Discontinuation
+
+Discontinuing Vale is an approved agent-led workflow. Propose removing the generated style, reverting the `.vale.ini` edit under the removal workflow's reversion rules, and, when the removal completes fully, clearing the recorded Vale state; the user approves. The recipe revert happens only after artefact removal completes fully: a run that retains modified artefacts leaves the file untouched, pending resolution and a re-run. Enforcement remains opt-in: generating rules never enables editor hooks, pre-commit hooks, CI jobs or automatic enforcement.
 
 ### Prioritisation and Communication
 

@@ -149,8 +149,7 @@ chmod +x "$out/bin/draftsman" "$out/bin/draftsman-transport.sh"
 
 for id in $SKILL_IDS; do
     mkdir -p "$out/skills/$id"
-    { cat "$PACKAGED/skills/$id/SKILL.md"; printf '\n'; cat "$addendum"; } \
-        > "$out/skills/$id/SKILL.md"
+    cp "$PACKAGED/skills/$id/SKILL.md" "$out/skills/$id/SKILL.md"
 done
 for name in $COMMAND_NAMES; do
     { cat "$PACKAGED/commands/$name.md"; printf '\n'; cat "$addendum"; } \

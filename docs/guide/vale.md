@@ -30,7 +30,9 @@ One interaction to know about: if the project configuration sets `MinAlertLevel`
 
 The style is regenerated from the glossary by the normal maintenance workflow. When an approved glossary edit deprecates a new term, the next generation run produces the corresponding rule; there is no separate sync step to remember.
 
-The generated files are core-owned. A manually edited generated file is an ownership conflict that is never overwritten; the documented resolution is to delete the conflicted file and regenerate. A glossary with no deprecated terms yields zero rules: the possibly-empty style directory is created and recorded, which is harmless to Vale, and the recipe keeps referencing an existing style.
+The generated files are core-owned. A manually edited generated file is an ownership conflict that is never overwritten; the documented resolution is to delete the conflicted file and regenerate. On a new opt-in, a glossary with no deprecated terms yields zero rules: the possibly-empty style directory is created and recorded, which is harmless to Vale, and the recipe keeps referencing an existing style.
+
+Generation never deletes a generated rule. When the glossary stops producing one — the last deprecated term of that kind is removed — the file stays and Vale keeps applying it; the run reports it informationally and the manifest keeps its record. Removing it is an approved cleanup step described in [the limitations catalogue](limitations.md#14-generated-rules-outlive-the-glossary-entries-that-produced-them).
 
 Discontinuing Vale later is an approved, agent-led workflow: the agent proposes removing the generated style, reverting the `.vale.ini` recipe edit, and clearing the recorded state; you approve each step. The removal itself runs through the generation operation's discontinuation parameter (`--vale-discontinue`), which removes each generated file whose content still matches its recorded hash and reports modified files as conflicts instead of deleting them.
 
@@ -40,10 +42,11 @@ Verification is honest about its limits. Vale is not bundled with Draftsman. If 
 
 ## Known Limitations
 
-Three limitations of the generated rules are documented in the limitations catalogue, each with its observable effect and remedy:
+Four limitations of the generated rules are documented in the limitations catalogue, each with its observable effect and remedy:
 
 - [Terms with non-ASCII word edges over-match](limitations.md#2-vale-over-matches-terms-with-non-ascii-word-edges): a deprecated term such as `Café` also matches inside `Cafés`.
 - [Some replacement terms generate no substitution entry](limitations.md#3-replacement-terms-that-cannot-generate-a-suggestion): a literal `$` or `|` in the replacement, or a character outside YAML's printable set, means the deprecated term is still flagged by a plain existence alert but the substitution suggestion is absent; such terms are surfaced at proposal time.
 - [A user-owned style at an earlier search location can shadow the generated one](limitations.md#10-a-user-owned-vale-style-can-shadow-the-generated-one).
+- [A generated rule outlives the glossary entry that produced it](limitations.md#14-generated-rules-outlive-the-glossary-entries-that-produced-them): generation never removes the file, so it keeps firing until an approved cleanup deletes it; the manifest record remains, inert.
 
 One v1 constraint on top: a `StylesPath` that resolves outside the project root is unsupported. Users with global or shared Vale styles can still use Vale; the generated rules are simply not delivered to those locations. The agent stops and explains this at opt-in rather than writing outside the project.

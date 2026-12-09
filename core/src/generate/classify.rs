@@ -6,14 +6,17 @@
 //!
 //! Classification order is normative: file absence first, then the
 //! lstat/non-regular rule, then hash comparisons. Obsolete classification
-//! preempts the table for supported kinds; unknown kinds bypass the state
-//! machine entirely with the cheap vocabulary.
+//! preempts the table only in the §13.2 Vale removal flows; unknown kinds —
+//! and supported-kind records outside the intended output set, which an
+//! ordinary generation reports as leftovers — bypass the state machine
+//! entirely with the cheap vocabulary.
 
 use draftsman_core::manifest::sha256_hex;
 
 /// The artefact state vocabulary (§11.8, §11.9, Appendix B.3): the full
-/// state machine for supported kinds, the cheap vocabulary (`match`,
-/// `changed`) for unknown kinds, and the additive `non-regular` value.
+/// state machine for supported kinds in the intended output set, the cheap
+/// vocabulary (`match`, `changed`) for unknown kinds and supported-kind
+/// leftovers, and the additive `non-regular` value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Missing,
@@ -83,8 +86,9 @@ pub enum ManifestEffect {
     /// The record is kept verbatim (unchanged, conflict-retained, blocked,
     /// or of an unknown kind).
     KeepVerbatim,
-    /// The record is dropped (removed as obsolete, or absent under
-    /// discontinuation).
+    /// The record is dropped by a §13.2 Vale removal flow (a hash-matching
+    /// file under discontinuation or changed-path reconciliation, or an
+    /// absent record under discontinuation).
     Drop,
     /// The record is updated to the new expected hash (a stale
     /// regeneration) — the record is constructed fresh from its known
@@ -156,9 +160,12 @@ pub fn classify_in_set(
 }
 
 /// Classifies a supported-kind record that is **not** in the intended
-/// output set: obsolete, regardless of hash classification (§11.8, §12.4).
-/// `H_regen` does not exist for an obsolete artefact. Obsolete
-/// classification preempts the state-machine table.
+/// output set, for the §13.2 Vale removal flows only (discontinuation and
+/// changed-path reconciliation): obsolete, regardless of hash
+/// classification (§11.8, §12.4). `H_regen` does not exist for an obsolete
+/// artefact. Obsolete classification preempts the state-machine table.
+/// Ordinary generation never removes artefacts: it reports a supported-kind
+/// record outside the intended set as a leftover with the cheap vocabulary.
 pub fn classify_obsolete(
     expected_hash: &str,
     presence: FilePresence,
@@ -197,11 +204,13 @@ pub fn classify_obsolete(
     }
 }
 
-/// Classifies an unknown-kind record (§11.8): it bypasses the state
-/// machine entirely — no walk, no obsolete handling, no state-machine hash
-/// comparison — and is reported with `action: none` and the cheap
-/// vocabulary. The record is preserved verbatim, including unknown fields.
-pub fn classify_unknown_kind(
+/// Classifies a record that bypasses the state machine (§11.8): an
+/// unknown-kind record, or a supported-kind record outside the intended
+/// output set (an ordinary generation's leftover). It reports `action:
+/// none` and the cheap vocabulary, with no obsolete handling and no
+/// state-machine hash comparison. The record is preserved verbatim,
+/// including unknown fields.
+pub fn classify_cheap(
     expected_hash: &str,
     presence: FilePresence,
     bytes: Option<&[u8]>,
@@ -393,8 +402,7 @@ mod tests {
 
     #[test]
     fn unknown_kind_bypasses_state_machine_match() {
-        let (classification, effect) =
-            classify_unknown_kind(HASH_A, FilePresence::Regular, Some(BYTES_A));
+        let (classification, effect) = classify_cheap(HASH_A, FilePresence::Regular, Some(BYTES_A));
         assert_eq!(classification.state, State::Match);
         assert_eq!(classification.action, Action::None);
         assert_eq!(effect, ManifestEffect::KeepVerbatim);
@@ -402,22 +410,21 @@ mod tests {
 
     #[test]
     fn unknown_kind_bypasses_changed() {
-        let (classification, _) =
-            classify_unknown_kind(HASH_B, FilePresence::Regular, Some(BYTES_A));
+        let (classification, _) = classify_cheap(HASH_B, FilePresence::Regular, Some(BYTES_A));
         assert_eq!(classification.state, State::Changed);
         assert_eq!(classification.action, Action::None);
     }
 
     #[test]
     fn unknown_kind_bypasses_missing() {
-        let (classification, _) = classify_unknown_kind(HASH_A, FilePresence::Absent, None);
+        let (classification, _) = classify_cheap(HASH_A, FilePresence::Absent, None);
         assert_eq!(classification.state, State::Missing);
         assert_eq!(classification.action, Action::None);
     }
 
     #[test]
     fn unknown_kind_non_regular_action_none_state_non_regular_with_warning() {
-        let (classification, _) = classify_unknown_kind(HASH_A, FilePresence::NonRegular, None);
+        let (classification, _) = classify_cheap(HASH_A, FilePresence::NonRegular, None);
         assert_eq!(classification.state, State::NonRegular);
         assert_eq!(classification.action, Action::None);
     }

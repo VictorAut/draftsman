@@ -1,7 +1,7 @@
 //! End-to-end `generate` command tests (architecture §11.8, §11.5, §12.3–
 //! §12.5, §13.2, §16.1, §16.4): the built binary is spawned in temp project
 //! trees, verifying the pinned exit edges, the §13.2 scoping matrix with
-//! the shipped zero-rules provider, the crafted-manifest conflict/obsolete/
+//! the shipped zero-rules provider, the crafted-manifest conflict/leftover/
 //! discontinuation flows, idempotence, no-touch behaviour and the envelope
 //! shapes.
 //!
@@ -430,9 +430,12 @@ fn generate_explicit_dir_equal_to_record_is_regeneration() {
 // --- Crafted-manifest flows (§12.3, §12.4, §13.2) ---
 
 #[test]
-fn generate_modified_artefact_retained_outcome_success() {
+fn generate_changed_leftover_kept_without_conflict() {
+    // The shipped provider produces no intended artefacts, so this record is
+    // a leftover: the changed file is kept with no write attempted and no
+    // conflict finding (§11.8, §12.4).
     let tree = Tree::new(
-        "modified-retained",
+        "changed-leftover",
         &manifest_json(
             Some("styles"),
             json!([record("styles/Draftsman/A.yml", CONTENT_A)]),
@@ -441,9 +444,10 @@ fn generate_modified_artefact_retained_outcome_success() {
     std::fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
     std::fs::write(tree.root.join("styles/Draftsman/A.yml"), b"user edit").unwrap();
     let (code, envelope, _) = generate_json(&tree.root, &[]);
-    assert_eq!(code, Some(0), "retained conflicts do not fail the run");
+    assert_eq!(code, Some(0));
     assert_eq!(envelope["outcome"], "success");
-    assert!(has_code(&envelope, "ARTEFACT_CONFLICT"));
+    assert!(!has_code(&envelope, "ARTEFACT_CONFLICT"));
+    assert!(has_code(&envelope, "ARTEFACT_LEFTOVER"));
     assert_eq!(error_count(&envelope), 0);
     assert_eq!(
         std::fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
@@ -452,17 +456,17 @@ fn generate_modified_artefact_retained_outcome_success() {
     // The record is left unchanged and the entry vocabulary is honest.
     let entry = &envelope["artefacts"][0];
     assert_eq!(entry["path"], "styles/Draftsman/A.yml");
-    assert_eq!(entry["action"], "retained");
-    assert_eq!(entry["state"], "modified");
+    assert_eq!(entry["action"], "none");
+    assert_eq!(entry["state"], "changed");
     let manifest = tree.manifest_value();
     assert_eq!(manifest["artefacts"].as_array().unwrap().len(), 1);
     cleanup(&tree.root);
 }
 
 #[test]
-fn generate_hash_matched_obsolete_removed() {
+fn generate_leftover_hash_matching_kept_and_reported() {
     let tree = Tree::new(
-        "obsolete-removed",
+        "leftover-kept",
         &manifest_json(
             Some("styles"),
             json!([record("styles/Draftsman/Gone.yml", CONTENT_A)]),
@@ -472,21 +476,45 @@ fn generate_hash_matched_obsolete_removed() {
     std::fs::write(tree.root.join("styles/Draftsman/Gone.yml"), CONTENT_A).unwrap();
     let (code, envelope, _) = generate_json(&tree.root, &[]);
     assert_eq!(code, Some(0));
+    assert_eq!(envelope["outcome"], "success");
     let entry = &envelope["artefacts"][0];
-    assert_eq!(entry["action"], "removed");
-    assert_eq!(entry["state"], "current");
-    assert!(!tree.root.join("styles/Draftsman/Gone.yml").exists());
+    assert_eq!(entry["action"], "none");
+    assert_eq!(entry["state"], "match");
+    assert_eq!(entry["path"], "styles/Draftsman/Gone.yml");
+    assert!(
+        tree.root.join("styles/Draftsman/Gone.yml").exists(),
+        "generate never removes a leftover file"
+    );
+    let leftovers: Vec<&Value> = envelope["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|finding| finding["code"] == "ARTEFACT_LEFTOVER")
+        .collect();
+    assert_eq!(leftovers.len(), 1, "{envelope:?}");
+    assert_eq!(leftovers[0]["domain"], "manifest");
+    assert_eq!(leftovers[0]["severity"], "info");
+    assert!(
+        leftovers[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("styles/Draftsman/Gone.yml")
+    );
+    // The record is kept; the recorded Vale scope stays recorded (§13.2).
     let manifest = tree.manifest_value();
-    assert_eq!(manifest["artefacts"], json!([]));
-    // The recorded Vale scope stays recorded (§13.2).
+    assert_eq!(manifest["artefacts"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        manifest["artefacts"][0]["path"],
+        "styles/Draftsman/Gone.yml"
+    );
     assert_eq!(manifest["vale"]["styles_path"], "styles");
     cleanup(&tree.root);
 }
 
 #[test]
-fn generate_absent_obsolete_record_dropped() {
+fn generate_leftover_absent_record_kept_and_reported() {
     let tree = Tree::new(
-        "obsolete-absent",
+        "leftover-absent",
         &manifest_json(
             Some("styles"),
             json!([record("styles/Draftsman/Gone.yml", CONTENT_A)]),
@@ -495,10 +523,53 @@ fn generate_absent_obsolete_record_dropped() {
     let (code, envelope, _) = generate_json(&tree.root, &[]);
     assert_eq!(code, Some(0));
     let entry = &envelope["artefacts"][0];
-    assert_eq!(entry["action"], "removed");
+    assert_eq!(entry["action"], "none");
     assert_eq!(entry["state"], "missing");
+    assert!(has_code(&envelope, "ARTEFACT_LEFTOVER"));
     let manifest = tree.manifest_value();
-    assert_eq!(manifest["artefacts"], json!([]));
+    assert_eq!(manifest["artefacts"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        manifest["artefacts"][0]["path"],
+        "styles/Draftsman/Gone.yml"
+    );
+    cleanup(&tree.root);
+}
+
+#[test]
+fn generate_leftover_deleted_file_is_not_recreated_and_record_kept() {
+    let tree = Tree::new(
+        "leftover-deleted",
+        &manifest_json(
+            Some("styles"),
+            json!([record("styles/Draftsman/Gone.yml", CONTENT_A)]),
+        ),
+    );
+    std::fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
+    std::fs::write(tree.root.join("styles/Draftsman/Gone.yml"), CONTENT_A).unwrap();
+    let (code, envelope, _) = generate_json(&tree.root, &[]);
+    assert_eq!(code, Some(0));
+    assert_eq!(envelope["artefacts"][0]["action"], "none");
+    assert_eq!(envelope["artefacts"][0]["state"], "match");
+
+    // The approved cleanup deletes the file; the next run keeps the record
+    // and does not recreate it.
+    std::fs::remove_file(tree.root.join("styles/Draftsman/Gone.yml")).unwrap();
+    let (code, envelope, _) = generate_json(&tree.root, &[]);
+    assert_eq!(code, Some(0));
+    assert!(
+        !tree.root.join("styles/Draftsman/Gone.yml").exists(),
+        "a deleted leftover is not recreated"
+    );
+    let entry = &envelope["artefacts"][0];
+    assert_eq!(entry["action"], "none");
+    assert_eq!(entry["state"], "missing");
+    assert!(has_code(&envelope, "ARTEFACT_LEFTOVER"));
+    let manifest = tree.manifest_value();
+    assert_eq!(manifest["artefacts"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        manifest["artefacts"][0]["path"],
+        "styles/Draftsman/Gone.yml"
+    );
     cleanup(&tree.root);
 }
 
@@ -829,12 +900,14 @@ fn generate_artefact_entry_vocabulary() {
     std::fs::write(tree.root.join("styles/Draftsman/A.yml"), CONTENT_A).unwrap();
     let (_, envelope, _) = generate_json(&tree.root, &[]);
     let entry = &envelope["artefacts"][0];
-    assert_eq!(entry["action"], "removed");
-    assert_eq!(entry["state"], "current");
+    assert_eq!(entry["action"], "none");
+    assert_eq!(entry["state"], "match");
+    assert!(has_code(&envelope, "ARTEFACT_LEFTOVER"));
 
-    // A non-regular file at a recorded path: blocked + non-regular.
+    // A non-regular file at a leftover's path: none + non-regular, with the
+    // warning and the leftover informational finding.
     let tree = Tree::new(
-        "vocabulary-blocked",
+        "vocabulary-non-regular",
         &manifest_json(
             Some("styles"),
             json!([record("styles/Draftsman/A.yml", CONTENT_A)]),
@@ -843,9 +916,10 @@ fn generate_artefact_entry_vocabulary() {
     std::fs::create_dir_all(tree.root.join("styles/Draftsman/A.yml")).unwrap();
     let (_, envelope, _) = generate_json(&tree.root, &[]);
     let entry = &envelope["artefacts"][0];
-    assert_eq!(entry["action"], "blocked");
+    assert_eq!(entry["action"], "none");
     assert_eq!(entry["state"], "non-regular");
     assert!(has_code(&envelope, "NON_REGULAR_ARTEFACT"));
+    assert!(has_code(&envelope, "ARTEFACT_LEFTOVER"));
     cleanup(&tree.root);
 }
 

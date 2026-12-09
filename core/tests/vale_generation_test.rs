@@ -1214,10 +1214,11 @@ fn user_file_blocks_style_directory_removal() {
 }
 
 #[test]
-fn regeneration_removing_last_rule_leaves_directory_in_place() {
-    // An ordinary regeneration that removes the last generated rule leaves
-    // the (possibly empty) style directory in place (§13.2).
-    let tree = Tree::new("vale-regen-empty", GLOSSARY_WITH_RULES, json!([])).with_vale("styles");
+fn regeneration_leaves_last_rules_as_leftovers() {
+    // An ordinary regeneration never removes a generated rule: when the
+    // glossary stops producing one, its file and record stay and the run
+    // reports it informationally (§12.4).
+    let tree = Tree::new("vale-regen-leftover", GLOSSARY_WITH_RULES, json!([])).with_vale("styles");
     std::fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
     let manifest_path = tree.manifest_path();
     let mut manifest = tree.manifest_value();
@@ -1226,45 +1227,93 @@ fn regeneration_removing_last_rule_leaves_directory_in_place() {
         {"path": "styles/Draftsman/DeprecatedSubstitution.yml", "expected_hash": sha256_hex(SUBSTITUTION_YAML.as_bytes()), "kind": "vale-rule"},
     ]);
     std::fs::write(&manifest_path, manifest.to_string()).unwrap();
-    std::fs::write(
-        tree.root.join("styles/Draftsman/DeprecatedExistence.yml"),
-        EXISTENCE_YAML.as_bytes(),
-    )
-    .unwrap();
-    std::fs::write(
-        tree.root
-            .join("styles/Draftsman/DeprecatedSubstitution.yml"),
-        SUBSTITUTION_YAML.as_bytes(),
-    )
-    .unwrap();
+    let existence = tree.root.join("styles/Draftsman/DeprecatedExistence.yml");
+    let substitution = tree
+        .root
+        .join("styles/Draftsman/DeprecatedSubstitution.yml");
+    std::fs::write(&existence, EXISTENCE_YAML.as_bytes()).unwrap();
+    std::fs::write(&substitution, SUBSTITUTION_YAML.as_bytes()).unwrap();
 
     // The glossary no longer deprecates any term.
     tree.write_glossary(GLOSSARY_ZERO_DEPRECATED);
-    let (code, _, _) = generate_json(&tree.root, &[]);
+    let (code, envelope, _) = generate_json(&tree.root, &[]);
     assert_eq!(code, Some(0));
-    assert!(
-        !tree
-            .root
-            .join("styles/Draftsman/DeprecatedExistence.yml")
-            .exists(),
-        "the hash-matching obsolete rules are removed"
+    assert_eq!(envelope["outcome"], "success");
+    assert_eq!(
+        std::fs::read(&existence).unwrap(),
+        EXISTENCE_YAML.as_bytes(),
+        "the leftover rule is kept byte-for-byte"
     );
-    assert!(
-        !tree
-            .root
-            .join("styles/Draftsman/DeprecatedSubstitution.yml")
-            .exists()
+    assert_eq!(
+        std::fs::read(&substitution).unwrap(),
+        SUBSTITUTION_YAML.as_bytes()
     );
+    let entries = envelope["artefacts"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    for entry in entries {
+        assert_eq!(entry["action"], "none");
+        assert_eq!(entry["state"], "match");
+    }
+    let leftovers = envelope["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|finding| finding["code"] == "ARTEFACT_LEFTOVER")
+        .count();
+    assert_eq!(leftovers, 2, "{envelope}");
     assert!(
         tree.root.join("styles/Draftsman").is_dir(),
-        "the style directory stays in place"
+        "the style directory keeps its contents"
     );
     let manifest = tree.manifest_value();
     assert_eq!(
         manifest["vale"]["styles_path"], "styles",
         "the recorded scope stays recorded"
     );
-    assert_eq!(manifest["artefacts"], json!([]));
+    assert_eq!(manifest["artefacts"].as_array().unwrap().len(), 2);
+    cleanup(&tree.root);
+}
+
+#[test]
+fn leftover_returning_to_the_intended_set_is_classified_normally() {
+    // A leftover whose artefact returns to the intended output set is
+    // classified through its existing record, with no leftover special case.
+    let tree =
+        Tree::new("vale-leftover-return", GLOSSARY_WITH_RULES, json!([])).with_vale("styles");
+    std::fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
+    let manifest_path = tree.manifest_path();
+    let mut manifest = tree.manifest_value();
+    manifest["artefacts"] = json!([
+        {"path": "styles/Draftsman/DeprecatedExistence.yml", "expected_hash": sha256_hex(EXISTENCE_YAML.as_bytes()), "kind": "vale-rule"},
+        {"path": "styles/Draftsman/DeprecatedSubstitution.yml", "expected_hash": sha256_hex(SUBSTITUTION_YAML.as_bytes()), "kind": "vale-rule"},
+    ]);
+    std::fs::write(&manifest_path, manifest.to_string()).unwrap();
+    let existence = tree.root.join("styles/Draftsman/DeprecatedExistence.yml");
+    let substitution = tree
+        .root
+        .join("styles/Draftsman/DeprecatedSubstitution.yml");
+    std::fs::write(&existence, EXISTENCE_YAML.as_bytes()).unwrap();
+    std::fs::write(&substitution, SUBSTITUTION_YAML.as_bytes()).unwrap();
+
+    // The glossary stops producing the rules, then produces them again.
+    tree.write_glossary(GLOSSARY_ZERO_DEPRECATED);
+    let (code, envelope, _) = generate_json(&tree.root, &[]);
+    assert_eq!(code, Some(0));
+    assert!(has_code(&envelope, "ARTEFACT_LEFTOVER"));
+    tree.write_glossary(GLOSSARY_WITH_RULES);
+    let (code, envelope, _) = generate_json(&tree.root, &[]);
+    assert_eq!(code, Some(0));
+    assert_eq!(envelope["outcome"], "success");
+    assert!(!has_code(&envelope, "ARTEFACT_LEFTOVER"));
+    assert!(!has_code(&envelope, "UNOWNED_PATH"));
+    let entries = envelope["artefacts"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    for entry in entries {
+        assert_eq!(entry["action"], "none");
+        assert_eq!(entry["state"], "current");
+    }
+    let manifest = tree.manifest_value();
+    assert_eq!(manifest["artefacts"].as_array().unwrap().len(), 2);
     cleanup(&tree.root);
 }
 

@@ -42,6 +42,7 @@ pub const VALE_OUT_OF_SCOPE: &str = "VALE_OUT_OF_SCOPE";
 pub const VALE_ZERO_RULES: &str = "VALE_ZERO_RULES";
 pub const VALE_DISCONTINUE_NOOP: &str = "VALE_DISCONTINUE_NOOP";
 pub const ARTEFACT_CONFLICT: &str = "ARTEFACT_CONFLICT";
+pub const ARTEFACT_LEFTOVER: &str = "ARTEFACT_LEFTOVER";
 
 // Internal initialisation (§8.4, §6.6): refusal and governance-content
 // codes; the probe and staging failures reuse the filesystem codes above. The

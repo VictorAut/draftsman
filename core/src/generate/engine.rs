@@ -1,8 +1,8 @@
-//! The generation engine's orchestration (§11.8 steps 4–11, §13.2): the
+//! The generation engine's orchestration (§11.8 steps 4–10, §13.2): the
 //! intended-output-set computation, the record-level §12.3 checks, the
 //! per-artefact classification dispatch, the classification-actuated
 //! behaviour, the safe-write action phase with the rollback journal, the
-//! obsolete-cleanup and Vale scoping flows, and the report assembly.
+//! §13.2 Vale scoping and removal flows, and the report assembly.
 //!
 //! Steps 1–3 of the §11.8 sequence (root resolution, manifest ladder,
 //! glossary validation) stay in the command wiring, where the shared
@@ -483,14 +483,7 @@ impl<'a> Engine<'a> {
                 state.presence,
                 state.bytes.as_deref(),
             );
-            let result = obsolete_result(
-                &canonical,
-                &target,
-                classification,
-                effect,
-                state.bytes,
-                true,
-            );
+            let result = removal_result(&canonical, &target, classification, effect, state.bytes);
             if !matches!(result.record, RecordDisposition::Dropped) {
                 all_removed = false;
             }
@@ -827,8 +820,9 @@ impl<'a> Engine<'a> {
 
     /// Classifies every managed artefact (§11.8 step 5): intended-set
     /// records and unrecorded intended paths first, then the remaining
-    /// records — obsolete supported kinds, and unknown kinds bypassing
-    /// with the cheap vocabulary.
+    /// records — Vale removal flows (changed path only) and unknown kinds
+    /// bypassing with the cheap vocabulary; an ordinary run's remaining
+    /// supported records are leftovers.
     fn classify_all(
         &self,
         intended: &[Intended],
@@ -896,39 +890,49 @@ impl<'a> Engine<'a> {
                     .get(&index)
                     .expect("record-level checks resolved every supported record");
                 let state = self.file_state(target).map_err(vec1)?;
-                let (classification, effect) = classify::classify_obsolete(
-                    &record.expected_hash,
-                    state.presence,
-                    state.bytes.as_deref(),
-                );
-                if old_styles_path.is_some_and(|old| canonical.starts_with(&format!("{old}/")))
-                    && !matches!(effect, ManifestEffect::Drop)
-                {
-                    old_records_all_dropped = false;
+                match old_styles_path {
+                    // The changed-path reconciliation is a Vale removal flow
+                    // (§13.2): its old-directory records keep the removal
+                    // classification.
+                    Some(old) => {
+                        let (classification, effect) = classify::classify_obsolete(
+                            &record.expected_hash,
+                            state.presence,
+                            state.bytes.as_deref(),
+                        );
+                        if canonical.starts_with(&format!("{old}/"))
+                            && !matches!(effect, ManifestEffect::Drop)
+                        {
+                            old_records_all_dropped = false;
+                        }
+                        let mut result =
+                            removal_result(&canonical, target, classification, effect, state.bytes);
+                        if classification.state == classify::State::Modified {
+                            // A retained old-directory record of a changed-path
+                            // reconciliation is surfaced informationally (§12.3).
+                            result.findings.push(Finding::new(
+                                domain::MANIFEST,
+                                severity::INFO,
+                                codes::RETAINED_OUTSIDE_STYLES_PATH,
+                                format!(
+                                    "the retained artefact lies under the previous style directory `{old}` and is exempt from the under-check; resolve the conflict and re-run, or remove the file manually: {canonical}"
+                                ),
+                            ));
+                        }
+                        results.push(result);
+                    }
+                    // Ordinary generation never removes artefacts: the file and
+                    // its record are kept, and the artefact is reported as a
+                    // leftover (§11.8, §12.4).
+                    None => {
+                        let (classification, _) = classify::classify_cheap(
+                            &record.expected_hash,
+                            state.presence,
+                            state.bytes.as_deref(),
+                        );
+                        results.push(leftover_result(&canonical, classification));
+                    }
                 }
-                let mut result = obsolete_result(
-                    &canonical,
-                    target,
-                    classification,
-                    effect,
-                    state.bytes,
-                    false,
-                );
-                if classification.state == classify::State::Modified
-                    && let Some(old) = old_styles_path
-                {
-                    // A retained old-directory record of a changed-path
-                    // reconciliation is surfaced informationally (§12.3).
-                    result.findings.push(Finding::new(
-                        domain::MANIFEST,
-                        severity::INFO,
-                        codes::RETAINED_OUTSIDE_STYLES_PATH,
-                        format!(
-                            "the retained artefact lies under the previous style directory `{old}` and is exempt from the under-check; resolve the conflict and re-run, or remove the file manually: {canonical}"
-                        ),
-                    ));
-                }
-                results.push(result);
             } else {
                 let result = self.unknown_kind_result(record)?;
                 results.push(result);
@@ -1118,7 +1122,7 @@ impl<'a> Engine<'a> {
                 }
             }
         };
-        let (classification, _) = classify::classify_unknown_kind(
+        let (classification, _) = classify::classify_cheap(
             &record.expected_hash,
             state.presence,
             state.bytes.as_deref(),
@@ -1164,7 +1168,7 @@ impl<'a> Engine<'a> {
         })
     }
 
-    /// Executes the classified actions (§12.5): artefact writes → obsolete
+    /// Executes the classified actions (§12.5): artefact writes → Vale-flow
     /// removals → directory removals → the manifest write last (the single
     /// commit point). Classification is complete before this runs;
     /// conflict and blocked actions perform no file writes.
@@ -1412,17 +1416,17 @@ fn filesystem_error_finding(path: &Path, error: &std::io::Error) -> Finding {
     )
 }
 
-/// Builds the result for an obsolete supported-kind record (§11.8, §12.4).
+/// Builds the result for an obsolete supported-kind record removed by a
+/// §13.2 Vale removal flow (discontinuation or changed-path reconciliation).
 /// The reported state is the pre-removal classification; an absent record
-/// is dropped without any content comparison. `discontinuation` adds the
-/// resolve-and-re-run guidance to the conflict message (§13.2).
-fn obsolete_result(
+/// is dropped without any content comparison, and a modified record is kept
+/// and carries the resolve-and-re-run guidance.
+fn removal_result(
     canonical: &str,
     target: &Path,
     classification: classify::Classification,
     effect: ManifestEffect,
     prior: Option<Vec<u8>>,
-    discontinuation: bool,
 ) -> ArtefactResult {
     let mut findings = Vec::new();
     let entry = ArtefactEntry::new(
@@ -1432,17 +1436,12 @@ fn obsolete_result(
     );
     match classification.state {
         classify::State::Modified => {
-            let guidance = if discontinuation {
-                " Resolve the conflict (restore or delete the file manually) and re-run the discontinuation, or remove the file manually."
-            } else {
-                ""
-            };
             findings.push(Finding::new(
                 domain::ARTEFACT,
                 severity::WARNING,
                 codes::ARTEFACT_CONFLICT,
                 format!(
-                    "the generated artefact was modified after generation; it is preserved and left unchanged: {canonical}.{guidance}"
+                    "the generated artefact was modified after generation; it is preserved and left unchanged: {canonical}. Resolve the conflict (restore or delete the file manually) and re-run the operation, or remove the file manually."
                 ),
             ));
         }
@@ -1483,6 +1482,43 @@ fn obsolete_result(
         findings,
         record,
         action,
+    }
+}
+
+/// Builds the result for a recorded artefact the current inputs no longer
+/// produce (§11.8, §12.4): the file and its record are kept, the artefact is
+/// reported with `action: none` and the cheap state vocabulary, and an
+/// informational finding names the leftover. No deletion, no conflict.
+fn leftover_result(canonical: &str, classification: classify::Classification) -> ArtefactResult {
+    let mut findings = Vec::new();
+    if classification.state == classify::State::NonRegular {
+        findings.push(Finding::new(
+            domain::ARTEFACT,
+            severity::WARNING,
+            codes::NON_REGULAR_ARTEFACT,
+            format!(
+                "the artefact path is not a regular file (a directory or symbolic link): {canonical}"
+            ),
+        ));
+    }
+    findings.push(Finding::new(
+        domain::MANIFEST,
+        severity::INFO,
+        codes::ARTEFACT_LEFTOVER,
+        format!(
+            "the current inputs no longer produce this recorded artefact; the file and its manifest record are kept in place and generate will not maintain or remove them; delete the file with explicit approval if it is no longer wanted: {canonical}"
+        ),
+    ));
+    ArtefactResult {
+        path: canonical.to_string(),
+        entry: Some(ArtefactEntry::new(
+            canonical.to_string(),
+            classify::Action::None.as_str(),
+            classification.state.as_str(),
+        )),
+        findings,
+        record: RecordDisposition::Verbatim,
+        action: PlannedAction::None,
     }
 }
 #[cfg(test)]
@@ -1765,11 +1801,11 @@ mod tests {
 
     // --- Modified-artefact protection (§12.3, §16.6) ---
 
-    // --- Obsolete cleanup (§12.4) ---
+    // --- Leftovers (§11.8, §12.4) ---
 
     #[test]
-    fn obsolete_hash_match_removed() {
-        let tree = Tree::new("obsolete-match");
+    fn leftover_hash_matching_file_and_record_kept() {
+        let tree = Tree::new("leftover-match");
         fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
         let manifest = json!({
             "schema_version": 1,
@@ -1783,23 +1819,31 @@ mod tests {
         fs::write(tree.root.join("styles/Draftsman/Gone.yml"), CONTENT_A).unwrap();
         let setup = tree.setup();
         let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
-        assert_eq!(report.artefacts[0].state(), "current");
+        assert!(error_findings(&report).is_empty());
+        assert_eq!(report.artefacts[0].state(), "match");
         assert_eq!(report.artefacts[0].path(), "styles/Draftsman/Gone.yml");
         let value = serde_json::to_value(&report.artefacts[0]).unwrap();
-        assert_eq!(value["action"], "removed");
-        assert!(!tree.root.join("styles/Draftsman/Gone.yml").exists());
-        // The record is dropped; the recorded Vale scope stays recorded
-        // (a recorded-but-empty scope regenerates nothing but stays
-        // recorded, §13.2).
+        assert_eq!(value["action"], "none");
+        assert_eq!(
+            fs::read(tree.root.join("styles/Draftsman/Gone.yml")).unwrap(),
+            CONTENT_A
+        );
+        let leftover =
+            finding_with_code(&report, codes::ARTEFACT_LEFTOVER).expect("the leftover finding");
+        assert_eq!(leftover.domain(), domain::MANIFEST);
+        assert_eq!(leftover.severity(), severity::INFO);
+        assert!(leftover.message().contains("styles/Draftsman/Gone.yml"));
+        // The record is kept verbatim; the recorded Vale scope stays
+        // recorded (§13.2).
         let updated = tree.manifest_value();
-        assert_eq!(updated["artefacts"], json!([]));
+        assert_eq!(updated["artefacts"].as_array().unwrap().len(), 1);
         assert_eq!(updated["vale"]["styles_path"], "styles");
         cleanup(&tree.root);
     }
 
     #[test]
-    fn obsolete_modified_retained_with_conflict() {
-        let tree = Tree::new("obsolete-modified");
+    fn leftover_modified_file_kept_without_conflict() {
+        let tree = Tree::new("leftover-modified");
         fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
         let manifest = json!({
             "schema_version": 1,
@@ -1813,19 +1857,26 @@ mod tests {
         fs::write(tree.root.join("styles/Draftsman/Gone.yml"), b"user edit").unwrap();
         let setup = tree.setup();
         let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
-        assert_eq!(report.artefacts[0].state(), "modified");
+        assert!(error_findings(&report).is_empty());
+        assert_eq!(report.artefacts[0].state(), "changed");
         let value = serde_json::to_value(&report.artefacts[0]).unwrap();
-        assert_eq!(value["action"], "retained");
-        assert!(finding_with_code(&report, codes::ARTEFACT_CONFLICT).is_some());
-        assert!(tree.root.join("styles/Draftsman/Gone.yml").exists());
+        assert_eq!(value["action"], "none");
+        assert_eq!(
+            fs::read(tree.root.join("styles/Draftsman/Gone.yml")).unwrap(),
+            b"user edit"
+        );
+        assert!(finding_with_code(&report, codes::ARTEFACT_LEFTOVER).is_some());
+        // No write is attempted, so no conflict exists for a changed
+        // leftover.
+        assert!(finding_with_code(&report, codes::ARTEFACT_CONFLICT).is_none());
         let updated = tree.manifest_value();
         assert_eq!(updated["artefacts"].as_array().unwrap().len(), 1);
         cleanup(&tree.root);
     }
 
     #[test]
-    fn obsolete_absent_dropped_and_reported() {
-        let tree = Tree::new("obsolete-absent");
+    fn leftover_absent_record_kept_and_reported() {
+        let tree = Tree::new("leftover-absent");
         let manifest = json!({
             "schema_version": 1,
             "initialised": {"state": true, "glossary_schema_version": 1},
@@ -1837,12 +1888,44 @@ mod tests {
         tree.write_manifest(&manifest);
         let setup = tree.setup();
         let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
+        assert!(error_findings(&report).is_empty());
         assert_eq!(report.artefacts[0].state(), "missing");
         let value = serde_json::to_value(&report.artefacts[0]).unwrap();
-        assert_eq!(value["action"], "removed");
-        assert!(error_findings(&report).is_empty());
+        assert_eq!(value["action"], "none");
+        assert!(!tree.root.join("styles/Draftsman/Gone.yml").exists());
+        assert!(finding_with_code(&report, codes::ARTEFACT_LEFTOVER).is_some());
         let updated = tree.manifest_value();
-        assert_eq!(updated["artefacts"], json!([]));
+        assert_eq!(updated["artefacts"].as_array().unwrap().len(), 1);
+        cleanup(&tree.root);
+    }
+
+    #[test]
+    fn leftover_non_regular_reported_none_with_warning() {
+        let tree = Tree::new("leftover-non-regular");
+        fs::create_dir_all(tree.root.join("styles/Draftsman/Gone.yml")).unwrap();
+        let manifest = json!({
+            "schema_version": 1,
+            "initialised": {"state": true, "glossary_schema_version": 1},
+            "generator_version": 1,
+            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
+            "vale": {"styles_path": "styles"},
+            "artefacts": [Tree::record("styles/Draftsman/Gone.yml", CONTENT_A)],
+        });
+        tree.write_manifest(&manifest);
+        let setup = tree.setup();
+        let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
+        assert!(error_findings(&report).is_empty());
+        assert_eq!(report.artefacts[0].state(), "non-regular");
+        let value = serde_json::to_value(&report.artefacts[0]).unwrap();
+        assert_eq!(value["action"], "none");
+        let warning = finding_with_code(&report, codes::NON_REGULAR_ARTEFACT)
+            .expect("the non-regular warning");
+        assert_eq!(warning.domain(), domain::ARTEFACT);
+        assert_eq!(warning.severity(), severity::WARNING);
+        assert!(finding_with_code(&report, codes::ARTEFACT_LEFTOVER).is_some());
+        assert!(tree.root.join("styles/Draftsman/Gone.yml").is_dir());
+        let updated = tree.manifest_value();
+        assert_eq!(updated["artefacts"].as_array().unwrap().len(), 1);
         cleanup(&tree.root);
     }
 

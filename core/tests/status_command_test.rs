@@ -352,6 +352,43 @@ fn status_health_match_changed_missing() {
 }
 
 #[test]
+fn a_leftover_record_is_reported_with_cheap_health() {
+    // `status` computes no intended output set: a record the current inputs
+    // no longer produce is reported like any other, with its cheap health,
+    // and never labelled a leftover (§11.9).
+    let dir = unique_dir("leftover-cheap-health");
+    let content = b"a generated rule the glossary no longer produces\n";
+    let artefacts = serde_json::json!([
+        {"path": "styles/Draftsman/Gone.yml", "expected_hash": sha256_hex(content), "kind": "vale-rule"}
+    ]);
+    write_manifest(&dir, &manifest_json(GLOSSARY, artefacts));
+    write_glossary(&dir, GLOSSARY);
+    std::fs::create_dir_all(dir.join("styles/Draftsman")).unwrap();
+    std::fs::write(dir.join("styles/Draftsman/Gone.yml"), content).unwrap();
+    let (code, envelope, _) = run_json(&dir);
+    assert_eq!(code, Some(0));
+    assert_eq!(envelope["outcome"], "success");
+    assert_eq!(envelope["artefacts"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        envelope["artefacts"][0]["path"],
+        "styles/Draftsman/Gone.yml"
+    );
+    assert_eq!(envelope["artefacts"][0]["action"], "none");
+    assert_eq!(artefact_state(&envelope, 0), "match");
+    let findings = envelope["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{envelope}");
+    assert_eq!(finding_code(&envelope, 0), "RECORDED_STYLES_PATH");
+    assert_eq!(findings[0]["severity"], "info");
+    assert!(
+        !findings
+            .iter()
+            .any(|finding| finding["code"] == "ARTEFACT_LEFTOVER"),
+        "status must not identify leftovers"
+    );
+    cleanup(&dir);
+}
+
+#[test]
 fn status_non_regular_artefact_symlink() {
     let dir = unique_dir("nonregular-artefact-symlink");
     let artefacts = serde_json::json!([

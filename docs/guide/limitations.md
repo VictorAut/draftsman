@@ -104,3 +104,11 @@ What to do: keep the platform rule file in place. If you suspect a session ran u
 A manifest whose schema version is older than the core's supported version has no in-core migration path and is treated exactly like an unknown schema version.
 
 What to do: follow the recovery routing the report points to: restore the manifest from Git history or a backup if one exists, or use the agent-assisted recovery workflow, which inventories what is present and asks your approval before each destructive or re-initialising step.
+
+## 14. Generated Rules Outlive the Glossary Entries That Produced Them
+
+Generation never removes a generated file. When the glossary stops producing a rule — the last deprecated term of that kind is removed — the rule file stays where it is and Vale keeps applying it to text that matches its old terms. The manifest keeps the file's record.
+
+What you may observe: alerts for terminology the glossary no longer lists, produced by a rule file whose glossary entry is gone; or a rule file named by generation's informational reports even though the current glossary produces only the other one.
+
+What to do: treat the informational report as the cleanup trigger and remove the file with explicit approval — the governance contract's cleanup workflow gives the steps. After the deletion the file stays gone, because generation does not recreate it. The manifest record remains, because the core has no operation that drops a record; it is inert and never recreates or rewrites the file.

@@ -176,6 +176,16 @@ Be honest about verification: Vale is not bundled. If Vale is installed, you may
 
 Discontinuing Vale is an approved agent-led workflow. Propose removing the generated style, reverting the `.vale.ini` edit under the removal workflow's reversion rules, and, when the removal completes fully, clearing the recorded Vale state; the user approves. The recipe revert happens only after artefact removal completes fully: a run that retains modified artefacts leaves the file untouched, pending resolution and a re-run. Enforcement remains opt-in: generating rules never enables editor hooks, pre-commit hooks, CI jobs or automatic enforcement.
 
+### Generated Rules the Glossary No Longer Produces
+
+Generation never deletes a generated rule file. When an approved glossary edit removes the last deprecated term of a kind, the file that kind produced stays in place and Vale keeps applying it. The generation run reports every such file informationally, naming its path, and the manifest keeps the file's record.
+
+Cleanup is an approved agent-led workflow, never automatic:
+
+1. Run generation, collect the informational reports naming files the current glossary no longer produces, and check each file's health with the status command.
+2. Propose removing them, naming each path and the rule it carries, and delete only with your explicit approval. One batch approval covers the files the status command reports as unchanged since generation; decide a file reported as changed per file, so a manual edit is never discarded silently.
+3. Re-run generation after the deletions and report the outcome. A deleted file is not recreated, because the current glossary no longer produces it. The manifest's record for the file remains and cannot be removed by the core: it is inert, it rewrites nothing, and the run keeps reporting it.
+
 ### Prioritisation and Communication
 
 Decide when to surface findings. Material issues may be raised promptly; routine improvements are consolidated so they do not interrupt constantly. There is no separate scheduling, notification, prioritisation or batching subsystem.

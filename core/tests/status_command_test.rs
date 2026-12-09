@@ -518,6 +518,29 @@ fn status_not_an_object_same_suppression() {
     cleanup(&dir);
 }
 
+// --- Older-schema state (§12.2 rule 3) ---
+
+#[test]
+fn status_older_schema_informational_and_suppresses_health() {
+    let dir = unique_dir("older-schema");
+    let mut manifest =
+        serde_json::from_str::<Value>(&manifest_json(GLOSSARY, serde_json::json!([]))).unwrap();
+    manifest["schema_version"] = serde_json::json!(0);
+    write_manifest(&dir, &manifest.to_string());
+    write_glossary(&dir, GLOSSARY);
+    let (code, envelope, _) = run_json(&dir);
+    assert_eq!(code, Some(0));
+    assert_eq!(envelope["outcome"], "success");
+    assert_eq!(envelope["exit_category"], "success");
+    let findings = envelope["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0]["domain"], "manifest");
+    assert_eq!(findings[0]["severity"], "info");
+    assert_eq!(findings[0]["code"], "UNKNOWN_SCHEMA_VERSION");
+    assert!(envelope["artefacts"].as_array().unwrap().is_empty());
+    cleanup(&dir);
+}
+
 // --- Newer-schema state (§12.2 rule 4) ---
 
 #[test]

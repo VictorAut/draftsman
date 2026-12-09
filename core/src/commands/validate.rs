@@ -144,7 +144,7 @@ fn body_with_assessment(
     let mut findings = Vec::new();
 
     // The manifest-assessment findings (§11.7): manifest problems are
-    // warnings, the version-gated states informational — validate never
+    // warnings, the version-mismatch states informational — validate never
     // fails on them. Returns whether the project counts as initialised.
     let initialised = match &assessment.state {
         draftsman_core::manifest::ManifestState::NotAnObject => {
@@ -173,27 +173,14 @@ fn body_with_assessment(
         draftsman_core::manifest::ManifestState::UnknownOlder { recorded } => {
             findings.push(Finding::new(
                 domain::MANIFEST,
-                severity::WARNING,
+                severity::INFO,
                 commands_codes::UNKNOWN_SCHEMA_VERSION,
                 format!(
-                    "the manifest's schema version {recorded} is older than the oldest version this core can assess; the project is not initialised for this core and needs recovery"
+                    "the manifest's schema version {recorded} is older than this core's supported version {}; the project is not initialised for this core and needs recovery",
+                    draftsman_core::manifest::SUPPORTED_SCHEMA_VERSION
                 ),
             ));
             false
-        }
-        draftsman_core::manifest::ManifestState::MigrationGated {
-            recorded,
-            supported,
-        } => {
-            findings.push(Finding::new(
-                domain::MANIFEST,
-                severity::INFO,
-                commands_codes::MIGRATION_GATED,
-                format!(
-                    "the manifest's schema version {recorded} is older than this core's supported version {supported}; mutations are gated behind the approved migration"
-                ),
-            ));
-            true
         }
         state @ draftsman_core::manifest::ManifestState::NewerSchema { .. } => {
             let draftsman_core::manifest::ManifestState::NewerSchema {
@@ -728,7 +715,7 @@ mod tests {
         assert_eq!(finding.code(), "INVALID_ENCODING");
     }
 
-    // --- Version-gate mappings (§12.2 rules 3–5, §11.7) ---
+    // --- Version-state mappings (§12.2 rules 3–5, §11.7) ---
 
     fn write_manifest_content(fixture: &std::path::Path, content: &str) {
         fs::write(fixture.join(".draftsman/manifest.json"), content).unwrap();
@@ -785,7 +772,7 @@ mod tests {
     }
 
     #[test]
-    fn validate_unknown_older_schema_warning_never_fails() {
+    fn validate_older_schema_informational_never_fails() {
         let fixture = fixture("validate-unknown-older");
         write_manifest_content(
             &fixture,
@@ -804,7 +791,7 @@ mod tests {
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].severity(), "warning");
+        assert_eq!(findings[0].severity(), "info");
         assert_eq!(findings[0].code(), "UNKNOWN_SCHEMA_VERSION");
     }
 

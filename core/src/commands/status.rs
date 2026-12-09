@@ -8,8 +8,9 @@
 use std::path::Path;
 
 use draftsman_core::manifest::{
-    Assessment, ManifestState, Resolution, StylesPathViolation, canonical_recorded_form,
-    duplicate_groups, is_excluded_target, resolve_within, sha256_hex, styles_path_violation,
+    Assessment, ManifestState, Resolution, SUPPORTED_SCHEMA_VERSION, StylesPathViolation,
+    canonical_recorded_form, duplicate_groups, is_excluded_target, resolve_within, sha256_hex,
+    styles_path_violation,
 };
 
 use crate::commands::codes;
@@ -106,18 +107,10 @@ pub(crate) fn compose_report(root: &Path, assessment: &Assessment) -> Envelope {
         }
         ManifestState::UnknownOlder { recorded } => findings.push(Finding::new(
             domain::MANIFEST,
-            severity::ERROR,
+            severity::INFO,
             codes::UNKNOWN_SCHEMA_VERSION,
             format!(
-                "the manifest's schema version {recorded} is older than the oldest version this core can assess; the project is not initialised for this core and needs recovery"
-            ),
-        )),
-        ManifestState::MigrationGated { recorded, supported } => findings.push(Finding::new(
-            domain::MANIFEST,
-            severity::INFO,
-            codes::MIGRATION_GATED,
-            format!(
-                "the manifest's schema version {recorded} is older than this core's supported version {supported}; mutations are gated behind the approved migration"
+                "the manifest's schema version {recorded} is older than this core's supported version {SUPPORTED_SCHEMA_VERSION}; the project is not initialised for this core and needs recovery"
             ),
         )),
         ManifestState::NewerSchema { recorded, supported } => {
@@ -164,13 +157,13 @@ pub(crate) fn compose_report(root: &Path, assessment: &Assessment) -> Envelope {
     }
 
     // The readable generation record: the parsed document for a valid
-    // manifest, the best-effort re-extraction for a migration-gated one.
-    let document = assessment.read_document();
+    // manifest.
+    let document = assessment.document();
 
     // Step 5: staleness. A missing, unreadable or non-regular glossary is
     // indeterminate — the canonical-file finding above is the carrier —
     // and no glossary parsing happens here: hash only.
-    if let Some(document) = &document {
+    if let Some(document) = document {
         if let Some(bytes) = &glossary_bytes
             && sha256_hex(bytes) != document.glossary_hash
         {
@@ -200,7 +193,7 @@ pub(crate) fn compose_report(root: &Path, assessment: &Assessment) -> Envelope {
     // Step 6: the recorded Vale style directory (edge 9), reported
     // whenever the section is present and readable, independently of any
     // containment violation; then its operation-time validation (§12.3).
-    if let Some(document) = &document
+    if let Some(document) = document
         && let Some(vale) = &document.vale
     {
         findings.push(Finding::new(
@@ -266,7 +259,7 @@ pub(crate) fn compose_report(root: &Path, assessment: &Assessment) -> Envelope {
 
     // Step 7: per-artefact cheap health, in record order.
     let mut artefacts = Vec::new();
-    if let Some(document) = &document {
+    if let Some(document) = document {
         artefact_health(root, document, &mut findings, &mut artefacts);
     }
 
@@ -681,7 +674,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_older_manifest_is_an_error_and_suppresses_health() {
+    fn an_older_schema_manifest_is_informational_and_suppresses_health() {
         let fixture = unique_dir("status-unknown-older");
         write_manifest(
             &fixture,
@@ -693,7 +686,7 @@ mod tests {
         assert_eq!(run.envelope.findings().len(), 1);
         let finding = &run.envelope.findings()[0];
         assert_eq!(finding.domain(), "manifest");
-        assert_eq!(finding.severity(), "error");
+        assert_eq!(finding.severity(), "info");
         assert_eq!(finding.code(), "UNKNOWN_SCHEMA_VERSION");
         assert!(run.envelope.artefacts().unwrap().is_empty());
     }

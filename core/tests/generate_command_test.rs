@@ -247,6 +247,34 @@ fn generate_newer_schema_invocation_failure() {
 }
 
 #[test]
+fn generate_older_schema_validation_failure() {
+    // An older-schema manifest is refused exactly as before: the
+    // not-initialised invalid-manifest refusal as a manifest-domain error,
+    // exiting validation_failure, and nothing is written.
+    let manifest = json!({
+        "schema_version": 0,
+        "initialised": {"state": true, "glossary_schema_version": 1},
+        "generator_version": 1,
+        "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
+        "artefacts": [],
+    });
+    let tree = Tree::new("older-schema", &manifest.to_string());
+    let before = tree.manifest_bytes();
+    let (code, envelope, _) = generate_json(&tree.root, &[]);
+    assert_eq!(code, Some(3));
+    assert_eq!(envelope["outcome"], "failure");
+    assert_eq!(envelope["exit_category"], "validation_failure");
+    let findings = envelope["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0]["domain"], "manifest");
+    assert_eq!(findings[0]["severity"], "error");
+    assert_eq!(findings[0]["code"], "INVALID_MANIFEST");
+    assert!(envelope["artefacts"].as_array().unwrap().is_empty());
+    assert_eq!(tree.manifest_bytes(), before, "the refusal writes nothing");
+    cleanup(&tree.root);
+}
+
+#[test]
 fn generate_generator_gated_invocation_failure() {
     let manifest = json!({
         "schema_version": 1,

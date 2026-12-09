@@ -11,9 +11,8 @@ pub const INPUTS_CHANGED: &str = "INPUTS_CHANGED";
 pub const GENERATOR_VERSION_MISMATCH: &str = "GENERATOR_VERSION_MISMATCH";
 pub const RECORDED_STYLES_PATH: &str = "RECORDED_STYLES_PATH";
 
-// Manifest version-gate states (§12.2 rules 3–5).
+// Manifest version-gate states (§12.2 rules 3–4).
 pub const SCHEMA_VERSION_NEWER: &str = "SCHEMA_VERSION_NEWER";
-pub const MIGRATION_GATED: &str = "MIGRATION_GATED";
 pub const UNKNOWN_SCHEMA_VERSION: &str = "UNKNOWN_SCHEMA_VERSION";
 
 // Canonical-file observation edges (§11.5 edge 5).

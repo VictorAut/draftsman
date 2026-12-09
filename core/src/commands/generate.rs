@@ -206,18 +206,6 @@ fn body_with_assessment(
                 ),
             );
         }
-        ManifestState::MigrationGated {
-            recorded,
-            supported,
-        } => {
-            return gate_envelope(
-                &root,
-                commands_codes::MIGRATION_GATED,
-                format!(
-                    "the manifest's schema version {recorded} is older than this core's supported version {supported}; mutations are gated behind the approved migration"
-                ),
-            );
-        }
         ManifestState::Valid { .. } => {
             if assessment.mutation_gate() == Some(MutationGate::GeneratorGated) {
                 let recorded = assessment

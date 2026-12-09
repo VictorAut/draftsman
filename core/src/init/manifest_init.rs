@@ -6,8 +6,8 @@
 
 use serde_json::{Value, json};
 
+use crate::manifest::SUPPORTED_SCHEMA_VERSION;
 use crate::manifest::gate::CORE_CONTRACT_VERSION;
-use crate::manifest::registry::SUPPORTED_SCHEMA_VERSION;
 
 /// The glossary schema version recorded at initialisation (§12.2: the
 /// `initialised.glossary_schema_version` provenance is set at

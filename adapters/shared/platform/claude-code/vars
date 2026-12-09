@@ -6,4 +6,3 @@ TRANSPORT_HELPER_PATH=${CLAUDE_PLUGIN_ROOT}/scripts/draftsman-transport.sh
 RULE_PATH=.claude/rules/draftsman.md
 RULE_TEMPLATE_PATH=`${CLAUDE_PLUGIN_ROOT}/templates/rule-file.md`
 RULES_DIR=`.claude/rules/`
-RULE_SCOPE_SENTENCE=

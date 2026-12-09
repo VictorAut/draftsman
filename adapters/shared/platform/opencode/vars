@@ -6,4 +6,3 @@ TRANSPORT_HELPER_PATH=<package root>/bin/draftsman-transport.sh
 RULE_PATH=.opencode/rules/draftsman.md
 RULE_TEMPLATE_PATH=the package's `templates/rule-file.md`
 RULES_DIR=`.opencode/rules/`
-RULE_SCOPE_SENTENCE= The Draftsman skills carry the full session-entry check mechanics, and the plugin's platform facts carry the core invocation shapes.

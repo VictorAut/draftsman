@@ -11,4 +11,3 @@ This project uses Draftsman language governance. Honour these obligations for la
 5. **Fail closed.** If either canonical file is missing, malformed or cannot be loaded and verified in full, do not claim governance is being applied: suspend governed work and the production of governed artefacts, explain the problem, and continue only ordinary conversation and troubleshooting until it is resolved. Never silently fall back to ungoverned output.
 
 The governance contract in `.draftsman/governance.md` defines the complete approval workflow, exemptions and maintenance rules; this file is only the pointer that loads it.
-@@rule_scope@@

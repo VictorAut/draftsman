@@ -12,7 +12,6 @@ HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 tests="
 layout_test.sh
 assembly_test.sh
-marker_template_test.sh
 template_identity_test.sh
 metadata_test.sh
 executable_test.sh

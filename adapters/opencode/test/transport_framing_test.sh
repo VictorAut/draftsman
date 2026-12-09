@@ -8,7 +8,14 @@
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-HELPER="$HERE/../bin/draftsman-transport.sh"
+HELPER="$HERE/../dist/bin/draftsman-transport.sh"
+
+# The shipped helper is a byte copy of the authored helper; testing the shipped
+# copy also pins the authored one.
+if ! cmp -s "$HERE/../bin/draftsman-transport.sh" "$HELPER"; then
+    printf 'FAIL: the shipped helper is not the authored helper\n' >&2
+    exit 1
+fi
 
 pass=0
 fail=0

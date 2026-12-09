@@ -26,13 +26,23 @@ or add it to the project's `opencode.json`:
 }
 ```
 
-For evaluating an unpublished build, a local-directory entry points at the package directory (the directory containing its `package.json`):
+For evaluating an unpublished build, assemble the package first and point a
+local-directory entry at the assembled directory (the directory containing the
+assembled package's `package.json`):
+
+```sh
+sh adapters/opencode/scripts/assemble.sh
+```
 
 ```jsonc
 {
-  "plugins": ["./adapters/opencode"]
+  "plugins": ["./adapters/opencode/dist"]
 }
 ```
+
+The assembly needs the repository checkout. Installing the package from a
+git URL is not supported, because nothing assembles the package on a consumer
+machine; install it from npm instead.
 
 ## Verify
 

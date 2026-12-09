@@ -15,6 +15,9 @@
     "bin",
     "README.md"
   ],
+  "scripts": {
+    "prepublishOnly": "sh ../scripts/assemble.sh --check ."
+  },
   "dependencies": {
     "@opencode/plugin": "latest"
   }

@@ -8,10 +8,11 @@ set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
+DIST="$PKG/dist"
 REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
 PACKAGED="$REPO/packaged"
-HELPER="$PKG/bin/draftsman-transport.sh"
-RULE_TEMPLATE="$PKG/templates/rule-file.md"
+HELPER="$DIST/bin/draftsman-transport.sh"
+RULE_TEMPLATE="$DIST/templates/rule-file.md"
 
 CORE=${DRAFTSMAN_BIN:-}
 if [ -z "$CORE" ]; then

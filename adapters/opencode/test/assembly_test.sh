@@ -2,11 +2,13 @@
 # Assembly test: every assembled document byte-equals its shared source plus a
 # blank-line separator and the composed platform addendum, and that suffix is
 # byte-identical across all nine documents. Also verifies the shared content
-# tree is untouched.
+# tree is untouched, that a fresh assembly passes --check, that the assembly is
+# deterministic, and that --check rejects stale, empty and missing trees.
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
+DIST="$PKG/dist"
 REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
 PACKAGED="$REPO/packaged"
 SHARED="$REPO/adapters/shared/platform"
@@ -50,10 +52,10 @@ check_appended() { # shared-source assembled-doc label
 
 for src in "$PACKAGED/skills"/*/SKILL.md; do
     id=$(basename "$(dirname "$src")")
-    check_appended "$src" "$PKG/skills/$id/SKILL.md" "skill $id"
+    check_appended "$src" "$DIST/skills/$id/SKILL.md" "skill $id"
 done
 for cmd in seed seed-auto seed-pedantic; do
-    check_appended "$PACKAGED/commands/$cmd.md" "$PKG/commands/$cmd.md" "command $cmd"
+    check_appended "$PACKAGED/commands/$cmd.md" "$DIST/commands/$cmd.md" "command $cmd"
 done
 
 # The composed addendum bakes in the build-time range and carries no runtime
@@ -66,5 +68,31 @@ grep -qF 'supported_core_contract_range' "$addendum" \
 # The shared content tree is untouched.
 [ -z "$(git -C "$REPO" status --porcelain packaged/)" ] \
     || fail "the shared packaged/ tree has been modified"
+
+# ------------------------------------------------------------ freshness/--check
+sh "$PKG/scripts/assemble.sh" > /dev/null || fail "assembly failed"
+sh "$PKG/scripts/assemble.sh" --check > /dev/null \
+    || fail "--check rejected a fresh assembly"
+
+# ------------------------------------------------------------------ determinism
+hash_dist() {
+    (cd "$DIST" && find . -type f | LC_ALL=C sort \
+        | while IFS= read -r f; do sha256sum "$f"; done) | sha256sum | cut -d' ' -f1
+}
+before=$(hash_dist)
+sh "$PKG/scripts/assemble.sh" > /dev/null || fail "second assembly failed"
+after=$(hash_dist)
+[ "$before" = "$after" ] || fail "assembly is not deterministic"
+
+# ------------------------------------------- staleness/emptiness are detected
+cp -a "$DIST" "$tmp/corrupt"
+printf '\n' >> "$tmp/corrupt/skills/concise-communication/SKILL.md"
+sh "$PKG/scripts/assemble.sh" --check "$tmp/corrupt" \
+    && fail "--check accepted a modified tree"
+mkdir "$tmp/empty"
+sh "$PKG/scripts/assemble.sh" --check "$tmp/empty" \
+    && fail "--check accepted an empty tree"
+sh "$PKG/scripts/assemble.sh" --check "$tmp/does-not-exist" \
+    && fail "--check accepted a missing tree"
 
 printf 'assembly tests: all checks passed\n'

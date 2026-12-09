@@ -1,15 +1,18 @@
 #!/bin/sh
 # Hygiene test (acceptance criterion 6): no prose parsing of core output, no
 # AGENTS.md modification path anywhere in the package, no auto-initialisation
-# machinery, no forbidden internal references, shared content untouched.
+# machinery, no forbidden internal references, the authored/derived split
+# holds, and the docs describe the built-package model.
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
+DIST="$PKG/dist"
 REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
-README="$PKG/README.md"
 SHARED="$REPO/adapters/shared/platform"
-CONTENT="$PKG/skills $PKG/commands $PKG/templates $README $PKG/metadata/compatibility.json $PKG/src/index.ts $PKG/src/resources.ts $PKG/bin/draftsman-transport.sh"
+CONTENT="$DIST/skills $DIST/commands $DIST/templates $DIST/README.md \
+$DIST/metadata/compatibility.json $DIST/src/index.ts $DIST/src/resources.ts \
+$DIST/bin/draftsman-transport.sh"
 
 fail() {
     printf 'hygiene test: FAIL: %s\n' "$1" >&2
@@ -31,19 +34,19 @@ sh "$SHARED/compose.sh" --template "$SHARED/addendum.md" \
 # The plugin only registers resources: no subprocess machinery of any kind in
 # the server part.
 if grep -rn -E 'child_process|node:child_process|\bspawn\(|\bexec\(|\bexecFile\(|\bexecSync\(|spawnSync' \
-    "$PKG/src/index.ts" "$PKG/src/resources.ts"; then
+    "$DIST/src/index.ts" "$DIST/src/resources.ts"; then
     fail "the plugin server part contains process-execution machinery"
 fi
 
 # The helper transports bytes; it never interprets content.
 if grep -Eq '(^|[^a-zA-Z])(grep|awk|sed|perl|python|head|tail|cut|sort|strings|od)([^a-zA-Z]|$)' \
-    "$PKG/bin/draftsman-transport.sh"; then
+    "$DIST/bin/draftsman-transport.sh"; then
     fail "the transport helper interprets content instead of transporting bytes"
 fi
 
 # The helper's only redirects are the sanctioned >&2 diagnostics and `<`
 # reads; any other `>` would be a file write.
-if grep -v '>&2' "$PKG/bin/draftsman-transport.sh" | grep -q '>'; then
+if grep -v '>&2' "$DIST/bin/draftsman-transport.sh" | grep -q '>'; then
     fail "the transport helper writes to a file"
 fi
 
@@ -55,16 +58,16 @@ grep -q 'never parse terminal prose' "$addendum" \
 
 # Shipped content carries no unresolved template tokens.
 if grep -rEq '__[A-Z][A-Z0-9_]*__' \
-    "$PKG/skills" "$PKG/commands" "$PKG/templates/rule-file.md"; then
+    "$DIST/skills" "$DIST/commands" "$DIST/templates/rule-file.md"; then
     fail "shipped content contains an unresolved __TOKEN__"
 fi
-if grep -rFq '@@' "$PKG/skills" "$PKG/commands" "$PKG/templates/rule-file.md"; then
+if grep -rFq '@@' "$DIST/skills" "$DIST/commands" "$DIST/templates/rule-file.md"; then
     fail "shipped content contains a residual @@ block token"
 fi
 
 # ------------------------------------------------------- no AGENTS.md writes
 # No AGENTS.md reference at all in the plugin code or the helper.
-if grep -rn 'AGENTS\.md' "$PKG/src/index.ts" "$PKG/src/resources.ts" "$PKG/bin"; then
+if grep -rn 'AGENTS\.md' "$DIST/src/index.ts" "$DIST/src/resources.ts" "$DIST/bin"; then
     fail "AGENTS.md appears in the package's code or helper"
 fi
 # In content, AGENTS.md may appear only in the never-modified statement.
@@ -77,11 +80,16 @@ done
     || fail "the never-modified statement for AGENTS.md is missing from the content"
 
 # -------------------------------------------------------- no auto-init machinery
-# No lifecycle scripts, no install hooks in the package manifest.
-grep -Eq '"(scripts|postinstall|prepare|prepublish)"' "$PKG/package.json" \
-    && fail "package.json carries lifecycle scripts"
+# No install-time or pack-time lifecycle script in the shipped manifest, and
+# exactly the one publish guard.
+grep -Eq '"(preinstall|install|postinstall|prepare|prepack|prepublish)"' "$DIST/package.json" \
+    && fail "dist/package.json carries an install-time or pack-time script"
+[ "$(grep -c -F '"prepublishOnly": "sh ../scripts/assemble.sh --check ."' "$DIST/package.json")" -eq 1 ] \
+    || fail "dist/package.json does not carry exactly the publish guard"
+grep -q '"private"' "$DIST/package.json" \
+    && fail "dist/package.json is marked private and cannot be published"
 # No executable files outside bin/ in the published file set.
-exes=$(find "$PKG/src" "$PKG/skills" "$PKG/commands" "$PKG/templates" "$PKG/metadata" -type f -perm -u=x)
+exes=$(find "$DIST/src" "$DIST/skills" "$DIST/commands" "$DIST/templates" "$DIST/metadata" -type f -perm -u=x)
 [ -z "$exes" ] || fail "unexpected executable file in the package: $exes"
 
 # --------------------------------------------------- forbidden reference scan
@@ -99,8 +107,42 @@ fi
 # binary-adjacent file would have been caught by the scan above only after
 # bin/ was added to it. The helper's .draftsman-component refusal logic is
 # unaffected: .draftsman does not match .claude.
-grep -E 'Claude Code|\.claude' "$PKG/bin/draftsman-transport.sh" \
+grep -E 'Claude Code|\.claude' "$DIST/bin/draftsman-transport.sh" \
     && fail "the transport helper references another platform"
+
+# ------------------------------------------------------- authored/derived split
+for d in skills commands templates metadata; do
+    [ ! -e "$PKG/$d" ] || fail "derived directory present in the authored tree: $d/"
+done
+[ -z "$(git -C "$REPO" ls-files -- adapters/opencode/skills \
+    adapters/opencode/commands adapters/opencode/templates \
+    adapters/opencode/metadata)" ] \
+    || fail "derived files are still tracked by git"
+
+# --------------------------------------- build output is ignored and not tracked
+git -C "$REPO" check-ignore -q adapters/opencode/dist/package.json \
+    || fail "adapters/opencode/dist/ is not gitignored"
+[ -z "$(git -C "$REPO" status --porcelain -- adapters/opencode/dist)" ] \
+    || fail "adapters/opencode/dist/ is not clean under git"
+
+# --------------------------------------------------- no non-regular files ship
+[ -z "$(find "$DIST" -type l)" ] || fail "dist/ contains a symbolic link"
+
+# ------------------------------------------------------------------- doc sync
+for doc in "$PKG/README.md" "$REPO/docs/guide/installation-opencode.md"; do
+    grep -qF 'adapters/opencode/dist' "$doc" \
+        || fail "$doc does not document the assembled local-evaluation path"
+    grep -qE '"plugins": \["\./adapters/opencode"\]' "$doc" \
+        && fail "$doc still documents the unassembled local path"
+done
+grep -qF 'scripts/assemble.sh' "$PKG/README.md" \
+    || fail "README does not name the assembly command"
+for doc in "$PKG/README.md" "$REPO/docs/guide/installation-opencode.md"; do
+    grep -qi 'git url' "$doc" \
+        || fail "$doc does not mention git-URL installs"
+    grep -qiE 'not supported|unsupported' "$doc" \
+        || fail "$doc does not state that git-URL installs are unsupported"
+done
 
 # Shared content tree untouched.
 [ -z "$(git -C "$REPO" status --porcelain packaged/)" ] \

@@ -25,20 +25,32 @@ or add it to the project's `opencode.json`:
 }
 ```
 
-For unpublished evaluation, point the entry at a local plugin directory
-(a directory containing this package's `package.json`):
+For unpublished evaluation, assemble the package first and point the entry at
+the assembled directory:
+
+```sh
+sh adapters/opencode/scripts/assemble.sh
+```
 
 ```jsonc
 {
-  "plugins": ["./adapters/opencode"]
+  "plugins": ["./adapters/opencode/dist"]
 }
 ```
+
+The assembly needs the repository checkout: it composes the shipped skills,
+commands and rule template from the repository's shared sources. Installing the
+package from a git URL is not supported, because nothing assembles the package
+on a consumer machine; install it from npm instead.
 
 ## Verify
 
 Resolve the installed package root (the skills' base directory is
 `<package root>/skills/<skill id>/`, so the executable is
 `<skill base directory>/../../bin/draftsman`), then run:
+
+Inside this repository the package root is `adapters/opencode/dist` after an
+assembly.
 
 ```sh
 <package root>/bin/draftsman version

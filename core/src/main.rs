@@ -7,11 +7,11 @@ mod generate;
 mod output;
 mod root;
 
-// The shared envelope, exit, handshake and staging modules are library
+// The shared envelope, exit, contract and staging modules are library
 // code (the init engine is a library surface); the binary consumes them
 // through the library crate. The root-level imports keep every
 // `crate::<name>` path inside the command modules resolving unchanged.
-use draftsman_core::{envelope, exit, handshake, staging};
+use draftsman_core::{contract, envelope, exit, staging};
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -28,22 +28,16 @@ fn main() -> ExitCode {
     };
 
     let run = match cli.command {
-        Command::Version(scope) => commands::version::run(scope.contract_range),
-        Command::Validate(scope) => {
-            commands::validate::run(scope.project_root.as_os_str(), scope.contract_range)
-        }
+        Command::Version => commands::version::run(),
+        Command::Validate(scope) => commands::validate::run(scope.project_root.as_os_str()),
         Command::Generate(scope) => commands::generate::run(
             scope.scope.project_root.as_os_str(),
-            scope.scope.contract_range,
             scope.vale_styles_path,
             scope.vale_discontinue,
         ),
-        Command::Status(scope) => {
-            commands::status::run(scope.project_root.as_os_str(), scope.contract_range)
-        }
+        Command::Status(scope) => commands::status::run(scope.project_root.as_os_str()),
         Command::Init(scope) => commands::internal::run_init(
             scope.scope.project_root.as_os_str(),
-            scope.scope.contract_range,
             scope.override_,
             scope.retain_governance,
         ),

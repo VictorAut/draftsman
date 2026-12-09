@@ -5,7 +5,6 @@
 //! table; future artefact-reporting commands reuse it.
 
 use crate::envelope::{Compatibility, Envelope, Finding, Outcome};
-use crate::handshake::ContractRange;
 
 /// Renders a machine state/action token in plain words (§11.4). The table
 /// is exhaustive over the vocabulary the envelope can carry; unknown tokens
@@ -39,7 +38,7 @@ fn exit_category_words(category: &str) -> &'static str {
         "success" => "the operation completed",
         "validation_failure" => "invalid input data",
         "operational_failure" => "filesystem or internal failure",
-        "invocation_failure" => "invalid invocation, argument or compatibility failure",
+        "invocation_failure" => "invalid invocation or argument",
         _ => "unknown failure category",
     }
 }
@@ -61,13 +60,9 @@ pub fn render_finding(finding: &Finding) -> String {
     }
 }
 
-/// Human output for `version` (§11.10): the five substantive
-/// lines, plus one explanatory line when a declared range is incompatible.
-pub fn render_version(
-    compatibility: &Compatibility,
-    declared_range: Option<ContractRange>,
-) -> String {
-    let mut lines = vec![
+/// Human output for `version` (§11.10): the five substantive lines.
+pub fn render_version(compatibility: &Compatibility) -> String {
+    [
         format!("draftsman {}", compatibility.core_version()),
         format!(
             "core contract version: {}",
@@ -78,25 +73,12 @@ pub fn render_version(
             compatibility.manifest_schema_version()
         ),
         format!("unicode version: {}", compatibility.unicode_version()),
-        format!(
-            "compatible: {}",
-            if compatibility.compatible() {
-                "yes"
-            } else {
-                "no"
-            }
-        ),
-    ];
-    if let Some(range) = declared_range
-        && !compatibility.compatible()
-    {
-        lines.push(format!(
-            "this core supports contract version {}; the declared range is {}",
-            compatibility.core_contract_version(),
-            range.to_display()
-        ));
-    }
-    lines.join("\n") + "\n"
+        // Compatibility is guaranteed by release lockstep, so it is always
+        // true.
+        "compatible: yes".to_string(),
+    ]
+    .join("\n")
+        + "\n"
 }
 
 /// Human output for the project-scoped commands (§11.4): the command and
@@ -243,52 +225,19 @@ mod tests {
     fn version_output_carries_the_compatibility_substance() {
         let compatibility = Compatibility::new(
             "0.1.0".to_string(),
-            crate::handshake::CORE_CONTRACT_VERSION,
-            crate::handshake::MANIFEST_SCHEMA_VERSION,
+            crate::contract::CORE_CONTRACT_VERSION,
+            crate::contract::MANIFEST_SCHEMA_VERSION,
             true,
-            crate::handshake::unicode_version(),
+            crate::contract::unicode_version(),
         );
-        let text = render_version(&compatibility, None);
+        let text = render_version(&compatibility);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 5);
         assert_eq!(lines[0], "draftsman 0.1.0");
-        assert_eq!(lines[1], "core contract version: 2");
+        assert_eq!(lines[1], "core contract version: 3");
         assert_eq!(lines[2], "manifest schema version: 1");
         assert_eq!(lines[3], "unicode version: 15.0.0");
         assert_eq!(lines[4], "compatible: yes");
-    }
-
-    #[test]
-    fn incompatible_version_output_names_the_core_version_and_range() {
-        let compatibility = Compatibility::new(
-            "0.1.0".to_string(),
-            crate::handshake::CORE_CONTRACT_VERSION,
-            crate::handshake::MANIFEST_SCHEMA_VERSION,
-            false,
-            crate::handshake::unicode_version(),
-        );
-        let range = ContractRange { min: 3, max: 4 };
-        let text = render_version(&compatibility, Some(range));
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 6);
-        assert_eq!(lines[4], "compatible: no");
-        assert_eq!(
-            lines[5],
-            "this core supports contract version 2; the declared range is 3..4"
-        );
-    }
-
-    #[test]
-    fn compatible_version_output_has_no_explanation_line() {
-        let compatibility = Compatibility::new(
-            "0.1.0".to_string(),
-            1,
-            1,
-            true,
-            crate::handshake::unicode_version(),
-        );
-        let text = render_version(&compatibility, Some(ContractRange { min: 1, max: 1 }));
-        assert_eq!(text.lines().count(), 5);
     }
 
     #[test]
@@ -305,10 +254,7 @@ mod tests {
         );
         let text = render_envelope(&envelope);
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(
-            lines[0],
-            "error: invalid invocation, argument or compatibility failure"
-        );
+        assert_eq!(lines[0], "error: invalid invocation or argument");
         assert_eq!(lines[1], "validate: failed");
         // No project_root on the canonicalisation-failure edge.
         assert!(!lines.iter().any(|l| l.starts_with("project root:")));

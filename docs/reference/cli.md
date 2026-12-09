@@ -20,12 +20,15 @@ The public command surface is exactly four commands:
 | Argument | Applies to | Meaning |
 |---|---|---|
 | `--project-root <path>` | `validate`, `generate`, `status` | Required. The project root must already exist; it is resolved against the current working directory when relative, then canonicalised including symbolic-link resolution. The directory is never created implicitly and parent directories are never searched. Spaces and non-ASCII characters are supported. |
-| `--contract-range <min>..<max>` | `validate`, `generate`, `status`; also accepted by `version` | The inclusive closed range of core contract versions the caller supports, given as `min..max` or a single integer (which means `n..n`). The core validates its own contract version against this range whenever the argument is present; `version` reports the verdict instead of failing on it. |
 | `--json` | All commands (accepted before or after the command name) | Request the JSON contract envelope instead of human-readable output. |
 | `--vale-styles-path <dir>` | `generate` only | The Vale style directory target. It may be absolute or project-root-relative; relative paths resolve against the canonical project root. Passing it puts Vale artefacts in scope for the run: with no recorded Vale state this is the creation run (the `Draftsman` style directory is created even when the glossary produces zero rules, and `vale.styles_path` is recorded); with a recorded state it either equals the record after normalisation (treated as ordinary regeneration) or differs (changed-path reconciliation: the new directory is recorded and the old-directory artefacts flow through the obsolete-cleanup rules). The directory must resolve within the project root and must not resolve into `.draftsman-staging/` or `.draftsman/`, and must not be the project root itself; a violation exits `invocation_failure`. |
 | `--vale-discontinue` | `generate` only | Discontinue the recorded Vale state: each recorded Vale artefact whose content still matches its recorded hash is removed and its record dropped; modified artefacts are preserved and conflict-reported; the `vale` section is omitted from the manifest only when every recorded artefact was removed. With no recorded Vale state the parameter is a no-op reported informationally and the manifest is untouched. Cannot be combined with `--vale-styles-path` (an `invocation_failure`). |
 
-There is no `--verbose` or `--quiet` option, and no shell completion.
+There is no `--verbose` or `--quiet` option, and no shell completion. There
+is no contract-range argument and no runtime compatibility negotiation:
+compatibility is guaranteed by release lockstep (each integration bundles the
+core it supports). The `compatibility` object in JSON output keeps its shape,
+with `compatible` always `true`; `version` reports it without any verdict line.
 
 ### Generate Behaviour
 
@@ -71,7 +74,7 @@ Every invocation exits with one of four stable numeric values, by category:
 | `validation_failure` | 3 |
 | `operational_failure` | 4 |
 
-`invocation_failure` covers invalid invocations, arguments and compatibility
-failures. `validation_failure` covers invalid input data.
+`invocation_failure` covers invalid invocations and arguments.
+`validation_failure` covers invalid input data.
 `operational_failure` covers filesystem and internal failures. In JSON mode
 the envelope reports the same category in its `exit_category` field.

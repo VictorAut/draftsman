@@ -73,7 +73,7 @@ fn manifest_json(glossary_content: &str, artefacts: Value) -> String {
     serde_json::json!({
         "schema_version": 1,
         "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 2,
+        "generator_version": 3,
         "glossary_hash": sha256_hex(glossary_content.as_bytes()),
         "vale": {"styles_path": "styles"},
         "artefacts": artefacts
@@ -151,31 +151,7 @@ fn status_no_manifest_success_not_initialised() {
     cleanup(&dir);
 }
 
-// --- Edge 1 and the canonicalisation failure edge ---
-
-#[test]
-fn status_handshake_failure_invocation_failure() {
-    let dir = unique_dir("handshake");
-    let (code, stdout, _) = run(&[
-        "--json",
-        "status",
-        "--project-root",
-        dir.to_str().unwrap(),
-        "--contract-range",
-        "3..4",
-    ]);
-    assert_eq!(code, Some(2));
-    let envelope = parse_json(&stdout);
-    assert_eq!(envelope["exit_category"], "invocation_failure");
-    assert_eq!(envelope["findings"][0]["domain"], "compatibility");
-    assert_eq!(
-        envelope["findings"][0]["code"],
-        "UNSUPPORTED_CONTRACT_VERSION"
-    );
-    assert_eq!(envelope["compatibility"]["compatible"], false);
-    assert_eq!(envelope["artefacts"], serde_json::json!([]));
-    cleanup(&dir);
-}
+// --- The canonicalisation failure edge ---
 
 #[test]
 fn status_unresolvable_root_invocation_failure() {
@@ -443,7 +419,7 @@ fn status_inputs_changed_fires() {
 
 #[test]
 fn status_generator_mismatch_older_and_newer_fire() {
-    for generator_version in [3, 0] {
+    for generator_version in [4, 0] {
         let dir = unique_dir("generator-mismatch");
         let mut manifest =
             serde_json::from_str::<Value>(&manifest_json(GLOSSARY, serde_json::json!([]))).unwrap();
@@ -1019,7 +995,7 @@ fn status_compatibility_object_shape() {
     assert_eq!(code, Some(0));
     let compatibility = &envelope["compatibility"];
     assert_eq!(compatibility["manifest_schema_version"], 1);
-    assert_eq!(compatibility["core_contract_version"], 2);
+    assert_eq!(compatibility["core_contract_version"], 3);
     assert_eq!(compatibility["compatible"], true);
     assert!(compatibility["core_version"].is_string());
     // No additive `initialised` field: initialisation is finding-driven.

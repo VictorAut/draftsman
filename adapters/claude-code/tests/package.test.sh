@@ -74,13 +74,16 @@ for forbidden in .mcp.json .lsp.json marketplace.json; do
 done
 
 # The addendum suffix: one blank-line separator plus the composed addendum.
-# The contract range is taken from the assembled manifest so the check
-# reconstructs exactly what build.sh appended.
-range=$(sed -n 's/.*"core-contract-range": "\([^"]*\)".*/\1/p' "$MANIFEST")
-[ -n "$range" ] || fail "manifest: core-contract-range missing"
+# The manifest's range is a release fact; it must equal the declared range
+# and is no longer a composer input.
+declared_range=$(sh "$SHARED/range.sh") || fail "range.sh: failed to read the declared range"
+manifest_range=$(sed -n 's/.*"core-contract-range": "\([^"]*\)".*/\1/p' "$MANIFEST")
+[ -n "$manifest_range" ] || fail "manifest: core-contract-range missing"
+[ "$manifest_range" = "$declared_range" ] \
+    || fail "metadata: manifest core-contract-range ($manifest_range) is not the declared range ($declared_range)"
 composed_addendum="$PLUGIN/.package-test-addendum"
 sh "$SHARED/compose.sh" --template "$SHARED/addendum.md" \
-    --platform "$SHARED/claude-code" --contract-range "$range" \
+    --platform "$SHARED/claude-code" \
     --output "$composed_addendum" \
     || fail "composer: failed to compose the Claude addendum"
 suffix="$PLUGIN/.package-test-suffix"
@@ -168,9 +171,11 @@ else
 fi
 
 
-# The manifest's contract range is the value baked into the addendum.
-grep -Fq -- "--contract-range $range" "$suffix" \
-    || fail "metadata: manifest contract range not baked into the addendum"
+# The addendum carries no runtime range argument or read.
+grep -qF -- '--contract-range' "$suffix" \
+    && fail "metadata: the addendum still passes a contract range"
+grep -qF '__CONTRACT_RANGE__' "$suffix" \
+    && fail "metadata: the addendum still carries the range token"
 
 # ---------------------------------------------------------------- check 6
 # No auto-initialisation: no hooks, no install scripts, no lifecycle keys;
@@ -201,9 +206,12 @@ for verb in validate generate version; do
     [ "$(grep -c -F -- "--json $verb" "$suffix")" -eq 1 ] \
         || fail "parity: --json $verb is not present exactly once"
 done
-# Every invocation line carries the build-time contract range.
-[ "$(grep -c -F -- '--contract-range ' "$suffix")" -ge 6 ] \
-    || fail "range: fewer than six invocation lines carry --contract-range"
+# No invocation line carries a contract range.
+[ "$(grep -c -F -- '--contract-range ' "$suffix")" -eq 0 ] \
+    || fail "range: an invocation line still carries --contract-range"
+# The envelope schema_version tripwire is present.
+grep -qF 'This integration expects the value `2`.' "$suffix" \
+    || fail "range: the schema_version tripwire is missing"
 # No unresolved tokens remain.
 grep -Eq '__[A-Z][A-Z0-9_]*__' "$suffix" \
     && fail "tokens: an unsubstituted __TOKEN__ remains"

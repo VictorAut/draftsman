@@ -190,22 +190,8 @@ fn generate_no_manifest_operational_failure() {
     assert_eq!(envelope["findings"][0]["code"], "NOT_INITIALISED");
     assert_eq!(envelope["findings"][0]["severity"], "info");
     assert_eq!(envelope["artefacts"], json!([]));
-    assert_eq!(envelope["generation"]["generator_version"], 2);
+    assert_eq!(envelope["generation"]["generator_version"], 3);
     assert!(envelope["generation"].get("styles_path").is_none());
-    cleanup(&fixture);
-}
-
-#[test]
-fn generate_handshake_failure_invocation_failure() {
-    let fixture = unique_dir("handshake");
-    let (code, envelope, _) = generate_json(&fixture, &["--contract-range", "3..4"]);
-    assert_eq!(code, Some(2));
-    assert_eq!(envelope["exit_category"], "invocation_failure");
-    assert_eq!(envelope["findings"][0]["domain"], "compatibility");
-    assert_eq!(
-        envelope["findings"][0]["code"],
-        "UNSUPPORTED_CONTRACT_VERSION"
-    );
     cleanup(&fixture);
 }
 
@@ -279,7 +265,7 @@ fn generate_generator_gated_invocation_failure() {
     let manifest = json!({
         "schema_version": 1,
         "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 3,
+        "generator_version": 4,
         "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
         "artefacts": [],
     });

@@ -120,7 +120,7 @@ in practice means the current default-branch tip.
 | Build | Checkout at the tag and the mise toolchain; regenerate `core/vendor/`; `scripts/build-release.sh` stages `dist/draftsman-linux-x86_64` |
 | Verify | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in `core/`; the Claude Code build plus `package.test.sh`; the OpenCode package suite with `DRAFTSMAN_BIN` pinned to the staged artifact |
 | Publish | Assemble `adapters/opencode/dist/`, pack it, and publish `@draftsman/opencode@<version>` to the public npm registry |
-| Distribute | Assemble the Claude Code plugin with the tag version and the contract range from `packaged/compatibility.json`, then force-push the tree to `claude-code-dist` |
+| Distribute | Assemble the Claude Code plugin with the tag version; the build derives the declared contract range from `packaged/compatibility.json`, then force-push the tree to `claude-code-dist` |
 
 Each stage depends on the previous one: a failed verification stops the run
 before publishing. Publishing runs the package's `prepublishOnly` guard, which
@@ -188,7 +188,7 @@ repository path carries a committed executable:
 ```sh
 sh scripts/build-release.sh
 sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
-sh adapters/claude-code/build.sh --version <version> --contract-range <min>..<max> \
+sh adapters/claude-code/build.sh --version <version> \
     --core-bin dist/draftsman-linux-x86_64
 ```
 
@@ -214,17 +214,21 @@ from `dist/draftsman-linux-x86_64`,
 
 ```json
 {
-  "supported_core_contract_range": { "min": 1, "max": 1 },
+  "supported_core_contract_range": { "min": 3, "max": 3 },
   "packaged_core_target": "x86_64-unknown-linux-musl"
 }
 ```
 
 - `supported_core_contract_range` is the range of core contract versions the
-  packaged core supports. Each integration declares this range and passes it
-  to the core as `--contract-range`; the core validates its own contract
-  version against it. Additive core changes never bump the contract version,
-  so the range stays correct across additive releases; a breaking change
-  updates the file in the same release that ships the new core.
+  packaged core supports. It is a release declaration, not a runtime input:
+  each integration bundles the core it supports, so compatibility is a release
+  property rather than a per-invocation negotiation. The Claude Code build
+  reads this range through `adapters/shared/platform/range.sh` and substitutes
+  it into the plugin manifest's `core-contract-range` field; the release chain
+  uses the same value to verify the assembled plugin. Additive core changes
+  never bump the contract version, so the range stays correct across additive
+  releases; a breaking change updates the file in the same release that ships
+  the new core.
 - `packaged_core_target` names the platform of the bundled executable — the
   statement of the platform constraint described above.
 

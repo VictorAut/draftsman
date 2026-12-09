@@ -18,15 +18,13 @@ use crate::envelope::{Envelope, Finding, Generation, domain, severity};
 use crate::exit::ExitCategory;
 use crate::generate::engine::{EngineInput, EngineReport, GenerateParams};
 use crate::generate::rules::ValeRuleProvider;
-use crate::handshake::ContractRange;
 
 pub fn run(
     raw_root: &std::ffi::OsStr,
-    range: Option<ContractRange>,
     vale_styles_path: Option<PathBuf>,
     vale_discontinue: bool,
 ) -> Run {
-    let context = match prelude("generate", raw_root, range) {
+    let context = match prelude("generate", raw_root) {
         Ok(context) => context,
         Err(envelope) => return human(&envelope),
     };
@@ -69,7 +67,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![Finding::new(
                     domain::FILESYSTEM,
                     severity::ERROR,
@@ -86,7 +83,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![non_regular_canonical_path_finding(&draftsman)],
             );
         }
@@ -102,7 +98,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![finding],
             );
         }
@@ -111,7 +106,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![non_regular_manifest_finding(&manifest_path)],
             );
         }
@@ -120,7 +114,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![unreadable_manifest_finding(&manifest_path)],
             );
         }
@@ -130,7 +123,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                     "generate",
                     Some(root),
                     ExitCategory::OperationalFailure,
-                    true,
                     vec![unreadable_manifest_finding(&manifest_path)],
                 );
             }
@@ -147,7 +139,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![non_regular_canonical_path_finding(&glossary_path)],
             );
         }
@@ -156,7 +147,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![Finding::new(
                     domain::FILESYSTEM,
                     severity::ERROR,
@@ -258,7 +248,6 @@ fn body_with_assessment(
                 "generate",
                 Some(root),
                 ExitCategory::ValidationFailure,
-                true,
                 vec![Finding::new(
                     domain::GLOSSARY,
                     severity::ERROR,
@@ -275,7 +264,6 @@ fn body_with_assessment(
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![Finding::new(
                     domain::FILESYSTEM,
                     severity::ERROR,
@@ -298,7 +286,6 @@ fn body_with_assessment(
             "generate",
             Some(root),
             ExitCategory::ValidationFailure,
-            true,
             findings,
         );
     }
@@ -332,7 +319,6 @@ fn gate_envelope(root: &Path, code: &str, message: String) -> Envelope {
         "generate",
         Some(root.to_path_buf()),
         ExitCategory::InvocationFailure,
-        true,
         vec![Finding::new(
             domain::MANIFEST,
             severity::ERROR,
@@ -349,7 +335,6 @@ fn invalid_manifest_envelope(root: &Path, message: String) -> Envelope {
         "generate",
         Some(root.to_path_buf()),
         ExitCategory::ValidationFailure,
-        true,
         vec![Finding::new(
             domain::MANIFEST,
             severity::ERROR,
@@ -379,7 +364,7 @@ fn envelope_for(root: &Path, report: EngineReport) -> Envelope {
         Envelope::success("generate", Some(root_text), report.findings)
     };
     envelope = envelope.with_artefacts(report.artefacts).with_generation(
-        Generation::new(crate::handshake::CORE_CONTRACT_VERSION)
+        Generation::new(crate::contract::CORE_CONTRACT_VERSION)
             .with_styles_path(report.styles_path),
     );
     envelope
@@ -440,7 +425,7 @@ mod tests {
     }
 
     fn run_with(root: &std::path::Path) -> Run {
-        run(root.as_os_str(), None, None, false)
+        run(root.as_os_str(), None, false)
     }
 
     #[test]
@@ -462,7 +447,7 @@ mod tests {
         // object with the generator version only.
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["artefacts"], serde_json::json!([]));
-        assert_eq!(value["generation"]["generator_version"], 2);
+        assert_eq!(value["generation"]["generator_version"], 3);
         assert!(value["generation"].get("styles_path").is_none());
         cleanup(&fixture);
     }
@@ -503,7 +488,7 @@ mod tests {
         let manifest = json!({
             "schema_version": 1,
             "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 3,
+            "generator_version": 4,
             "glossary_hash": draftsman_core::manifest::sha256_hex(GLOSSARY.as_bytes()),
             "artefacts": [],
         });
@@ -664,7 +649,7 @@ mod tests {
         assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["artefacts"], serde_json::json!([]));
-        assert_eq!(value["generation"]["generator_version"], 2);
+        assert_eq!(value["generation"]["generator_version"], 3);
         assert!(value["generation"].get("styles_path").is_none());
         assert!(
             run.envelope
@@ -680,12 +665,7 @@ mod tests {
         // §13.2's creation case with the empty provider: the (possibly
         // empty) style directory is created and the style path recorded.
         let fixture = fixture("generate-creation");
-        let run = run(
-            fixture.as_os_str(),
-            None,
-            Some(PathBuf::from("styles")),
-            false,
-        );
+        let run = run(fixture.as_os_str(), Some(PathBuf::from("styles")), false);
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["generation"]["styles_path"], "styles");
@@ -704,12 +684,7 @@ mod tests {
     #[test]
     fn conflicting_vale_parameters_invocation_failure() {
         let fixture = fixture("generate-conflicting");
-        let run = run(
-            fixture.as_os_str(),
-            None,
-            Some(PathBuf::from("styles")),
-            true,
-        );
+        let run = run(fixture.as_os_str(), Some(PathBuf::from("styles")), true);
         assert_eq!(
             run.envelope.exit_category(),
             ExitCategory::InvocationFailure

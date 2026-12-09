@@ -35,8 +35,8 @@ expect_fail() {
 }
 
 # --------------------------------------------------------------- case 1
-# Inline substitution (value with ${...} and backticks), a present block, an
-# absent block, and a contract range produce the exact expected bytes.
+# Inline substitution (value with ${...} and backticks), a present block and
+# an absent block produce the exact expected bytes.
 cat > "$platform/vars" <<'EOF'
 NAME=Widget ${ROOT}/`bin`
 EOF
@@ -46,21 +46,19 @@ Line: __NAME__/end
 @@present@@
 after
 @@absent@@
-range __CONTRACT_RANGE__
 EOF
 cat > "$tmp/expected" <<'EOF'
 Line: Widget ${ROOT}/`bin`/end
 BLOCK Widget ${ROOT}/`bin`
 after
-range 1..1
 EOF
 rm -f "$tmp/out"
 if sh "$COMPOSE" --template "$tmp/template.md" --platform "$platform" \
-    --contract-range 1..1 --output "$tmp/out" \
+    --output "$tmp/out" \
     && cmp -s "$tmp/expected" "$tmp/out"; then
-    ok "1 inline substitution, present/absent blocks and contract range"
+    ok "1 inline substitution and present/absent blocks"
 else
-    bad "1 inline substitution, present/absent blocks and contract range"
+    bad "1 inline substitution and present/absent blocks"
 fi
 
 # --------------------------------------------------------------- case 2
@@ -97,14 +95,12 @@ expect_fail "4c bare @@ fails" \
     --template "$tmp/t4c.md" --platform "$platform" --output "$tmp/out"
 
 # --------------------------------------------------------------- case 5
-# Invalid contract ranges fail.
+# The removed contract-range option is an unknown argument.
 printf 'OK=1\n' > "$platform/vars"
 printf 'x\n' > "$tmp/t5.md"
-for r in 1 1.. a..b 1..2..3; do
-    expect_fail "5 invalid contract range: $r" \
-        --template "$tmp/t5.md" --platform "$platform" \
-        --contract-range "$r" --output "$tmp/out"
-done
+expect_fail "5 --contract-range is an unknown argument" \
+    --template "$tmp/t5.md" --platform "$platform" \
+    --contract-range 1..1 --output "$tmp/out"
 
 # --------------------------------------------------------------- case 6
 # Rejected value characters and duplicate keys fail.

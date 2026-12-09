@@ -67,7 +67,7 @@ mod tests {
         assert_eq!(manifest["initialised"]["state"], true);
         assert_eq!(manifest["initialised"]["glossary_schema_version"], 1);
         assert_eq!(manifest["initialised"].as_object().unwrap().len(), 2);
-        assert_eq!(manifest["generator_version"], 2);
+        assert_eq!(manifest["generator_version"], 3);
         assert_eq!(manifest["glossary_hash"], HASH_A);
         assert_eq!(manifest["artefacts"], V::Array(vec![]));
         // No `vale` section is written at initialisation.

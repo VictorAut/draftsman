@@ -6,14 +6,6 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
 
-use crate::handshake::{ContractRange, RangeError};
-
-/// Parses a contract-range value: `<min>..<max>` or a single integer (the
-/// degenerate range). Malformed syntax is a clap value-validation error.
-fn parse_contract_range(value: &str) -> Result<ContractRange, RangeError> {
-    ContractRange::parse(value)
-}
-
 /// The arguments shared by every project-scoped command.
 #[derive(Debug, Args)]
 pub struct ProjectScope {
@@ -21,19 +13,6 @@ pub struct ProjectScope {
     /// directory and canonicalised, and is never created implicitly.
     #[arg(long, value_name = "path")]
     pub project_root: PathBuf,
-
-    /// Inclusive closed range of supported core contract versions, given as
-    /// `min..max` or a single integer.
-    #[arg(long, value_name = "min..max", value_parser = parse_contract_range)]
-    pub contract_range: Option<ContractRange>,
-}
-
-/// The `--contract-range` argument alone, for `version` (which takes no
-/// project root but still reports the handshake verdict, §11.10).
-#[derive(Debug, Args)]
-pub struct VersionScope {
-    #[arg(long, value_name = "min..max", value_parser = parse_contract_range)]
-    pub contract_range: Option<ContractRange>,
 }
 
 /// The `generate` arguments (§11.3, §13.2): the shared project scope plus
@@ -106,7 +85,7 @@ pub enum Command {
     Status(ProjectScope),
 
     /// Report core version and compatibility information.
-    Version(VersionScope),
+    Version,
 
     /// Internal initialisation operation (not part of the public surface).
     #[command(name = "init", hide = true)]
@@ -206,15 +185,12 @@ mod tests {
             "validate",
             "--project-root",
             "/tmp/some dir",
-            "--contract-range",
-            "1..3",
         ])
         .expect("valid invocation");
         assert!(cli.json);
         match cli.command {
             Command::Validate(scope) => {
                 assert_eq!(scope.project_root.to_str(), Some("/tmp/some dir"));
-                assert_eq!(scope.contract_range, Some(ContractRange { min: 1, max: 3 }));
             }
             _ => panic!("wrong command parsed"),
         }
@@ -237,23 +213,35 @@ mod tests {
     }
 
     #[test]
-    fn malformed_contract_range_is_a_value_validation_error() {
-        for bad in ["a..b", "3..2", "..2", "1..", "x", ""] {
+    fn contract_range_is_an_unknown_argument_on_every_command() {
+        // The runtime negotiation is gone: the argument is a parse-level
+        // failure on every command (the intended command-surface break).
+        for command in PUBLIC_COMMANDS {
             let error = Cli::try_parse_from([
                 "draftsman",
-                "validate",
+                command,
                 "--project-root",
                 "/p",
                 "--contract-range",
-                bad,
+                "2..2",
             ])
             .unwrap_err();
-            assert_eq!(
-                error.kind(),
-                ErrorKind::ValueValidation,
-                "range `{bad}` must be rejected"
-            );
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{command}");
         }
+        // `version` and the hidden `init` take no project root either.
+        let error =
+            Cli::try_parse_from(["draftsman", "version", "--contract-range", "2..2"]).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::UnknownArgument);
+        let error = Cli::try_parse_from([
+            "draftsman",
+            "init",
+            "--project-root",
+            "/p",
+            "--contract-range",
+            "2..2",
+        ])
+        .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::UnknownArgument);
     }
 
     #[test]
@@ -264,14 +252,14 @@ mod tests {
     }
 
     #[test]
-    fn version_accepts_the_contract_range() {
-        let cli = Cli::try_parse_from(["draftsman", "version", "--contract-range", "2"])
-            .expect("version accepts a range");
-        match cli.command {
-            Command::Version(scope) => {
-                assert_eq!(scope.contract_range, Some(ContractRange { min: 2, max: 2 }));
-            }
-            _ => panic!("wrong command parsed"),
+    fn version_parses_with_only_the_global_json_flag() {
+        for args in [
+            vec!["draftsman", "version"],
+            vec!["draftsman", "--json", "version"],
+            vec!["draftsman", "version", "--json"],
+        ] {
+            let cli = Cli::try_parse_from(args).expect("version parses without a range");
+            assert!(matches!(cli.command, Command::Version));
         }
     }
 

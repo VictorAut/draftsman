@@ -1,6 +1,6 @@
 #!/bin/sh
-# Executable test: the bundled core runs and reports the compatibility
-# handshake (acceptance criterion 4, mechanical).
+# Executable test: the bundled core runs and reports compatibility
+# (acceptance criterion 4, mechanical).
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -31,11 +31,10 @@ grep -q '"command":"version"' "$tmp/env" \
     || fail "--json version is not a version envelope"
 grep -q '"schema_version"' "$tmp/env" \
     || fail "version envelope lacks schema_version"
-
-"$BIN" --json version --contract-range 2..2 > "$tmp/hs" 2>&1 \
-    || fail "draftsman --json version --contract-range 2..2 failed"
-grep -q '"compatible":true' "$tmp/hs" \
-    || fail "compatibility handshake does not report compatible: true"
+grep -q '"compatible":true' "$tmp/env" \
+    || fail "version envelope does not report compatible: true"
+grep -q '"core_contract_version":3' "$tmp/env" \
+    || fail "version envelope does not report core_contract_version 3"
 
 if command -v file > /dev/null 2>&1; then
     desc=$(file -b "$BIN")

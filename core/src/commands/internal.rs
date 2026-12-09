@@ -10,7 +10,6 @@ use draftsman_core::init::{InitParams, run as run_init_engine};
 use crate::commands::{Run, compatibility, human, prelude};
 use crate::envelope::Envelope;
 use crate::exit::ExitCategory;
-use crate::handshake::ContractRange;
 
 /// The production budget of the advisory trailing read (§8.4): a bounded
 /// 1-byte read on a helper thread waits this long for data before
@@ -36,17 +35,11 @@ impl io::Read for StdinTransport {
 /// The `init` body (§8.4): the shared prelude, then the initialisation
 /// engine with the standard input as its transport source. The engine
 /// never touches standard input on a refusal path.
-pub fn run_init(
-    raw_root: &OsStr,
-    range: Option<ContractRange>,
-    override_: bool,
-    retain_governance: bool,
-) -> Run {
-    let context = match prelude("init", raw_root, range) {
+pub fn run_init(raw_root: &OsStr, override_: bool, retain_governance: bool) -> Run {
+    let context = match prelude("init", raw_root) {
         Ok(context) => context,
         Err(envelope) => return human(&envelope),
     };
-    let verdict = range.is_none_or(|r| r.verdict());
     let params = InitParams {
         root: context.root.clone(),
         stdin: Box::new(StdinTransport),
@@ -60,7 +53,7 @@ pub fn run_init(
         ExitCategory::Success => Envelope::success("init", Some(root_text), outcome.findings),
         category => Envelope::failure("init", Some(root_text), category, outcome.findings),
     }
-    .with_compatibility(compatibility(verdict));
+    .with_compatibility(compatibility());
     human(&envelope)
 }
 
@@ -74,7 +67,7 @@ mod tests {
         // The refusal checks precede frame parsing: the run completes
         // without consuming the process standard input.
         let fixture = unique_dir("internal-init-refusal");
-        let run = run_init(fixture.as_os_str(), None, false, true);
+        let run = run_init(fixture.as_os_str(), false, true);
         assert_eq!(run.envelope.command(), "init");
         assert_eq!(
             run.envelope.exit_category(),

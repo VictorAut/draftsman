@@ -16,7 +16,6 @@ use std::path::{Path, PathBuf};
 
 use crate::envelope::{Compatibility, Envelope, Finding, Generation, domain, severity};
 use crate::exit::ExitCategory;
-use crate::handshake::ContractRange;
 use crate::output::render_envelope;
 use crate::root;
 
@@ -102,13 +101,15 @@ pub fn unreadable_manifest_finding(path: &Path) -> Finding {
 }
 
 /// The `compatibility` sub-object for this core (§11.10, Appendix B.1).
-pub fn compatibility(compatible: bool) -> Compatibility {
+/// Compatibility is a release property (each adapter bundles its core), so
+/// `compatible` is always `true`.
+pub fn compatibility() -> Compatibility {
     Compatibility::new(
         env!("CARGO_PKG_VERSION").to_string(),
-        crate::handshake::CORE_CONTRACT_VERSION,
-        crate::handshake::MANIFEST_SCHEMA_VERSION,
-        compatible,
-        crate::handshake::unicode_version(),
+        crate::contract::CORE_CONTRACT_VERSION,
+        crate::contract::MANIFEST_SCHEMA_VERSION,
+        true,
+        crate::contract::unicode_version(),
     )
 }
 
@@ -124,14 +125,10 @@ pub fn probe_manifest(root: &Path) -> ManifestProbe {
 }
 
 /// Assembles a failure envelope with the command's presence-table fields.
-/// `verdict` is the true handshake verdict for the invocation (always true
-/// when no range was declared), so every envelope carries it wherever the
-/// presence table assigns `compatibility`.
 pub(crate) fn failure_envelope(
     command: &'static str,
     root: Option<PathBuf>,
     exit_category: ExitCategory,
-    verdict: bool,
     findings: Vec<Finding>,
 ) -> Envelope {
     let root_text = root.map(|p| p.to_string_lossy().into_owned());
@@ -139,35 +136,26 @@ pub(crate) fn failure_envelope(
     match command {
         "generate" => envelope
             .with_artefacts(Vec::new())
-            .with_generation(Generation::new(crate::handshake::CORE_CONTRACT_VERSION)),
+            .with_generation(Generation::new(crate::contract::CORE_CONTRACT_VERSION)),
         "status" => envelope
             .with_artefacts(Vec::new())
-            .with_compatibility(compatibility(verdict)),
-        "init" => envelope.with_compatibility(compatibility(verdict)),
+            .with_compatibility(compatibility()),
+        "init" => envelope.with_compatibility(compatibility()),
         _ => envelope,
     }
 }
 
-/// The shared prelude, in order (root resolution first, then the handshake):
+/// The shared prelude, in order:
 ///
 /// 1. resolve the project root (§11.3); on failure, an envelope without
 ///    `project_root`, `invocation_failure`, exit 2;
-/// 2. the handshake verdict is computed whenever a range is present; on a
-///    false verdict the command does not proceed (`invocation_failure`,
-///    exit 2, one `compatibility` finding);
-/// 3. the manifest probe (lstat classification).
+/// 2. the manifest probe (lstat classification).
 ///
 /// `version` never uses this prelude (§11.10).
 pub fn prelude(
     command: &'static str,
     raw_root: &std::ffi::OsStr,
-    range: Option<ContractRange>,
 ) -> Result<Context, Box<Envelope>> {
-    // The verdict is computed whenever a range is present, regardless of
-    // anything else that later fails, so every envelope carries the true
-    // verdict in its compatibility object (where assigned).
-    let verdict = range.is_none_or(|r| r.verdict());
-
     let resolved = match root::resolve(raw_root) {
         Ok(root) => root,
         Err(error) => {
@@ -175,24 +163,10 @@ pub fn prelude(
                 command,
                 None,
                 ExitCategory::InvocationFailure,
-                verdict,
                 vec![root::project_root_unresolvable_finding(&error)],
             )));
         }
     };
-
-    if let Some(range) = range.filter(|r| !r.verdict()) {
-        let envelope = failure_envelope(
-            command,
-            Some(resolved.clone()),
-            ExitCategory::InvocationFailure,
-            false,
-            vec![crate::handshake::unsupported_contract_version_finding(
-                range,
-            )],
-        );
-        return Err(Box::new(envelope));
-    }
 
     Ok(Context {
         root: resolved.clone(),
@@ -260,7 +234,7 @@ mod tests {
     fn prelude_reports_an_unresolvable_root_without_project_root() {
         let missing = temp_dir().join("draftsman-unresolvable-nowhere");
         cleanup(&missing);
-        let error = prelude("validate", missing.as_os_str(), None).unwrap_err();
+        let error = prelude("validate", missing.as_os_str()).unwrap_err();
         assert_eq!(error.outcome().as_str(), "failure");
         assert_eq!(error.exit_category(), ExitCategory::InvocationFailure);
         assert!(error.project_root().is_none());
@@ -270,102 +244,22 @@ mod tests {
     }
 
     #[test]
-    fn prelude_root_takes_precedence_over_the_handshake() {
-        // An incompatible range AND an unresolvable root: the root failure
-        // is reported (the more specific envelope shape).
-        let missing = temp_dir().join("draftsman-precedence-nowhere");
+    fn status_root_failure_carries_the_compatibility_object() {
+        // A root-resolution failure still carries the (always-true)
+        // compatibility object for `status`.
+        let missing = temp_dir().join("draftsman-status-missing");
         cleanup(&missing);
-        let error = prelude(
-            "validate",
-            missing.as_os_str(),
-            Some(ContractRange { min: 3, max: 4 }),
-        )
-        .unwrap_err();
-        assert_eq!(error.findings()[0].code(), "PROJECT_ROOT_UNRESOLVABLE");
-        cleanup(&missing);
-    }
-
-    #[test]
-    fn prelude_fails_the_handshake_after_a_resolvable_root() {
-        let fixture = unique_dir("handshake");
-        let error = prelude(
-            "validate",
-            fixture.as_os_str(),
-            Some(ContractRange { min: 3, max: 4 }),
-        )
-        .unwrap_err();
-        assert_eq!(error.exit_category(), ExitCategory::InvocationFailure);
-        assert_eq!(error.project_root(), fixture.to_str());
-        assert_eq!(error.findings().len(), 1);
-        assert_eq!(error.findings()[0].domain(), "compatibility");
-        assert_eq!(error.findings()[0].code(), "UNSUPPORTED_CONTRACT_VERSION");
-        // validate carries no compatibility sub-object per the presence table.
-        assert!(
-            serde_json::to_value(&error)
-                .unwrap()
-                .get("compatibility")
-                .is_none()
-        );
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn prelude_handshake_failure_carries_compatibility_for_status() {
-        let fixture = unique_dir("handshake-status");
-        let error = prelude(
-            "status",
-            fixture.as_os_str(),
-            Some(ContractRange { min: 3, max: 4 }),
-        )
-        .unwrap_err();
-        let value = serde_json::to_value(&error).unwrap();
-        assert_eq!(value["compatibility"]["compatible"], false);
-        assert_eq!(value["artefacts"], serde_json::json!([]));
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn status_root_failure_still_carries_the_true_verdict() {
-        // An unresolvable root precedes the handshake, but the envelope
-        // still reports the true verdict for the declared range (§14.2).
-        let missing = temp_dir().join("draftsman-verdict-missing");
-        cleanup(&missing);
-        let error = prelude(
-            "status",
-            missing.as_os_str(),
-            Some(ContractRange { min: 3, max: 4 }),
-        )
-        .unwrap_err();
+        let error = prelude("status", missing.as_os_str()).unwrap_err();
         let value = serde_json::to_value(&error).unwrap();
         assert_eq!(value["findings"][0]["code"], "PROJECT_ROOT_UNRESOLVABLE");
-        assert_eq!(value["compatibility"]["compatible"], false);
-        cleanup(&missing);
-    }
-
-    #[test]
-    fn status_root_failure_with_a_compatible_range_reports_compatible() {
-        let missing = temp_dir().join("draftsman-verdict-compatible-missing");
-        cleanup(&missing);
-        let error = prelude(
-            "status",
-            missing.as_os_str(),
-            Some(ContractRange { min: 2, max: 2 }),
-        )
-        .unwrap_err();
-        let value = serde_json::to_value(&error).unwrap();
         assert_eq!(value["compatibility"]["compatible"], true);
         cleanup(&missing);
     }
 
     #[test]
-    fn compatible_range_passes_the_prelude() {
+    fn the_prelude_resolves_a_present_root_and_probes_the_manifest() {
         let fixture = unique_dir("prelude-pass");
-        let context = prelude(
-            "validate",
-            fixture.as_os_str(),
-            Some(ContractRange { min: 2, max: 2 }),
-        )
-        .expect("compatible range proceeds");
+        let context = prelude("validate", fixture.as_os_str()).expect("root resolves");
         assert_eq!(context.root, fixture);
         assert_eq!(context.probe, ManifestProbe::Absent);
         cleanup(&fixture);

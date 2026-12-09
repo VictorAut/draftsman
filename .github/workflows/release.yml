@@ -82,7 +82,7 @@ jobs:
         run: |
           set -eu
           sh adapters/claude-code/build.sh --version "$RELEASE_VERSION" \
-              --contract-range "$CONTRACT_RANGE" --core-bin "$CORE_ARTEFACT"
+              --core-bin "$CORE_ARTEFACT"
           sh adapters/claude-code/tests/package.test.sh
 
       - name: Run the OpenCode package suite

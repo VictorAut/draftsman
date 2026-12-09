@@ -3,7 +3,6 @@
 #
 # Usage:
 #   compose.sh --template <file> --platform <dir> --output <file>
-#              [--contract-range <min>..<max>]
 #
 # Inline tokens __NAME__ are substituted from the platform's `vars` file;
 # whole-line block tokens @@name@@ are replaced by <platform>/<name>.md (or
@@ -14,14 +13,13 @@
 set -eu
 
 usage() {
-    echo "usage: compose.sh --template <file> --platform <dir> --output <file> [--contract-range <min>..<max>]" >&2
+    echo "usage: compose.sh --template <file> --platform <dir> --output <file>" >&2
     exit 2
 }
 
 template=
 platform=
 output=
-range=
 
 while [ "$#" -gt 0 ]; do
     case $1 in
@@ -34,9 +32,6 @@ while [ "$#" -gt 0 ]; do
         --output)
             [ "$#" -ge 2 ] || usage
             output=$2; shift 2 ;;
-        --contract-range)
-            [ "$#" -ge 2 ] || usage
-            range=$2; shift 2 ;;
         *)
             echo "compose.sh: unknown argument: $1" >&2
             exit 2 ;;
@@ -50,24 +45,6 @@ done
 [ -d "$platform" ] || { echo "compose.sh: platform is not a directory: $platform" >&2; exit 2; }
 [ -f "$platform/vars" ] || { echo "compose.sh: platform has no vars file: $platform/vars" >&2; exit 2; }
 
-# Validate the optional contract range with the same rule as the Claude build.
-if [ -n "$range" ]; then
-    case $range in
-        *[!0-9.]*|'')
-            echo "compose.sh: --contract-range must be <min>..<max>: $range" >&2
-            exit 2 ;;
-    esac
-    case $range in
-        [0-9]*..[0-9]*) : ;;
-        *)
-            echo "compose.sh: --contract-range must be <min>..<max>: $range" >&2
-            exit 2 ;;
-    esac
-    dots=$(printf '%s' "$range" | tr -cd '.' | wc -c)
-    [ "$dots" -eq 2 ] \
-        || { echo "compose.sh: --contract-range must be <min>..<max>: $range" >&2; exit 2; }
-fi
-
 tmpdir=$(mktemp -d)
 cleanup() { rm -rf "$tmpdir"; }
 trap cleanup EXIT INT TERM
@@ -76,8 +53,8 @@ sedscript="$tmpdir/sed"
 outtmp="$tmpdir/out"
 
 # ---------------------------------------------------------------- sed script
-# One substitution per vars entry, plus the optional contract range. Values
-# are restricted (below) to characters that are inert in a sed replacement.
+# One substitution per vars entry. Values are restricted (below) to
+# characters that are inert in a sed replacement.
 : > "$sedscript"
 seen=" "
 while IFS= read -r line || [ -n "$line" ]; do
@@ -108,10 +85,6 @@ while IFS= read -r line || [ -n "$line" ]; do
     esac
     printf 's|__%s__|%s|g\n' "$key" "$value" >> "$sedscript"
 done < "$platform/vars"
-
-if [ -n "$range" ]; then
-    printf 's|__CONTRACT_RANGE__|%s|g\n' "$range" >> "$sedscript"
-fi
 
 # --------------------------------------------------------- block expansion
 # A block token must occupy a line by itself. A present block file is inserted

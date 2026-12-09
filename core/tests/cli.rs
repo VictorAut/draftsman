@@ -263,7 +263,7 @@ fn version_envelope_matches_the_appendix_b_shape() {
 
     let compatibility = &envelope["compatibility"];
     assert_eq!(compatibility["core_version"], env!("CARGO_PKG_VERSION"));
-    assert_eq!(compatibility["core_contract_version"], 2);
+    assert_eq!(compatibility["core_contract_version"], 3);
     assert_eq!(compatibility["manifest_schema_version"], 1);
     assert_eq!(compatibility["compatible"], true);
     assert_eq!(compatibility["unicode_version"], "15.0.0");
@@ -314,70 +314,52 @@ fn canonicalisation_failure_envelope_omits_project_root() {
     cleanup(&missing);
 }
 
-// --- Criterion 6: the compatibility handshake ----------------------------
+// --- The removed contract-range argument is rejected ---------------------
 
 #[test]
-fn compatible_range_passes_on_a_project_scoped_command() {
-    let fixture = unique_dir("handshake-compatible");
-    let (code, stdout, _) = run(&[
-        "--json",
-        "validate",
-        "--project-root",
-        fixture.to_str().unwrap(),
-        "--contract-range",
-        "2..2",
-    ]);
-    assert_eq!(code, Some(0), "no-manifest validate succeeds");
-    let envelope = parse_json(&stdout);
-    assert_eq!(envelope["outcome"], "success");
-    assert_eq!(envelope["findings"][0]["code"], "NOT_INITIALISED");
+fn contract_range_is_rejected_without_an_envelope_on_every_command() {
+    // The runtime negotiation is gone: the argument is a clap
+    // unknown-argument parse failure (exit 2, no envelope) on every command.
+    let fixture = unique_dir("contract-range-rejected");
+    for command in ["validate", "generate", "status"] {
+        let (code, stdout, stderr) = run(&[
+            "--json",
+            command,
+            "--project-root",
+            fixture.to_str().unwrap(),
+            "--contract-range",
+            "2..2",
+        ]);
+        assert_eq!(code, Some(2), "{command}");
+        assert!(stdout.is_empty(), "{command} produced no envelope");
+        assert!(!stderr.contains("schema_version"), "{command}");
+        assert!(stderr.contains("error"), "{command}");
+    }
+    for command in ["version", "init"] {
+        let (code, stdout, stderr) = run(&[
+            "--json",
+            command,
+            "--project-root",
+            fixture.to_str().unwrap(),
+            "--contract-range",
+            "2..2",
+        ]);
+        assert_eq!(code, Some(2), "{command}");
+        assert!(stdout.is_empty(), "{command} produced no envelope");
+        assert!(!stderr.contains("schema_version"), "{command}");
+        assert!(stderr.contains("error"), "{command}");
+    }
     cleanup(&fixture);
 }
 
 #[test]
-fn incompatible_range_fails_with_invocation_failure_and_a_compatibility_finding() {
-    let fixture = unique_dir("handshake-incompatible");
-    let (code, stdout, _) = run(&[
-        "--json",
-        "validate",
-        "--project-root",
-        fixture.to_str().unwrap(),
-        "--contract-range",
-        "3..4",
-    ]);
-    assert_eq!(code, Some(2));
-    let envelope = parse_json(&stdout);
-    assert_eq!(envelope["outcome"], "failure");
-    assert_eq!(envelope["exit_category"], "invocation_failure");
-    assert_eq!(envelope["project_root"], fixture.to_str().unwrap());
-    let finding = &envelope["findings"][0];
-    assert_eq!(finding["domain"], "compatibility");
-    assert_eq!(finding["severity"], "error");
-    assert_eq!(finding["code"], "UNSUPPORTED_CONTRACT_VERSION");
-    assert_eq!(
-        finding["message"],
-        "core supports contract version 2; the invocation declared 3..4"
-    );
-    cleanup(&fixture);
-}
-
-#[test]
-fn version_is_exempt_from_the_handshake() {
-    let (code, stdout, _) = run(&["--json", "version", "--contract-range", "3..4"]);
+fn version_reports_compatible_always() {
+    let (code, stdout, _) = run(&["--json", "version"]);
     assert_eq!(code, Some(0));
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["outcome"], "success");
-    assert_eq!(envelope["compatibility"]["compatible"], false);
-}
-
-#[test]
-fn degenerate_single_integer_range_is_accepted() {
-    let fixture = unique_dir("handshake-degenerate");
-    let (code, stdout, _) = run(&["--json", "version", "--contract-range", "2"]);
-    assert_eq!(code, Some(0));
-    let envelope = parse_json(&stdout);
     assert_eq!(envelope["compatibility"]["compatible"], true);
-    cleanup(&fixture);
+    assert_eq!(envelope["compatibility"]["core_contract_version"], 3);
 }
 
 // --- Criterion 5 support: human-mode captures ----------------------------
@@ -436,8 +418,8 @@ fn unknown_command_is_a_parse_level_failure_without_an_envelope() {
 }
 
 #[test]
-fn malformed_range_is_a_parse_level_failure_without_an_envelope() {
-    let fixture = unique_dir("parse-malformed");
+fn contract_range_is_a_parse_level_failure_without_an_envelope() {
+    let fixture = unique_dir("parse-contract-range");
     let (code, stdout, stderr) = run(&[
         "--json",
         "validate",

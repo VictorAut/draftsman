@@ -11,9 +11,9 @@ use crate::manifest::validity;
 pub const SUPPORTED_SCHEMA_VERSION: i64 = 1;
 
 /// The core contract version the recorded `generator_version` is compared
-/// against (§12.2 rule 5). Mirrors the command surface's handshake
-/// constant; the command wiring pins the two together with a test.
-pub const CORE_CONTRACT_VERSION: i64 = 2;
+/// against (§12.2 rule 5). Mirrors the constant in `contract.rs`; the
+/// command wiring pins the two together with a test.
+pub const CORE_CONTRACT_VERSION: i64 = 3;
 
 /// The assessment outcome for a manifest (§12.2). `Absent` and
 /// `Unreadable` are constructed by the command ladders, which own the
@@ -41,8 +41,9 @@ pub enum ManifestState {
 }
 
 /// The mutation gate for a valid manifest (§12.2 rule 5): an older core
-/// must not regenerate a newer project. The schema-version gates are
-/// command-level precondition states (§11.5 edge 3), not part of this
+/// must not regenerate a newer project. Only the newer-schema state is a
+/// command-level precondition gate (§11.5 edge 3); the older-schema state
+/// is the not-initialised invalid-manifest case, so it is not part of this
 /// derivation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MutationGate {
@@ -290,9 +291,9 @@ mod tests {
     }
 
     #[test]
-    fn mutation_gate_generator_version_3_gated() {
+    fn mutation_gate_generator_version_4_gated() {
         let document = ValidManifest::from_value(
-            &serde_json::from_slice::<Value>(valid_manifest(3).as_bytes()).unwrap(),
+            &serde_json::from_slice::<Value>(valid_manifest(4).as_bytes()).unwrap(),
         )
         .unwrap();
         assert_eq!(mutation_gate(&document), MutationGate::GeneratorGated);

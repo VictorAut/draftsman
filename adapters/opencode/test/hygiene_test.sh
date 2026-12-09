@@ -27,7 +27,7 @@ trap cleanup EXIT INT TERM
 # subject of the instruction-content checks below.
 addendum="$tmp/addendum.md"
 sh "$SHARED/compose.sh" --template "$SHARED/addendum.md" \
-    --platform "$SHARED/opencode" --contract-range "$(sh "$SHARED/range.sh")" \
+    --platform "$SHARED/opencode" \
     --output "$addendum" || fail "could not compose the OpenCode addendum"
 
 # ---------------------------------------------------------- no core invocation

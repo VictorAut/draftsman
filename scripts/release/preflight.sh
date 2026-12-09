@@ -75,7 +75,7 @@ step 'core tests'
 ( cd core && mise exec -- cargo test )
 
 step 'Claude Code plugin build and package tests'
-sh adapters/claude-code/build.sh --version "$version" --contract-range "$range" \
+sh adapters/claude-code/build.sh --version "$version" \
     --core-bin dist/draftsman-linux-x86_64
 sh adapters/claude-code/tests/package.test.sh
 

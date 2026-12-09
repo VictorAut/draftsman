@@ -20,8 +20,8 @@ use crate::commands::{
 };
 use crate::envelope::{ArtefactEntry, Envelope, Finding, domain, severity};
 
-pub fn run(raw_root: &std::ffi::OsStr, range: Option<crate::handshake::ContractRange>) -> Run {
-    let context = match prelude("status", raw_root, range) {
+pub fn run(raw_root: &std::ffi::OsStr) -> Run {
+    let context = match prelude("status", raw_root) {
         Ok(context) => context,
         Err(envelope) => return human(&envelope),
     };
@@ -269,7 +269,7 @@ pub(crate) fn compose_report(root: &Path, assessment: &Assessment) -> Envelope {
         findings,
     )
     .with_artefacts(artefacts);
-    envelope = envelope.with_compatibility(compatibility(true));
+    envelope = envelope.with_compatibility(compatibility());
     envelope
 }
 
@@ -488,7 +488,7 @@ fn success_envelope(root: &Path, findings: Vec<Finding>) -> Envelope {
         findings,
     )
     .with_artefacts(Vec::new())
-    .with_compatibility(compatibility(true))
+    .with_compatibility(compatibility())
 }
 
 #[cfg(test)]
@@ -526,7 +526,7 @@ mod tests {
         json!({
             "schema_version": 1,
             "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 2,
+            "generator_version": 3,
             "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
             "vale": {"styles_path": "styles"},
             "artefacts": records
@@ -561,7 +561,7 @@ mod tests {
     #[test]
     fn no_manifest_is_success_with_the_informational_finding() {
         let fixture = unique_dir("status-absent");
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(
             run.envelope.exit_category(),
@@ -574,7 +574,7 @@ mod tests {
     fn status_succeeds_with_a_non_regular_manifest_finding() {
         let fixture = unique_dir("status-nonregular");
         fs::create_dir_all(fixture.join(".draftsman/manifest.json")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(code(&run, 0), "NON_REGULAR_CANONICAL_PATH");
     }
@@ -582,7 +582,7 @@ mod tests {
     #[test]
     fn status_envelope_carries_compatibility_and_artefacts() {
         let fixture = unique_dir("status-shape");
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["artefacts"], json!([]));
         assert_eq!(value["compatibility"]["compatible"], true);
@@ -601,7 +601,7 @@ mod tests {
         let target = fixture.join("elsewhere");
         fs::create_dir_all(&target).unwrap();
         symlink(&target, fixture.join(".draftsman")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.findings().len(), 1);
         assert_eq!(code(&run, 0), "NON_REGULAR_CANONICAL_PATH");
@@ -614,9 +614,9 @@ mod tests {
     #[test]
     fn a_valid_manifest_reports_no_manifest_findings_and_empty_health() {
         let fixture = unique_dir("status-valid");
-        write_manifest(&fixture, &valid_manifest_json(2));
+        write_manifest(&fixture, &valid_manifest_json(3));
         write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert!(
             run.envelope.findings().is_empty(),
@@ -630,9 +630,9 @@ mod tests {
         // The manifest-present case is fully implemented: it no longer
         // fails.
         let fixture = unique_dir("status-present");
-        write_manifest(&fixture, &valid_manifest_json(2));
+        write_manifest(&fixture, &valid_manifest_json(3));
         write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
     }
 
@@ -648,7 +648,7 @@ mod tests {
                 .as_str(),
         );
         write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 1);
@@ -666,7 +666,7 @@ mod tests {
         let fixture = unique_dir("status-not-object");
         write_manifest(&fixture, "[]");
         write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.findings().len(), 1);
         assert_eq!(code(&run, 0), "INVALID_MANIFEST");
@@ -681,7 +681,7 @@ mod tests {
             json!({"schema_version": 0, "initialised": {"state": true}, "generator_version": 2, "glossary_hash": HASH_A, "artefacts": []}).to_string().as_str(),
         );
         write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.findings().len(), 1);
         let finding = &run.envelope.findings()[0];
@@ -701,7 +701,7 @@ mod tests {
             json!({"schema_version": 2, "initialised": {"state": true}, "generator_version": 2, "glossary_hash": HASH_A, "artefacts": []}).to_string().as_str(),
         );
         write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 1);
@@ -715,7 +715,7 @@ mod tests {
         let fixture = unique_dir("status-newer-implausible");
         write_manifest(&fixture, json!({"schema_version": 2}).to_string().as_str());
         write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 2);
@@ -728,9 +728,9 @@ mod tests {
     #[test]
     fn a_changed_glossary_fires_inputs_changed() {
         let fixture = unique_dir("status-inputs-changed");
-        write_manifest(&fixture, &valid_manifest_json(2));
+        write_manifest(&fixture, &valid_manifest_json(3));
         write_glossary(&fixture, "## Term\n\n### Definition\n\nDifferent text.\n");
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].code(), "INPUTS_CHANGED");
@@ -740,8 +740,8 @@ mod tests {
     #[test]
     fn a_missing_glossary_is_an_error_with_indeterminate_staleness() {
         let fixture = unique_dir("status-missing-glossary");
-        write_manifest(&fixture, &valid_manifest_json(2));
-        let run = run(fixture.as_os_str(), None);
+        write_manifest(&fixture, &valid_manifest_json(3));
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 1);
@@ -761,10 +761,10 @@ mod tests {
     #[test]
     fn a_missing_governance_file_is_reported() {
         let fixture = unique_dir("status-missing-governance");
-        write_manifest(&fixture, &valid_manifest_json(2));
+        write_manifest(&fixture, &valid_manifest_json(3));
         write_standard_glossary(&fixture);
         fs::remove_file(fixture.join(".draftsman/governance.md")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].code(), "CANONICAL_FILE_MISSING");
@@ -774,9 +774,9 @@ mod tests {
     #[test]
     fn a_non_regular_glossary_is_reported_with_indeterminate_staleness() {
         let fixture = unique_dir("status-nonregular-glossary");
-        write_manifest(&fixture, &valid_manifest_json(2));
+        write_manifest(&fixture, &valid_manifest_json(3));
         fs::create_dir_all(fixture.join(".draftsman/glossary.md")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].code(), "NON_REGULAR_CANONICAL_PATH");
@@ -785,11 +785,11 @@ mod tests {
 
     #[test]
     fn the_generator_mismatch_fires_in_both_directions() {
-        for generator_version in [3, 0] {
+        for generator_version in [4, 0] {
             let fixture = unique_dir("status-generator-mismatch");
             write_manifest(&fixture, &valid_manifest_json(generator_version));
             write_standard_glossary(&fixture);
-            let run = run(fixture.as_os_str(), None);
+            let run = run(fixture.as_os_str());
             let findings = run.envelope.findings();
             assert_eq!(findings.len(), 1, "generator version {generator_version}");
             assert_eq!(findings[0].code(), "GENERATOR_VERSION_MISMATCH");
@@ -805,7 +805,7 @@ mod tests {
         write_manifest(&fixture, &manifest_with_artefacts(json!([])));
         write_standard_glossary(&fixture);
         fs::create_dir_all(fixture.join("styles")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].code(), "RECORDED_STYLES_PATH");
@@ -821,7 +821,7 @@ mod tests {
             json!({
                 "schema_version": 1,
                 "initialised": {"state": true, "glossary_schema_version": 1},
-                "generator_version": 2,
+                "generator_version": 3,
                 "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
                 "vale": {"styles_path": ".draftsman-staging/styles"},
                 "artefacts": []
@@ -831,7 +831,7 @@ mod tests {
         );
         write_standard_glossary(&fixture);
         fs::create_dir_all(fixture.join(".draftsman-staging/styles")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 2);
@@ -858,7 +858,7 @@ mod tests {
         fs::create_dir_all(fixture.join("styles")).unwrap();
         fs::write(fixture.join("matching.md"), b"").unwrap();
         fs::write(fixture.join("changed.md"), b"different content").unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let entries = run.envelope.artefacts().unwrap();
         assert_eq!(entries.len(), 3);
@@ -892,7 +892,7 @@ mod tests {
                 "symlink" => symlink("nowhere.md", fixture.join("odd.md")).unwrap(),
                 _ => fs::create_dir_all(fixture.join("odd.md")).unwrap(),
             }
-            let run = run(fixture.as_os_str(), None);
+            let run = run(fixture.as_os_str());
             assert_eq!(run.envelope.outcome().as_str(), "success");
             let entries = run.envelope.artefacts().unwrap();
             assert_eq!(entries.len(), 1);
@@ -917,7 +917,7 @@ mod tests {
             ])),
         );
         write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 2);
@@ -941,7 +941,7 @@ mod tests {
         );
         fs::write(fixture.join(".draftsman/glossary.md"), b"").unwrap();
         write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 2);
@@ -963,7 +963,7 @@ mod tests {
         );
         write_standard_glossary(&fixture);
         symlink("loop", fixture.join("loop")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 2);
@@ -991,7 +991,7 @@ mod tests {
         write_standard_glossary(&fixture);
         fs::write(fixture.join("b.md"), b"").unwrap();
         symlink("..", fixture.join("a")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 2);
@@ -1021,7 +1021,7 @@ mod tests {
         write_standard_glossary(&fixture);
         fs::write(fixture.join("a"), b"").unwrap();
         fs::write(fixture.join("b"), b"").unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 2);
@@ -1046,7 +1046,7 @@ mod tests {
         );
         write_standard_glossary(&fixture);
         fs::write(fixture.join("absent.md"), b"").unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let entries = run.envelope.artefacts().unwrap();
         assert_eq!(entries.len(), 1);
@@ -1068,7 +1068,7 @@ mod tests {
         );
         write_standard_glossary(&fixture);
         fs::write(fixture.join("rule.md"), b"").unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 2);
@@ -1097,7 +1097,7 @@ mod tests {
         );
         write_standard_glossary(&fixture);
         fs::write(fixture.join("future.md"), b"").unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         let entries = run.envelope.artefacts().unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].state(), "match");
@@ -1123,7 +1123,7 @@ mod tests {
         );
         write_standard_glossary(&fixture);
         fs::write(fixture.join("inside.md"), b"").unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let entries = run.envelope.artefacts().unwrap();
         assert_eq!(entries.len(), 1);
@@ -1147,7 +1147,7 @@ mod tests {
         );
         write_standard_glossary(&fixture);
         fs::write(fixture.join("unknown.md"), b"").unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         let entries = run.envelope.artefacts().unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].state(), "match");
@@ -1168,7 +1168,7 @@ mod tests {
             ])),
         );
         write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(
             run.envelope.exit_category(),
@@ -1197,7 +1197,7 @@ mod tests {
         write_standard_glossary(&fixture);
         fs::create_dir_all(fixture.join("sub")).unwrap();
         fs::write(fixture.join("kept.md"), b"").unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         let entries = run.envelope.artefacts().unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].path(), "kept.md");
@@ -1211,9 +1211,9 @@ mod tests {
         // reports the mismatch as informational staleness with full
         // health, because the manifest itself is valid.
         let fixture = unique_dir("status-generator-gated");
-        write_manifest(&fixture, &valid_manifest_json(3));
+        write_manifest(&fixture, &valid_manifest_json(4));
         write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 1);
@@ -1228,8 +1228,8 @@ mod tests {
         // Edge 10: even an error-severity finding keeps the outcome and
         // exit category at success.
         let fixture = unique_dir("status-edge10");
-        write_manifest(&fixture, &valid_manifest_json(2));
-        let run = run(fixture.as_os_str(), None);
+        write_manifest(&fixture, &valid_manifest_json(3));
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(
             run.envelope.exit_category(),
@@ -1241,11 +1241,11 @@ mod tests {
 
     #[test]
     fn the_core_contract_version_constants_are_pinned_together() {
-        // The manifest model's gate constant mirrors the command surface's
-        // handshake constant; they cannot drift apart silently.
+        // The manifest model's gate constant mirrors the contract module
+        // constant; they cannot drift apart silently.
         assert_eq!(
             draftsman_core::manifest::CORE_CONTRACT_VERSION,
-            crate::handshake::CORE_CONTRACT_VERSION as i64
+            crate::contract::CORE_CONTRACT_VERSION as i64
         );
     }
 
@@ -1255,7 +1255,7 @@ mod tests {
         // content cannot be hashed emits the unreadable finding and no
         // staleness code.
         let fixture = unique_dir("status-compose-unreadable");
-        write_manifest(&fixture, &valid_manifest_json(2));
+        write_manifest(&fixture, &valid_manifest_json(3));
         write_standard_glossary(&fixture);
         fs::write(fixture.join(".draftsman/governance.md"), b"governance").unwrap();
         let bytes = fs::read(fixture.join(".draftsman/manifest.json")).unwrap();

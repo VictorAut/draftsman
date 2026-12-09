@@ -338,7 +338,7 @@ impl Envelope {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::handshake::{MANIFEST_SCHEMA_VERSION, unicode_version};
+    use crate::contract::{MANIFEST_SCHEMA_VERSION, unicode_version};
     use serde_json::Value;
 
     const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -346,7 +346,7 @@ mod tests {
     fn version_compatibility(compatible: bool) -> Compatibility {
         Compatibility::new(
             CORE_VERSION.to_string(),
-            crate::handshake::CORE_CONTRACT_VERSION,
+            crate::contract::CORE_CONTRACT_VERSION,
             MANIFEST_SCHEMA_VERSION,
             compatible,
             unicode_version(),
@@ -392,7 +392,7 @@ mod tests {
 
         let compatibility = &value["compatibility"];
         assert_eq!(compatibility["core_version"], CORE_VERSION);
-        assert_eq!(compatibility["core_contract_version"], 2);
+        assert_eq!(compatibility["core_contract_version"], 3);
         assert_eq!(compatibility["manifest_schema_version"], 1);
         assert_eq!(compatibility["compatible"], true);
         assert_eq!(compatibility["unicode_version"], "15.0.0");

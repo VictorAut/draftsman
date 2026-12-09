@@ -71,7 +71,7 @@ cp "$proj/.claude/rules/draftsman.md" "$tmp/s1-rule-before"
 
 sh "$HELPER" "$proj/.draftsman-staging/agent/seed-success/glossary.md" \
     "$proj/.draftsman-staging/agent/seed-success/governance.md" \
-    | "$CORE" --json init --project-root "$proj" --contract-range 2..2 \
+    | "$CORE" --json init --project-root "$proj" \
     > "$tmp/s1-envelope" 2> /dev/null
 
 if grep -q '"command":"init"' "$tmp/s1-envelope" \
@@ -125,7 +125,7 @@ else
 fi
 
 sh "$HELPER" "$tmp/does-not-exist" "$PACKAGED/templates/governance.md" 2> /dev/null \
-    | "$CORE" --json init --project-root "$proj" --contract-range 2..2 \
+    | "$CORE" --json init --project-root "$proj" \
     > "$tmp/s2-envelope" 2> /dev/null
 if grep -q 'MALFORMED_FRAME' "$tmp/s2-envelope" \
     && grep -q '"exit_category":"validation_failure"' "$tmp/s2-envelope"; then
@@ -149,7 +149,7 @@ cp "$proj/.claude/rules/draftsman.md" "$tmp/s3-rule-before"
 
 sh "$HELPER" "$proj/.draftsman-staging/agent/seed-prior/glossary.md" \
     "$proj/.draftsman-staging/agent/seed-prior/governance.md" \
-    | "$CORE" --json init --project-root "$proj" --contract-range 2..2 \
+    | "$CORE" --json init --project-root "$proj" \
     > "$tmp/s3-envelope" 2> /dev/null
 
 if grep -q '"exit_category":"success"' "$tmp/s3-envelope" \

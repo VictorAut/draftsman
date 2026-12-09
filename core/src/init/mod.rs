@@ -3,10 +3,10 @@
 //! manifest-last write sequence and the outcome composition.
 //!
 //! The engine is a library surface: it performs no rendering and no
-//! prelude — the command wiring resolves the project root and the
-//! compatibility handshake, hands the canonical root and the standard
-//! input to [`run`], and maps the returned findings and exit category onto
-//! the Appendix B envelope. Nothing is written before every refusal check
+//! prelude — the command wiring resolves the project root, hands the
+//! canonical root and the standard input to [`run`], and maps the returned
+//! findings and exit category onto the Appendix B envelope. Nothing is
+//! written before every refusal check
 //! and every transport and candidate-validation check has passed.
 //!
 //! Exit mapping (§8.4, §11.5): the refusal findings exit as an invocation

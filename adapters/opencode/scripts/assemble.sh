@@ -100,7 +100,6 @@ fi
 [ -d "$PACKAGED/templates" ] || fail "missing $PACKAGED/templates"
 [ -f "$PACKAGED/compatibility.json" ] || fail "missing $PACKAGED/compatibility.json"
 [ -f "$SHARED/compose.sh" ] || fail "missing $SHARED/compose.sh"
-[ -f "$SHARED/range.sh" ] || fail "missing $SHARED/range.sh"
 [ -f "$PKG/package.json" ] || fail "missing $PKG/package.json"
 [ -f "$PKG/README.md" ] || fail "missing $PKG/README.md"
 [ -f "$PKG/src/index.ts" ] || fail "missing $PKG/src/index.ts"
@@ -117,9 +116,8 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-range=$(sh "$SHARED/range.sh") || fail "could not read the contract range"
 sh "$SHARED/compose.sh" --template "$SHARED/addendum.md" \
-    --platform "$SHARED/opencode" --contract-range "$range" \
+    --platform "$SHARED/opencode" \
     --output "$addendum" || fail "could not compose the platform addendum"
 # The separator is supplied explicitly, so the addendum must not begin blank.
 [ -n "$(head -c 1 "$addendum")" ] \

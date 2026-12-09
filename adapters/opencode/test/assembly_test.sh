@@ -31,10 +31,9 @@ core=${DRAFTSMAN_BIN:-$DIST/bin/draftsman}
 cp "$core" "$tmp/core"
 core="$tmp/core"
 
-range=$(sh "$SHARED/range.sh") || fail "could not read the contract range"
 addendum="$tmp/addendum.md"
 sh "$SHARED/compose.sh" --template "$SHARED/addendum.md" \
-    --platform "$SHARED/opencode" --contract-range "$range" \
+    --platform "$SHARED/opencode" \
     --output "$addendum" || fail "could not compose the OpenCode addendum"
 
 # The composed addendum must not begin with a blank line; the separator is
@@ -63,12 +62,16 @@ for cmd in seed seed-auto seed-pedantic; do
     check_appended "$PACKAGED/commands/$cmd.md" "$DIST/commands/$cmd.md" "command $cmd"
 done
 
-# The composed addendum bakes in the build-time range and carries no runtime
-# range read.
-grep -qF -- "--contract-range $range" "$addendum" \
-    || fail "composed addendum does not carry the build-time contract range"
+# The composed addendum carries no runtime range argument or read, and
+# carries the envelope schema_version tripwire.
+grep -qF -- '--contract-range' "$addendum" \
+    && fail "composed addendum still passes a contract range"
+grep -qF '__CONTRACT_RANGE__' "$addendum" \
+    && fail "composed addendum still carries the range token"
 grep -qF 'supported_core_contract_range' "$addendum" \
     && fail "composed addendum still instructs a runtime range read"
+grep -qF 'This integration expects the value `2`.' "$addendum" \
+    || fail "composed addendum does not carry the schema_version tripwire"
 
 # The shared content tree is untouched.
 [ -z "$(git -C "$REPO" status --porcelain packaged/)" ] \

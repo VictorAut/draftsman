@@ -1,13 +1,13 @@
 //! The initial manifest content (§12.2): the manifest written at the
 //! initialisation commit point contains exactly the five normative fields
 //! — `schema_version`, `initialised`, `generator_version`, `glossary_hash`
-//! and an empty `artefacts` list — with no `vale` section and no unknown
-//! fields. The first `generate` fills the artefact records.
+//! and an empty `artefacts` list — with no unknown fields. `generate` never
+//! adds a record to it.
 
 use serde_json::{Value, json};
 
+use crate::manifest::SUPPORTED_SCHEMA_VERSION;
 use crate::manifest::gate::CORE_CONTRACT_VERSION;
-use crate::manifest::registry::SUPPORTED_SCHEMA_VERSION;
 
 /// The glossary schema version recorded at initialisation (§12.2: the
 /// `initialised.glossary_schema_version` provenance is set at
@@ -67,11 +67,9 @@ mod tests {
         assert_eq!(manifest["initialised"]["state"], true);
         assert_eq!(manifest["initialised"]["glossary_schema_version"], 1);
         assert_eq!(manifest["initialised"].as_object().unwrap().len(), 2);
-        assert_eq!(manifest["generator_version"], 1);
+        assert_eq!(manifest["generator_version"], 6);
         assert_eq!(manifest["glossary_hash"], HASH_A);
         assert_eq!(manifest["artefacts"], V::Array(vec![]));
-        // No `vale` section is written at initialisation.
-        assert!(manifest.get("vale").is_none());
     }
 
     #[test]

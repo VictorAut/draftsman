@@ -13,11 +13,10 @@
 pub mod codes;
 
 pub mod atomic;
+pub mod contract;
 pub mod envelope;
 pub mod exit;
 pub mod glossary;
-pub mod handshake;
 pub mod init;
 pub mod manifest;
-pub mod migrate;
 pub mod staging;

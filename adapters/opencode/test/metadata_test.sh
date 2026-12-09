@@ -1,11 +1,13 @@
 #!/bin/sh
-# Metadata test: the package metadata carries the shared declaration's values.
+# Metadata test: the package metadata carries the shared declaration's values
+# and is a byte copy of it.
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
+DIST="$PKG/dist"
 REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
-META="$PKG/metadata/compatibility.json"
+META="$DIST/metadata/compatibility.json"
 SHARED="$REPO/packaged/compatibility.json"
 
 fail() {
@@ -38,4 +40,8 @@ parse "$SHARED" || fail "the shared compatibility declaration does not parse"
     || fail "supported_core_contract_range.max drifts from the shared declaration"
 [ "$(value "$META" 'd["packaged_core_target"]')" = "$(value "$SHARED" 'd["packaged_core_target"]')" ] \
     || fail "packaged_core_target drifts from the shared declaration"
+
+# The shipped metadata is a byte copy of the packaged declaration.
+cmp -s "$META" "$SHARED" \
+    || fail "metadata/compatibility.json is not a byte copy of packaged/compatibility.json"
 printf 'metadata tests: all checks passed\n'

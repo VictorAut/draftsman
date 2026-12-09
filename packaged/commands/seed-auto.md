@@ -42,8 +42,6 @@ Name every artefact the initialisation will create and where: `.draftsman/glossa
 
 Before anything is written, name any existing occupant of the conventional rule-file path in the proposal and state that approving the seed will overwrite it ("this path currently holds X; approving will overwrite it"). Nothing is written before final approval — approval-first is preserved. There is no own-prior-artefact check for the rule file: seeding writes it fresh, overwriting whatever occupies the path; there is no fallback name. If the occupant is a directory or a symlink, or the platform's `rules/` directory cannot be created as a real directory, stop and report: a non-regular entry cannot be overwritten by writing a file.
 
-When a proposed entry deprecates a term whose replacement contains a literal `$` or `|` (or a character that cannot appear in a generated Vale rule), surface that in the proposal: the term will generate no substitution suggestion, only a plain existence alert.
-
 The user may approve the proposal as a whole, accept or reject individual entries, amend individual entries, or request clarification or further investigation. Declining the default governance contract aborts seeding with no project artefacts written; custom governance content can be introduced only by post-initialisation, user-approved edits.
 
 If the investigation finds no terminology worth recording, report that and ask whether to initialise with an empty glossary or stop without initialising. The empty-result candidate glossary is the packaged default glossary skeleton, a parseable document with zero entries, so the committed file is the declared-empty case and never a bare or whitespace-only file.
@@ -56,15 +54,15 @@ There is no provisional glossary file under `.draftsman/` or any other persisten
 
 ## Handoff to Initialisation
 
-The approved result is handed to the internal initialisation operation through the integration's transport helper, never by invoking a public command-line command, and never by hand-building the byte streams: the transport helper performs the length-prefixed framing, candidate glossary first and governance content second.
+The approved result is handed to the hidden `init` subcommand as two staged files — the candidate glossary and the governance content — never by invoking a public command-line command.
 
-The integration defines the platform-specific facts of this step: the platform's project rule file (its native location and name) and the transport helper's invocation shape. Follow the integration's platform instructions for both.
+The integration defines the platform-specific facts of this step: the platform's project rule file (its native location and name) and the core invocation's path arguments. Follow the integration's platform instructions for both.
 
 Work the step in this order:
 
-1. Stage the candidate glossary and the governance content as two files outside `.draftsman/`, under `.draftsman-staging/agent/`, each with a transport sidecar. Never stage transport content under `.draftsman/`.
+1. Stage the candidate glossary and the governance content as two regular files outside `.draftsman/`, under `.draftsman-staging/agent/`, each with a `transport` sidecar. Never stage input content under `.draftsman/`.
 2. Create the platform's project rule file before the initialisation operation runs, overwriting the conventional path as disclosed in the proposal.
-3. Invoke the transport helper to hand both staged files to the internal initialisation operation. Pass the override parameter only after the orphan-state choice or a recovery approval, and pass the retention parameter only when the approved disposition was retention of the pre-existing governance file.
+3. Invoke the hidden `init` subcommand with the two staged paths. Pass the override parameter only after the orphan-state choice or a recovery approval, and the retention parameter only when the approved disposition was retention of the pre-existing governance file.
 4. Consume the operation's JSON envelope; never parse terminal prose.
-5. On success, clean your flow's own transport staging entries and report success, naming `.draftsman-staging/` once as transient scratch the user may exclude in their own `.gitignore` (the integration never modifies `.gitignore`).
+5. On success, clean your flow's own staged input entries and report success, naming `.draftsman-staging/` once as transient scratch the user may exclude in their own `.gitignore` (the integration never modifies `.gitignore`).
 6. On failure, report the envelope's findings honestly, remove the platform rule file if the operation failed after creating it, and name the outcome: the project is not initialised unless the manifest was committed.

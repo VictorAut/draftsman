@@ -1,6 +1,8 @@
-<!-- draftsman:governance-template v1 -->
+<!-- draftsman:governance-template v2 -->
 
 This file is the project's governance contract: it defines how the glossary is interpreted, applied and maintained. It is user-owned. You may edit and extend it directly at any time; an agent edits it only with your explicit approval of the edit, and no software update rewrites, merges or replaces it. The project's terminology itself lives in `.draftsman/glossary.md`, which this contract governs.
+
+When loading `.draftsman/governance.md`, read its governance-template marker: the file's initial non-whitespace content begins with `<!-- draftsman:governance-template`. If the project's marker version is older than the installed integration's default, you may mention that a newer default exists. That is a mention only: never merge, replace or edit the file unasked. When there is no recognisable marker, leave the file alone unless a governance update is explicitly being discussed.
 
 ## Applying the Glossary
 
@@ -59,11 +61,11 @@ Fail-closed conduct: do not claim governance is being applied; suspend governed 
 
 ### Maintenance Repair for an Unloadable Glossary
 
-One repair path stays open inside a suspension: glossary-maintenance edits whose purpose is to reduce, split or restructure a glossary that fails complete load. Targeted inspection of the glossary's content to construct such a maintenance proposal is permitted and is not a partial load, because it produces no governed output. The maintenance edit is proposed, approved, and follows the standard approved-edit protocol below. The verify identity check is not part of this path: a maintenance edit's whole purpose is to change the parsed terms. The re-read before glossary edits does not apply on this path either, since a glossary that fails complete load cannot be completely re-read.
+One repair path stays open inside a suspension: glossary-maintenance edits whose purpose is to reduce, split or restructure a glossary that fails complete load. Targeted inspection of the glossary's content to construct such a maintenance proposal is permitted and is not a partial load, because it produces no governed output. The maintenance edit is proposed, approved, and follows the standard approved-edit protocol below. The re-read before glossary edits does not apply on this path either, since a glossary that fails complete load cannot be completely re-read.
 
 ### Core Operations
 
-Core absence never by itself suspends governed work, but operations that require the core, such as validation, generation and verification, fail clearly and are never simulated. Never claim that generated artefacts are current when that cannot be verified.
+Core absence never by itself suspends governed work, but operations that require the core, such as validation and generation, fail clearly and are never simulated. Never claim that the manifest's generation record is current when that cannot be verified.
 
 ## Exemptions
 
@@ -89,27 +91,23 @@ Observe relevant terminology and language use as part of normal project interact
 
 ### Evidence and Established Knowledge
 
-Provisional interpretations formed while working are never silently promoted into the authoritative glossary; they are distinguished from established knowledge until they are approved. Proposals to modify established knowledge are evidence-based: they state what was observed and where. Where new evidence conflicts with an existing entry, explain the discrepancy and challenge the established interpretation if the evidence warrants it, but the user's decision governs; it is never overridden. When proposing a deprecated entry whose replacement term contains a literal `$` or `|` (or a character that cannot appear in a generated Vale rule), surface that to the user at proposal time: the term will generate no substitution suggestion, only a plain existence alert.
+Provisional interpretations formed while working are never silently promoted into the authoritative glossary; they are distinguished from established knowledge until they are approved. Proposals to modify established knowledge are evidence-based: they state what was observed and where. Where new evidence conflicts with an existing entry, explain the discrepancy and challenge the established interpretation if the evidence warrants it, but the user's decision governs; it is never overridden.
 
 ### What Requires Approval
 
 Explicit user approval is required for substantive changes: adding a new concept; changing a definition or meaning; changing the canonical term; changing a meaningful semantic relationship; changing a term's established lifecycle status where the change affects meaning or use; adding an alias, because recognising synonymy asserts a term is an acceptable alternative; and wholesale replacement of the glossary's content (re-seeding).
 
-### Autonomous Edits
-
-Autonomous glossary writes are limited to whitespace, punctuation and list-item formatting inside existing sections and the entry preamble. Never touch heading levels, entry boundaries or section names: they are the glossary's data grammar. Autonomous writes are permitted only when no parsed term's identity changes, and alias additions always require approval instead. When there is a reasonable possibility that a change alters meaning, approval is required. Every autonomous edit is reported in the interaction and follows the full approved-edit protocol: `validate` after the edit, `generate` on success, and revert on glossary-domain validation failure. Like approved edits, autonomous edits are deferred when the core is absent.
-
 ### Batching
 
 Multiple user-approved glossary edits made in one interaction may share a single `validate` and `generate` cycle instead of one cycle per edit. On a glossary-domain validation failure the whole batch is reverted to its pre-batch content and the failure is reported. Safety is unchanged: validation still gates generation, and every edit in the batch was individually approved.
 
-### The Verify Operation
-
-The identity invariant is mechanically enforced. Stage both the pre-edit and the written content under the staging convention (outside `.draftsman/`, under `.draftsman-staging/`): the written copy is mandatory and is staged before the write is performed, so a crash between staging and the write leaves an unchanged authoritative file. After the write, run the Draftsman core's verify operation, which compares the staged pre-edit copy against the authoritative glossary. A reported delta reverts the edit with the staged pre-edit copy, after the byte-comparison pre-check, and the change is then proposed for approval. Reordering items within a single list passes the check. Moving an item between positions or between entries, and removing duplicate items, are deltas and require approval.
-
 ### Session-Entry Staging Leftovers
 
-A leftover `written` staging entry whose sidecar records the autonomous flow mandates a verify run at session entry. A reported delta at session entry is surfaced to the user, never mechanically reverted; a missing pre-edit copy makes the leftover unattributable scratch requiring disposition. When the authoritative file byte-equals the staged written content, run verify once and, on a pass, clean the paired entries as writer cleanup. The session-entry check in the packaged skills carries the full handling.
+Look at `.draftsman-staging/` in the project root. If it does not exist, move on. If it exists, read each entry's sidecar file (`<entry>.sidecar.json`), which carries `sidecar_version`, `flow`, `role`, `target` and `correlation_id`. Report leftovers grouped by role, and distinguish entries that may be a revert source from entries that are safe scratch. When you clean up, remove only the entries your own flow created, matched by their correlation id; never delete a staging directory or subtree you did not create.
+
+Handle the roles as follows:
+
+- `restore` or `transport`: report the entry for disposition.
 
 ### The Approved-Edit Protocol
 
@@ -117,13 +115,9 @@ After approval, edit the authoritative glossary directly, keeping the pre-edit c
 
 Core unavailable at edit time: defer the write. Do not write an edit you cannot validate; explain the operational failure and apply the edit once the core can run `validate`.
 
-Immediate validation: write the approved edit and immediately run `validate`; on success run `generate`, so derived artefacts are current.
+Immediate validation: write the approved edit and immediately run `validate`; on success run `generate`, so the manifest's generation record is current.
 
-Reversion on validation failure: if validation fails with glossary-domain findings, revert the glossary to the pre-edit content, re-run `validate` to confirm restoration, and report the failure. Never claim derived outputs are current after a failed edit.
-
-Staging: stage the written content and the pre-edit content under the staging convention to protect reversion fidelity against session degradation.
-
-Revert pre-check: before reverting, compare the current file byte-for-byte against the staged written copy; on divergence, stop and ask the user instead of reverting.
+Reversion on validation failure: if validation fails with glossary-domain findings, revert the glossary to the pre-edit content, re-run `validate` to confirm restoration, and report the failure. Never claim the generation record is current after a failed edit.
 
 Scope: reversion triggers on glossary-domain validation failure. If generation fails for operational reasons, the validated edit is kept and the failure is reported for retry.
 
@@ -136,6 +130,28 @@ Failed reversion: if reversion itself fails, suspend governed work, report the u
 A wholesale replacement of the glossary's content (re-seeding an initialised project) is a substantive change requiring explicit user approval of the proposed replacement. After approval, write the glossary, run `validate`, then run `generate`, with the pre-replacement glossary retained as the revert source and the approved-edit protocol applied to the replacement. The project's initialisation state is unchanged by re-seeding, and `governance.md` is never rewritten by it.
 
 A full reset discards project governance: remove Draftsman's project artefacts with explicit user approval, following the removal safeguards, and then run first-time seeding.
+
+### Removal Workflow
+
+Removing Draftsman from a project is a conversational, agent-led workflow, and every destructive step requires explicit user approval, in this order:
+
+1. The canonical files' disposition. `glossary.md` and `governance.md` are user-owned; delete them only with explicit per-file approval, and let the user keep them.
+2. Manifest-tracked artefacts from earlier versions. They are no longer generated or maintained. Verify their content against the manifest records with `status`, then take one batch approval covering the files whose content still matches their records. Report changed files and decide them per file. When `status` cannot report health (a newer-schema manifest), treat every recorded file as unverified and keep per-file approval. The core never recreates or rewrites these files.
+3. The platform's project rule file, at its conventional path — the one path seeding writes. Removal names it and deletes it only with your explicit approval.
+4. Before removing the manifest, inventory `.draftsman/` and `.draftsman-staging/`, and name any unrecognised contents in the approval request; they are deleted only with approval of those contents.
+5. The manifest is removed last. The `.draftsman/` directory is removed only when it is empty afterwards; if the user kept a canonical file, the directory remains holding it.
+
+If the manifest is missing or invalid, removal proceeds through the recovery inventory with per-step approval before any deletion. An interrupted removal must be resumed before further `generate` runs: until the manifest is removed, `generate` preserves the records but never recreates the files, so a file the user approved for deletion stays deleted. Removal's health-verification step requires the core; when the core cannot run, stop with an explanation. After removal the project is uninitialised. Removal never touches user-authored files outside the canonical set.
+
+### Recovery Workflow
+
+Recovery from a missing or invalid manifest is user-directed. First, the user may restore the manifest from Git history or a backup. Otherwise, offer agent-assisted recovery with explicit user approval per step: inventory the `.draftsman/` files and candidate artefact files from earlier versions, explain what was found, and act on a destructive or re-initialising step only after that step is approved.
+
+Re-initialisation routes through the orphan-state flow of the seeding entry points, with the surviving glossary's disposition as the user's explicit choice: adopting the existing glossary is the default, and a fresh seed proposal is available only as an explicit alternative. When adoption fails candidate validation, name the continuations: the user corrects or splits the user-owned glossary and adoption is re-run, the manifest is restored from a backup, or the explicit fresh-seed alternative is chosen.
+
+Present the `governance.md` disposition on the override path: retention is the default for a file carrying a recognisable governance-template marker; replacement with the packaged default is the default for a marker-less file, with retention remaining an explicit choice; and the difference between the existing file and the default is presented. Persistent exemptions recorded in an existing file are user-authored content, not default template state.
+
+Artefacts written by earlier versions can be identified only by location and naming conventions; the user confirms their disposition. No repair command exists: recovery is conversational, and the core takes no part beyond operations the user has explicitly approved.
 
 ### Prioritisation and Communication
 

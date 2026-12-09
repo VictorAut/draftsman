@@ -15,8 +15,8 @@ export default Plugin.define({
             await registerResources(ctx as PluginContextLike)
         } catch (error) {
             // A broken installation must never take the host down: the
-            // affected capabilities are absent, and the skills' session-entry
-            // check is the discovery path for the integration issue.
+            // affected capabilities are absent, and governance is undelivered
+            // in sessions where no rule file was delivered.
             console.warn("draftsman: registration failed; Draftsman capabilities are absent", error)
         }
     },

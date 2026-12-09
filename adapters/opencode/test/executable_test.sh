@@ -1,38 +1,39 @@
 #!/bin/sh
-# Executable test: the bundled core runs and reports the compatibility
-# handshake (acceptance criterion 4, mechanical).
+# Executable test: the bundled core runs and reports compatibility
+# (acceptance criterion 4, mechanical).
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
-BIN="$PKG/bin/draftsman"
+DIST="$PKG/dist"
+BIN="$DIST/bin/draftsman"
 
 fail() {
     printf 'executable test: FAIL: %s\n' "$1" >&2
     exit 1
 }
 
+tmp=$(mktemp -d)
+cleanup() { rm -rf "$tmp"; }
+trap cleanup EXIT INT TERM
+
 [ -f "$BIN" ] && [ -x "$BIN" ] || fail "bin/draftsman missing or not executable"
 
-"$BIN" version > "$PKG/.executable-test-out" 2>&1 \
+"$BIN" version > "$tmp/out" 2>&1 \
     || fail "draftsman version failed"
-grep -q 'draftsman' "$PKG/.executable-test-out" \
+grep -q 'draftsman' "$tmp/out" \
     || fail "version output has no version line"
-rm -f "$PKG/.executable-test-out"
 
-"$BIN" --json version > "$PKG/.executable-test-env" 2>&1 \
+"$BIN" --json version > "$tmp/env" 2>&1 \
     || fail "draftsman --json version failed"
-grep -q '"command": "version"' "$PKG/.executable-test-env" \
+grep -q '"command":"version"' "$tmp/env" \
     || fail "--json version is not a version envelope"
-grep -q '"schema_version"' "$PKG/.executable-test-env" \
+grep -q '"schema_version"' "$tmp/env" \
     || fail "version envelope lacks schema_version"
-rm -f "$PKG/.executable-test-env"
-
-"$BIN" --json version --contract-range 1..1 > "$PKG/.executable-test-hs" 2>&1 \
-    || fail "draftsman --json version --contract-range 1..1 failed"
-grep -q '"compatible": true' "$PKG/.executable-test-hs" \
-    || fail "compatibility handshake does not report compatible: true"
-rm -f "$PKG/.executable-test-hs"
+grep -q '"compatible":true' "$tmp/env" \
+    || fail "version envelope does not report compatible: true"
+grep -q '"core_contract_version":6' "$tmp/env" \
+    || fail "version envelope does not report core_contract_version 6"
 
 if command -v file > /dev/null 2>&1; then
     desc=$(file -b "$BIN")

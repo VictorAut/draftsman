@@ -9,7 +9,7 @@
 
 use serde_json::Value;
 
-/// A named, stable manifest shape problem (§12.2 validity rules 1–2).
+/// A named, stable manifest shape problem (§12.2 validity rule 1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManifestProblem {
     /// The manifest location the problem names, e.g. `initialised.state`.
@@ -57,12 +57,6 @@ pub struct InitialisedRecord {
     pub glossary_schema_version: i64,
 }
 
-/// The readable content of the optional `vale` section (§12.2).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ValeSection {
-    pub styles_path: String,
-}
-
 /// One `artefacts[]` record (§12.2). Unknown kinds are tolerated and never
 /// touched by the core; extra record fields are tolerated.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,7 +74,6 @@ pub struct ValidManifest {
     pub initialised: InitialisedRecord,
     pub generator_version: i64,
     pub glossary_hash: String,
-    pub vale: Option<ValeSection>,
     pub artefacts: Vec<ArtefactRecord>,
 }
 
@@ -126,20 +119,6 @@ impl ValidManifest {
                 )
             })?
             .to_string();
-        let vale = match value.get("vale") {
-            None | Some(Value::Null) => None,
-            Some(section) => {
-                let styles_path = section
-                    .get("styles_path")
-                    .and_then(|v| v.as_str())
-                    .filter(|s| !s.is_empty())
-                    .ok_or_else(|| {
-                        problems("vale.styles_path", "must be a non-empty string".to_string())
-                    })?
-                    .to_string();
-                Some(ValeSection { styles_path })
-            }
-        };
         let artefacts_value = value
             .get("artefacts")
             .filter(|v| v.is_array())
@@ -189,7 +168,6 @@ impl ValidManifest {
             },
             generator_version,
             glossary_hash,
-            vale,
             artefacts,
         })
     }
@@ -204,8 +182,8 @@ mod tests {
     const HASH_B: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
     fn minimal_manifest() -> Value {
-        // The manifest written at initialisation (§12.2): no vale section,
-        // an empty artefact list.
+        // The manifest written at initialisation (§12.2): no unknown
+        // fields, an empty artefact list.
         json!({
             "schema_version": 1,
             "initialised": {"state": true, "glossary_schema_version": 1},
@@ -222,7 +200,6 @@ mod tests {
         assert_eq!(view.initialised.glossary_schema_version, 1);
         assert_eq!(view.generator_version, 1);
         assert_eq!(view.glossary_hash, HASH_A);
-        assert_eq!(view.vale, None);
         assert!(view.artefacts.is_empty());
     }
 
@@ -233,42 +210,16 @@ mod tests {
             "initialised": {"state": true, "glossary_schema_version": 2},
             "generator_version": 1,
             "glossary_hash": HASH_A,
-            "vale": {"styles_path": "styles"},
+            "future_section": {"styles_path": "preserved"},
             "artefacts": [
-                {"path": "styles/Draftsman/Rule.md", "expected_hash": HASH_B, "kind": "vale-rule"}
+                {"path": "rules/Rule.md", "expected_hash": HASH_B, "kind": "future-kind"}
             ]
         });
         let view = ValidManifest::from_value(&value).expect("valid shape");
-        assert_eq!(
-            view.vale.as_ref().map(|v| v.styles_path.as_str()),
-            Some("styles")
-        );
         assert_eq!(view.artefacts.len(), 1);
-        assert_eq!(view.artefacts[0].path, "styles/Draftsman/Rule.md");
+        assert_eq!(view.artefacts[0].path, "rules/Rule.md");
         assert_eq!(view.artefacts[0].expected_hash, HASH_B);
-        assert_eq!(view.artefacts[0].kind, "vale-rule");
-    }
-
-    #[test]
-    fn unknown_fields_ignored() {
-        // Additive manifest fields do not bump `schema_version` (§15.1), so
-        // an older core reads a newer manifest carrying additive fields.
-        let mut value = minimal_manifest();
-        value
-            .as_object_mut()
-            .unwrap()
-            .insert("future_field".to_string(), json!({"a": 1}));
-        value
-            .as_object_mut()
-            .unwrap()
-            .get_mut("initialised")
-            .unwrap()
-            .as_object_mut()
-            .unwrap()
-            .insert("extra".to_string(), json!(7));
-        let view = ValidManifest::from_value(&value).expect("unknown fields tolerated");
-        assert_eq!(view.schema_version, 1);
-        assert!(view.artefacts.is_empty());
+        assert_eq!(view.artefacts[0].kind, "future-kind");
     }
 
     #[test]
@@ -281,7 +232,7 @@ mod tests {
             json!({"schema_version": 1, "initialised": null}),
             json!({"schema_version": 1, "initialised": {}, "generator_version": 1, "glossary_hash": HASH_A, "artefacts": [1, 2]}),
             json!({"schema_version": 1, "initialised": {"state": true}, "generator_version": 1, "glossary_hash": HASH_A, "artefacts": [{"path": "a", "expected_hash": HASH_A}]}),
-            json!({"schema_version": 1, "initialised": {"state": true, "glossary_schema_version": 1}, "generator_version": 1, "glossary_hash": HASH_A, "vale": null, "artefacts": []}),
+            json!({"schema_version": 1, "initialised": {"state": true, "glossary_schema_version": 1}, "generator_version": 1, "glossary_hash": HASH_A, "future_section": null, "artefacts": []}),
         ] {
             let _ = ValidManifest::from_value(&value);
         }

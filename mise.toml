@@ -1,4 +1,4 @@
 [tools]
+actionlint = "1.7.12"
 node = "26.14.0"
 rust = { version = "1.100.1", components = "rustfmt,clippy", targets = "x86_64-unknown-linux-musl" }
-vale = "3.29.0"

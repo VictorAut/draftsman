@@ -7,11 +7,11 @@ mod generate;
 mod output;
 mod root;
 
-// The shared envelope, exit, handshake and staging modules are library
-// code (the init engine is a library surface); the binary consumes them
-// through the library crate. The root-level imports keep every
-// `crate::<name>` path inside the command modules resolving unchanged.
-use draftsman_core::{envelope, exit, handshake, staging};
+// The shared envelope, exit and contract modules are library code (the
+// init engine is a library surface); the binary consumes them through the
+// library crate. The root-level imports keep every `crate::<name>` path
+// inside the command modules resolving unchanged.
+use draftsman_core::{contract, envelope, exit};
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -28,35 +28,20 @@ fn main() -> ExitCode {
     };
 
     let run = match cli.command {
-        Command::Version(scope) => commands::version::run(scope.contract_range),
-        Command::Validate(scope) => {
-            commands::validate::run(scope.project_root.as_os_str(), scope.contract_range)
+        Command::Version => commands::version::run(),
+        Command::Validate(scope) => commands::validate::run(scope.project_root.as_os_str()),
+        Command::Generate(scope) => commands::generate::run(scope.project_root.as_os_str()),
+        Command::Status(scope) => commands::status::run(scope.project_root.as_os_str()),
+        Command::Init(scope) => {
+            let root = scope.scope.project_root;
+            commands::internal::run_init(
+                root.as_os_str(),
+                scope.glossary_file,
+                scope.governance_file,
+                scope.override_,
+                scope.retain_governance,
+            )
         }
-        Command::Generate(scope) => commands::generate::run(
-            scope.scope.project_root.as_os_str(),
-            scope.scope.contract_range,
-            scope.vale_styles_path,
-            scope.vale_discontinue,
-        ),
-        Command::Status(scope) => {
-            commands::status::run(scope.project_root.as_os_str(), scope.contract_range)
-        }
-        Command::Init(scope) => commands::internal::run_init(
-            scope.scope.project_root.as_os_str(),
-            scope.scope.contract_range,
-            scope.override_,
-            scope.retain_governance,
-        ),
-        Command::Migrate(scope) => commands::internal::run_migrate(
-            &scope.paths,
-            scope.scope.project_root.as_os_str(),
-            scope.scope.contract_range,
-        ),
-        Command::Verify(scope) => commands::verify::run(
-            &scope.staged_copy,
-            scope.scope.project_root.as_os_str(),
-            scope.scope.contract_range,
-        ),
     };
 
     write_output(&run, cli.json);
@@ -67,7 +52,7 @@ fn main() -> ExitCode {
 /// to stdout on success and stderr on failure.
 fn write_output(run: &commands::Run, json: bool) {
     if json {
-        write_stdout(&run.envelope.to_pretty());
+        write_stdout(&run.envelope.to_json());
     } else if run.envelope.outcome().as_str() == "success" {
         write_stdout(&run.human);
     } else {

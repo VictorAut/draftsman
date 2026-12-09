@@ -1,18 +1,19 @@
-//! Manifest assessment: the five-state version-gate state machine
-//! (architecture §12.2 rules 3–5) realised as a pure function of manifest
-//! bytes and the validator registry, plus the mutation-gate derivation for
-//! valid manifests.
+//! Manifest assessment: the manifest version-state machine (architecture
+//! §12.2 rules 3–5) realised as a pure function of manifest bytes, plus the
+//! mutation-gate derivation for valid manifests.
 
 use serde_json::Value;
 
 use crate::manifest::model::{ManifestProblem, ValidManifest};
-use crate::manifest::registry::{SUPPORTED_SCHEMA_VERSION, ValidatorRegistry, shipped};
 use crate::manifest::validity;
 
+/// The manifest schema version this core supports (§15.1).
+pub const SUPPORTED_SCHEMA_VERSION: i64 = 1;
+
 /// The core contract version the recorded `generator_version` is compared
-/// against (§12.2 rule 5). Mirrors the command surface's handshake
-/// constant; the command wiring pins the two together with a test.
-pub const CORE_CONTRACT_VERSION: i64 = 1;
+/// against (§12.2 rule 5). Mirrors the constant in `contract.rs`; the
+/// command wiring pins the two together with a test.
+pub const CORE_CONTRACT_VERSION: i64 = 6;
 
 /// The assessment outcome for a manifest (§12.2). `Absent` and
 /// `Unreadable` are constructed by the command ladders, which own the
@@ -26,15 +27,12 @@ pub enum ManifestState {
     Unreadable,
     /// Read, but not a parseable JSON object.
     NotAnObject,
-    /// Validity rules 1–2 fail; the problems name each violation.
+    /// Validity rule 1 fails; the problems name each violation.
     ShapeInvalid { problems: Vec<ManifestProblem> },
-    /// Below the predecessor floor: unknown to this core, invalid, routed
-    /// to recovery (§12.2 rule 3's final clause, §16.5).
+    /// Below the supported version: unknown to this core, invalid, routed
+    /// to recovery (§12.2 rule 3, §16.5). No recorded schema version's
+    /// shape rules are applied.
     UnknownOlder { recorded: i64 },
-    /// At or above the floor, below the supported version: structurally
-    /// valid per its own recorded version's rules; valid for read
-    /// operations, mutations gated (§12.2 rule 3).
-    MigrationGated { recorded: i64, supported: i64 },
     /// Above the supported version: invalid for mutations, reported
     /// informationally (§12.2 rule 4).
     NewerSchema { recorded: i64, supported: i64 },
@@ -43,8 +41,9 @@ pub enum ManifestState {
 }
 
 /// The mutation gate for a valid manifest (§12.2 rule 5): an older core
-/// must not regenerate a newer project. The schema-version gates are
-/// command-level precondition states (§11.5 edge 3), not part of this
+/// must not regenerate a newer project. Only the newer-schema state is a
+/// command-level precondition gate (§11.5 edge 3); the older-schema state
+/// is the not-initialised invalid-manifest case, so it is not part of this
 /// derivation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MutationGate {
@@ -63,7 +62,7 @@ pub fn mutation_gate(document: &ValidManifest) -> MutationGate {
 }
 
 /// A manifest assessment: the state plus the raw parsed value, which the
-/// newer-schema plausibility test and the migration-gated read view need.
+/// newer-schema plausibility test needs.
 #[derive(Debug, Clone)]
 pub struct Assessment {
     pub state: ManifestState,
@@ -88,12 +87,12 @@ impl Assessment {
         }
     }
 
-    /// Whether the project may be treated as initialised (§6.5): a valid or
-    /// migration-gated manifest always; a newer-schema manifest only when
-    /// the plausibility shape holds.
+    /// Whether the project may be treated as initialised (§6.5): a valid
+    /// manifest always; a newer-schema manifest only when the plausibility
+    /// shape holds. An older-schema manifest is never initialised.
     pub fn is_initialised(&self) -> bool {
         match &self.state {
-            ManifestState::Valid { .. } | ManifestState::MigrationGated { .. } => true,
+            ManifestState::Valid { .. } => true,
             ManifestState::NewerSchema { .. } => self.is_plausibly_initialised(),
             _ => false,
         }
@@ -116,24 +115,6 @@ impl Assessment {
         }
     }
 
-    /// The typed document for read operations (§12.2 rule 3): the parsed
-    /// document for a valid manifest, and a best-effort re-extraction of the
-    /// recorded version's shape for a migration-gated manifest. The
-    /// migration-gated state is unreachable with the shipped v1 registry;
-    /// each registered migration owns its recorded version's view, so the
-    /// extraction here serves the registry-injected states and yields
-    /// `None` when the recorded shape does not carry the v1 fields.
-    pub fn read_document(&self) -> Option<ValidManifest> {
-        match &self.state {
-            ManifestState::Valid { document } => Some(document.clone()),
-            ManifestState::MigrationGated { .. } => self
-                .raw
-                .as_ref()
-                .and_then(|value| ValidManifest::from_value(value).ok()),
-            _ => None,
-        }
-    }
-
     /// The mutation gate for a valid manifest; `None` for every other
     /// state, whose mutation refusal is the command-level precondition
     /// mapping, not a gate derived from the manifest's content.
@@ -142,19 +123,13 @@ impl Assessment {
     }
 }
 
-/// Assesses manifest bytes against the shipped validator registry.
-pub fn assess(bytes: &[u8]) -> Assessment {
-    assess_with_registry(bytes, &shipped())
-}
-
-/// Assesses manifest bytes against an injected validator registry
-/// (§12.2 rule 3's predecessor-validator mechanism).
+/// Assesses manifest bytes against the supported schema version.
 ///
 /// Pipeline (§12.2): parse; classify the schema version against the
-/// supported version and the registry; run the recorded version's shape
-/// validator for the current and migration-gated versions. The assessment
-/// performs no filesystem access.
-pub fn assess_with_registry(bytes: &[u8], registry: &ValidatorRegistry) -> Assessment {
+/// supported version; run the v1 shape validator for the current version
+/// only. An older schema version is never shape-checked; a newer one is
+/// never shape-checked. The assessment performs no filesystem access.
+pub fn assess(bytes: &[u8]) -> Assessment {
     let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
         return Assessment {
             state: ManifestState::NotAnObject,
@@ -192,21 +167,9 @@ pub fn assess_with_registry(bytes: &[u8], registry: &ValidatorRegistry) -> Asses
         };
     }
     if recorded < supported {
-        return match registry.validator_for(recorded) {
-            Some(validator) => match validator(&value) {
-                Ok(()) => Assessment {
-                    state: ManifestState::MigrationGated {
-                        recorded,
-                        supported,
-                    },
-                    raw: Some(value),
-                },
-                Err(problems) => shape_invalid(problems, Some(value)),
-            },
-            None => Assessment {
-                state: ManifestState::UnknownOlder { recorded },
-                raw: Some(value),
-            },
+        return Assessment {
+            state: ManifestState::UnknownOlder { recorded },
+            raw: Some(value),
         };
     }
 
@@ -243,9 +206,8 @@ mod tests {
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": generator_version,
             "glossary_hash": HASH_A,
-            "vale": {"styles_path": "styles"},
             "artefacts": [
-                {"path": "styles/Draftsman/Rule.md", "expected_hash": HASH_B, "kind": "vale-rule"}
+                {"path": "rules/Rule.md", "expected_hash": HASH_B, "kind": "future-kind"}
             ]
         })
         .to_string()
@@ -254,25 +216,6 @@ mod tests {
     fn assess_json(value: serde_json::Value) -> Assessment {
         assess(value.to_string().as_bytes())
     }
-
-    /// A stub v0 predecessor validator for the injected registry: accepts
-    /// any object shape (v1 ships only the v1 validator; the mechanism is
-    /// what the injected registry exercises).
-    fn stub_v0_accept(_value: &Value) -> Result<(), Vec<ManifestProblem>> {
-        Ok(())
-    }
-
-    fn stub_v0_reject(_value: &Value) -> Result<(), Vec<ManifestProblem>> {
-        Err(vec![ManifestProblem::new("v0", "rejected".to_string())])
-    }
-
-    static TEST_REGISTRY: ValidatorRegistry = ValidatorRegistry {
-        validators: &[(0, stub_v0_accept)],
-    };
-
-    static REJECTING_REGISTRY: ValidatorRegistry = ValidatorRegistry {
-        validators: &[(0, stub_v0_reject)],
-    };
 
     #[test]
     fn assess_unparseable_bytes_not_an_object() {
@@ -327,7 +270,7 @@ mod tests {
     }
 
     #[test]
-    fn gate_schema_version_0_without_validator_is_unknown_older() {
+    fn gate_older_schema_version_is_invalid_for_this_core() {
         let mut value: Value = serde_json::from_str(&valid_manifest(1)).unwrap();
         value["schema_version"] = json!(0);
         let assessment = assess_json(value);
@@ -335,6 +278,9 @@ mod tests {
             assessment.state,
             ManifestState::UnknownOlder { recorded: 0 }
         );
+        assert!(!assessment.is_initialised());
+        assert!(assessment.document().is_none());
+        assert_eq!(assessment.mutation_gate(), None);
     }
 
     #[test]
@@ -344,43 +290,18 @@ mod tests {
     }
 
     #[test]
-    fn migration_gated_state_with_injected_v0_validator() {
-        let mut value: Value = serde_json::from_str(&valid_manifest(1)).unwrap();
-        value["schema_version"] = json!(0);
-        let bytes = value.to_string().into_bytes();
-        let assessment = assess_with_registry(&bytes, &TEST_REGISTRY);
-        assert_eq!(
-            assessment.state,
-            ManifestState::MigrationGated {
-                recorded: 0,
-                supported: 1
-            }
-        );
-        assert!(assessment.is_initialised());
-        // The read view re-extracts the recorded version's shape.
-        let document = assessment.read_document().expect("v1-shaped record");
-        assert_eq!(document.generator_version, 1);
-
-        let assessment = assess_with_registry(&bytes, &REJECTING_REGISTRY);
-        assert!(matches!(
-            assessment.state,
-            ManifestState::ShapeInvalid { .. }
-        ));
-    }
-
-    #[test]
-    fn mutation_gate_generator_version_2_gated() {
+    fn mutation_gate_generator_version_7_gated() {
         let document = ValidManifest::from_value(
-            &serde_json::from_slice::<Value>(valid_manifest(2).as_bytes()).unwrap(),
+            &serde_json::from_slice::<Value>(valid_manifest(7).as_bytes()).unwrap(),
         )
         .unwrap();
         assert_eq!(mutation_gate(&document), MutationGate::GeneratorGated);
     }
 
     #[test]
-    fn mutation_gate_generator_version_1_allowed() {
+    fn mutation_gate_generator_version_2_allowed() {
         let document = ValidManifest::from_value(
-            &serde_json::from_slice::<Value>(valid_manifest(1).as_bytes()).unwrap(),
+            &serde_json::from_slice::<Value>(valid_manifest(2).as_bytes()).unwrap(),
         )
         .unwrap();
         assert_eq!(mutation_gate(&document), MutationGate::Allowed);
@@ -405,7 +326,7 @@ mod tests {
         }));
         assert!(assessment.is_initialised());
         assert!(assessment.is_plausibly_initialised());
-        assert!(assessment.read_document().is_none());
+        assert!(assessment.document().is_none());
     }
 
     #[test]

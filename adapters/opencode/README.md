@@ -25,14 +25,28 @@ or add it to the project's `opencode.json`:
 }
 ```
 
-For unpublished evaluation, point the entry at a local plugin directory
-(a directory containing this package's `package.json`):
+For unpublished evaluation, build the core, assemble the package, then point
+the entry at the assembled directory:
+
+```sh
+sh scripts/build-release.sh
+sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
+```
 
 ```jsonc
 {
-  "plugins": ["./adapters/opencode"]
+  "plugins": ["./adapters/opencode/dist"]
 }
 ```
+
+The core reaches the package only as a build input: `--core-bin` names the
+built executable, the assembly copies it to `dist/bin/draftsman`, and there is
+no fallback, so an assembly without it fails. The assembly also needs the
+repository checkout, because it composes the shipped skills, commands and rule
+template from the repository's shared sources. Installing the package from a
+git URL is not supported, because nothing assembles the package on a consumer
+machine; install it from npm instead — a registry install receives the
+assembled package with its bundled core.
 
 ## Verify
 
@@ -40,14 +54,17 @@ Resolve the installed package root (the skills' base directory is
 `<package root>/skills/<skill id>/`, so the executable is
 `<skill base directory>/../../bin/draftsman`), then run:
 
+Inside this repository the package root is `adapters/opencode/dist` after an
+assembly.
+
 ```sh
 <package root>/bin/draftsman version
 ```
 
-With an explicit contract range the command also reports compatibility:
+The JSON envelope also reports compatibility:
 
 ```sh
-<package root>/bin/draftsman --json version --contract-range 1..1
+<package root>/bin/draftsman --json version
 ```
 
 ## What Installation Does and Does Not Do
@@ -78,7 +95,7 @@ governance. `/seed-auto` prepares the proposal with minimal interruptions;
 ## After Seeding
 
 Seeding creates the canonical files under `.draftsman/`, a project rule file
-at `.opencode/rules/draftsman.md` (carrying a machine-readable marker), and —
+at `.opencode/rules/draftsman.md`, and —
 with your explicit approval of a one-entry diff — an `instructions` entry in
 the project's `opencode.json` that loads the rule file. `AGENTS.md` is never
 modified by Draftsman.

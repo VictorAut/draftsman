@@ -5,9 +5,7 @@
 //! table; future artefact-reporting commands reuse it.
 
 use crate::envelope::{Compatibility, Envelope, Finding, Outcome};
-use crate::handshake::ContractRange;
 
-#[allow(dead_code)] // owned now and reused by future artefact-reporting commands
 /// Renders a machine state/action token in plain words (§11.4). The table
 /// is exhaustive over the vocabulary the envelope can carry; unknown tokens
 /// cannot arise from this core but render defensively.
@@ -17,15 +15,15 @@ pub fn plain_words(token: &str) -> &'static str {
         "changed" => "changed since generation",
         "missing" => "missing",
         "non-regular" => "not a regular file (a directory or symbolic link)",
-        "reconciled" => "adopted (content already matches what would be generated)",
         "retained" => "left untouched (conflict)",
         "blocked" => "blocked (unsafe to touch)",
-        // The full generation state machine (§11.8).
+        // Reserved state-machine vocabulary: v1 has no generation state
+        // machine, but the envelope contract retains these tokens and this
+        // table renders the full vocabulary.
         "current" => "unchanged (content matches the manifest and the generator)",
         "stale" => "out of date with the current inputs (regenerated)",
         "modified" => "modified after generation (conflict)",
-        "reconcilable" => "adopted (content already matches what would be generated)",
-        // Actions (§11.8 step 11).
+        // Envelope action vocabulary (Appendix B.3).
         "none" => "nothing to do",
         "created" => "created",
         "updated" => "updated (regenerated)",
@@ -40,7 +38,7 @@ fn exit_category_words(category: &str) -> &'static str {
         "success" => "the operation completed",
         "validation_failure" => "invalid input data",
         "operational_failure" => "filesystem or internal failure",
-        "invocation_failure" => "invalid invocation, argument or compatibility failure",
+        "invocation_failure" => "invalid invocation or argument",
         _ => "unknown failure category",
     }
 }
@@ -62,13 +60,9 @@ pub fn render_finding(finding: &Finding) -> String {
     }
 }
 
-/// Human output for `version` (§11.10): the five substantive
-/// lines, plus one explanatory line when a declared range is incompatible.
-pub fn render_version(
-    compatibility: &Compatibility,
-    declared_range: Option<ContractRange>,
-) -> String {
-    let mut lines = vec![
+/// Human output for `version` (§11.10): the five substantive lines.
+pub fn render_version(compatibility: &Compatibility) -> String {
+    [
         format!("draftsman {}", compatibility.core_version()),
         format!(
             "core contract version: {}",
@@ -79,25 +73,12 @@ pub fn render_version(
             compatibility.manifest_schema_version()
         ),
         format!("unicode version: {}", compatibility.unicode_version()),
-        format!(
-            "compatible: {}",
-            if compatibility.compatible() {
-                "yes"
-            } else {
-                "no"
-            }
-        ),
-    ];
-    if let Some(range) = declared_range
-        && !compatibility.compatible()
-    {
-        lines.push(format!(
-            "this core supports contract version {}; the declared range is {}",
-            compatibility.core_contract_version(),
-            range.to_display()
-        ));
-    }
-    lines.join("\n") + "\n"
+        // Compatibility is guaranteed by release lockstep, so it is always
+        // true.
+        "compatible: yes".to_string(),
+    ]
+    .join("\n")
+        + "\n"
 }
 
 /// Human output for the project-scoped commands (§11.4): the command and
@@ -125,6 +106,17 @@ pub fn render_envelope(envelope: &Envelope) -> String {
     }
     for finding in envelope.findings() {
         lines.push(render_finding(finding));
+    }
+    // `generate` produces no artefacts in v1: make the successful run's
+    // no-artefact result explicit rather than a silent no-op.
+    if envelope.outcome() == Outcome::Success
+        && envelope.command() == "generate"
+        && envelope.artefacts().is_some_and(<[_]>::is_empty)
+    {
+        lines.push(
+            "generation: no artefacts are generated in this version; the manifest generation record was refreshed"
+                .to_string(),
+        );
     }
     // Per-artefact lines (§11.4): each entry on one line, its machine
     // state rendered in plain words; a non-`none` action is rendered ahead
@@ -170,13 +162,10 @@ mod tests {
             plain_words("non-regular"),
             "not a regular file (a directory or symbolic link)"
         );
-        assert_eq!(
-            plain_words("reconciled"),
-            "adopted (content already matches what would be generated)"
-        );
         assert_eq!(plain_words("retained"), "left untouched (conflict)");
         assert_eq!(plain_words("blocked"), "blocked (unsafe to touch)");
-        // The generation state machine and actions (§11.8).
+        // Reserved state-machine/action vocabulary (the table renders the
+        // full envelope vocabulary; v1 has no generation state machine).
         assert_eq!(
             plain_words("current"),
             "unchanged (content matches the manifest and the generator)"
@@ -188,10 +177,6 @@ mod tests {
         assert_eq!(
             plain_words("modified"),
             "modified after generation (conflict)"
-        );
-        assert_eq!(
-            plain_words("reconcilable"),
-            "adopted (content already matches what would be generated)"
         );
         assert_eq!(plain_words("none"), "nothing to do");
         assert_eq!(plain_words("created"), "created");
@@ -223,6 +208,26 @@ mod tests {
     }
 
     #[test]
+    fn generate_success_names_the_no_artefact_result() {
+        let envelope = Envelope::success("generate", Some("/p".to_string()), Vec::new())
+            .with_artefacts(Vec::new())
+            .with_generation(crate::envelope::Generation::new(6));
+        let text = render_envelope(&envelope);
+        assert!(text.contains(
+            "generation: no artefacts are generated in this version; the manifest generation record was refreshed"
+        ));
+        // The line is specific to a successful no-artefact `generate`.
+        let failure = Envelope::failure(
+            "generate",
+            Some("/p".to_string()),
+            ExitCategory::OperationalFailure,
+            Vec::new(),
+        )
+        .with_artefacts(Vec::new());
+        assert!(!render_envelope(&failure).contains("generation: no artefacts are generated"));
+    }
+
+    #[test]
     fn human_and_json_artefact_output_convey_the_same_substance() {
         let artefacts = vec![ArtefactEntry::new("a.yml", "created", "missing")];
         let json = serde_json::to_value(&artefacts).unwrap();
@@ -244,52 +249,19 @@ mod tests {
     fn version_output_carries_the_compatibility_substance() {
         let compatibility = Compatibility::new(
             "0.1.0".to_string(),
-            crate::handshake::CORE_CONTRACT_VERSION,
-            crate::handshake::MANIFEST_SCHEMA_VERSION,
+            crate::contract::CORE_CONTRACT_VERSION,
+            crate::contract::MANIFEST_SCHEMA_VERSION,
             true,
-            crate::handshake::unicode_version(),
+            crate::contract::unicode_version(),
         );
-        let text = render_version(&compatibility, None);
+        let text = render_version(&compatibility);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 5);
         assert_eq!(lines[0], "draftsman 0.1.0");
-        assert_eq!(lines[1], "core contract version: 1");
+        assert_eq!(lines[1], "core contract version: 6");
         assert_eq!(lines[2], "manifest schema version: 1");
         assert_eq!(lines[3], "unicode version: 15.0.0");
         assert_eq!(lines[4], "compatible: yes");
-    }
-
-    #[test]
-    fn incompatible_version_output_names_the_core_version_and_range() {
-        let compatibility = Compatibility::new(
-            "0.1.0".to_string(),
-            crate::handshake::CORE_CONTRACT_VERSION,
-            crate::handshake::MANIFEST_SCHEMA_VERSION,
-            false,
-            crate::handshake::unicode_version(),
-        );
-        let range = ContractRange { min: 2, max: 3 };
-        let text = render_version(&compatibility, Some(range));
-        let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 6);
-        assert_eq!(lines[4], "compatible: no");
-        assert_eq!(
-            lines[5],
-            "this core supports contract version 1; the declared range is 2..3"
-        );
-    }
-
-    #[test]
-    fn compatible_version_output_has_no_explanation_line() {
-        let compatibility = Compatibility::new(
-            "0.1.0".to_string(),
-            1,
-            1,
-            true,
-            crate::handshake::unicode_version(),
-        );
-        let text = render_version(&compatibility, Some(ContractRange { min: 1, max: 1 }));
-        assert_eq!(text.lines().count(), 5);
     }
 
     #[test]
@@ -306,10 +278,7 @@ mod tests {
         );
         let text = render_envelope(&envelope);
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(
-            lines[0],
-            "error: invalid invocation, argument or compatibility failure"
-        );
+        assert_eq!(lines[0], "error: invalid invocation or argument");
         assert_eq!(lines[1], "validate: failed");
         // No project_root on the canonicalisation-failure edge.
         assert!(!lines.iter().any(|l| l.starts_with("project root:")));

@@ -1,0 +1,2 @@
+- Core executable: `${CLAUDE_PLUGIN_ROOT}/core/draftsman`
+- Packaged templates: `${CLAUDE_PLUGIN_ROOT}/templates/` — `governance.md`, `glossary.md`, `rule-file.md`.

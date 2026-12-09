@@ -1,7 +1,9 @@
 //! Packaging compatibility metadata guard (architecture §14.2, §14.3): the
 //! `packaged/compatibility.json` file must keep declaring the core contract
 //! version range the packaged build supports and the target platform of the
-//! packaged executable.
+//! packaged executable. The range is a release declaration, not a runtime
+//! input: compatibility is guaranteed by bundling the core with the
+//! integration.
 
 use std::path::Path;
 

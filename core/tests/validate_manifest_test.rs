@@ -143,7 +143,7 @@ fn validate_newer_schema_informational_never_fails() {
 }
 
 #[test]
-fn validate_unknown_older_schema_warning_never_fails() {
+fn validate_older_schema_informational_never_fails() {
     let dir = unique_dir("unknown-older");
     let mut manifest = serde_json::from_str::<Value>(&valid_manifest(1)).unwrap();
     manifest["schema_version"] = serde_json::json!(0);
@@ -154,7 +154,32 @@ fn validate_unknown_older_schema_warning_never_fails() {
     let findings = envelope["findings"].as_array().unwrap();
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0]["code"], "UNKNOWN_SCHEMA_VERSION");
-    assert_eq!(findings[0]["severity"], "warning");
+    assert_eq!(findings[0]["severity"], "info");
+    cleanup(&dir);
+}
+
+#[test]
+fn validate_older_schema_still_validates_existing_glossary() {
+    // An older-schema manifest is not an initialised project, but a
+    // present glossary is still validated: the glossary's error is
+    // reported alongside the informational version-mismatch finding.
+    let dir = unique_dir("older-invalid-glossary");
+    let mut manifest = serde_json::from_str::<Value>(&valid_manifest(1)).unwrap();
+    manifest["schema_version"] = serde_json::json!(0);
+    write_manifest(&dir, &manifest.to_string());
+    write_glossary(
+        &dir,
+        "## Term\n\n### Definition\n\nT.\n\n### Aliases\n\n- Term\n",
+    );
+    let (code, envelope, _) = run_json(&dir);
+    assert_eq!(code, Some(3));
+    assert_eq!(envelope["exit_category"], "validation_failure");
+    let findings = envelope["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 2);
+    assert_eq!(findings[0]["code"], "UNKNOWN_SCHEMA_VERSION");
+    assert_eq!(findings[0]["severity"], "info");
+    assert_eq!(findings[1]["code"], "ALIAS_COLLIDES_CANONICAL");
+    assert_eq!(findings[1]["severity"], "error");
     cleanup(&dir);
 }
 

@@ -16,10 +16,9 @@ use crate::commands::{
 };
 use crate::envelope::{Envelope, Finding, domain, severity};
 use crate::exit::ExitCategory;
-use crate::handshake::ContractRange;
 
-pub fn run(raw_root: &std::ffi::OsStr, range: Option<ContractRange>) -> Run {
-    let context = match prelude("validate", raw_root, range) {
+pub fn run(raw_root: &std::ffi::OsStr) -> Run {
+    let context = match prelude("validate", raw_root) {
         Ok(context) => context,
         Err(envelope) => return human(&envelope),
     };
@@ -67,7 +66,6 @@ fn body(context: Context) -> Envelope {
                 "validate",
                 Some(context.root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![Finding::new(
                     domain::FILESYSTEM,
                     severity::ERROR,
@@ -84,7 +82,6 @@ fn body(context: Context) -> Envelope {
                 "validate",
                 Some(context.root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![non_regular_canonical_path_finding(&draftsman)],
             );
         }
@@ -100,14 +97,12 @@ fn body(context: Context) -> Envelope {
             "validate",
             Some(context.root),
             ExitCategory::OperationalFailure,
-            true,
             vec![non_regular_manifest_finding(&manifest)],
         ),
         ManifestProbe::Unreadable => failure_envelope(
             "validate",
             Some(context.root),
             ExitCategory::OperationalFailure,
-            true,
             vec![unreadable_manifest_finding(&manifest)],
         ),
         ManifestProbe::Present => {
@@ -121,7 +116,6 @@ fn body(context: Context) -> Envelope {
                         "validate",
                         Some(context.root),
                         ExitCategory::OperationalFailure,
-                        true,
                         vec![unreadable_manifest_finding(&manifest)],
                     );
                 }
@@ -133,10 +127,8 @@ fn body(context: Context) -> Envelope {
     }
 }
 
-/// The manifest-present body, driven by an assessment. This is the seam
-/// the version-gate mappings are tested through: the caller supplies the
-/// assessment, so states the shipped registry cannot produce
-/// (migration-gated) are reachable in tests.
+/// The manifest-present body, driven by an assessment. The caller supplies
+/// the assessment.
 fn body_with_assessment(
     context: Context,
     assessment: &draftsman_core::manifest::Assessment,
@@ -146,7 +138,7 @@ fn body_with_assessment(
     let mut findings = Vec::new();
 
     // The manifest-assessment findings (§11.7): manifest problems are
-    // warnings, the version-gated states informational — validate never
+    // warnings, the version-mismatch states informational — validate never
     // fails on them. Returns whether the project counts as initialised.
     let initialised = match &assessment.state {
         draftsman_core::manifest::ManifestState::NotAnObject => {
@@ -175,27 +167,14 @@ fn body_with_assessment(
         draftsman_core::manifest::ManifestState::UnknownOlder { recorded } => {
             findings.push(Finding::new(
                 domain::MANIFEST,
-                severity::WARNING,
+                severity::INFO,
                 commands_codes::UNKNOWN_SCHEMA_VERSION,
                 format!(
-                    "the manifest's schema version {recorded} is older than the oldest version this core can assess; the project is not initialised for this core and needs recovery"
+                    "the manifest's schema version {recorded} is older than this core's supported version {}; the project is not initialised for this core and needs recovery",
+                    draftsman_core::manifest::SUPPORTED_SCHEMA_VERSION
                 ),
             ));
             false
-        }
-        draftsman_core::manifest::ManifestState::MigrationGated {
-            recorded,
-            supported,
-        } => {
-            findings.push(Finding::new(
-                domain::MANIFEST,
-                severity::INFO,
-                commands_codes::MIGRATION_GATED,
-                format!(
-                    "the manifest's schema version {recorded} is older than this core's supported version {supported}; mutations are gated behind the approved migration"
-                ),
-            ));
-            true
         }
         state @ draftsman_core::manifest::ManifestState::NewerSchema { .. } => {
             let draftsman_core::manifest::ManifestState::NewerSchema {
@@ -318,7 +297,7 @@ fn envelope_for(
             findings,
         )
     } else {
-        failure_envelope(command, root, category, true, findings)
+        failure_envelope(command, root, category, findings)
     }
 }
 
@@ -396,7 +375,7 @@ mod tests {
     #[test]
     fn no_manifest_is_success_with_the_informational_finding() {
         let fixture = unique_dir("validate-absent");
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
         assert_eq!(run.envelope.project_root(), fixture.to_str());
@@ -409,7 +388,7 @@ mod tests {
     fn a_manifest_absent_inside_an_existing_directory_is_still_not_initialised() {
         let fixture = unique_dir("validate-dir-no-manifest");
         fs::create_dir_all(fixture.join(".draftsman")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.findings()[0].code(), "NOT_INITIALISED");
     }
@@ -418,7 +397,7 @@ mod tests {
     fn non_regular_manifest_fails_operationally() {
         let fixture = unique_dir("validate-nonregular");
         fs::create_dir_all(fixture.join(".draftsman/manifest.json")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "failure");
         assert_eq!(
             run.envelope.exit_category(),
@@ -439,7 +418,7 @@ mod tests {
         let target = fixture.join("elsewhere");
         fs::create_dir_all(&target).unwrap();
         std::os::unix::fs::symlink(&target, fixture.join(".draftsman")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "failure");
         assert_eq!(
             run.envelope.exit_category(),
@@ -459,7 +438,7 @@ mod tests {
     fn a_valid_glossary_with_a_manifest_is_a_success() {
         let fixture = fixture("validate-valid");
         write_glossary(&fixture, "## Term\n\n### Definition\n\nText.\n");
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
         assert!(run.envelope.findings().is_empty());
@@ -472,7 +451,7 @@ mod tests {
             &fixture,
             "## Term\n\n### Definition\n\nT.\n\n### Aliases\n\n- Term\n",
         );
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "failure");
         assert_eq!(
             run.envelope.exit_category(),
@@ -492,7 +471,7 @@ mod tests {
             &fixture,
             "## Term\n\n### Definition\n\nText.\n\n### Aliases\n\n- Alias.\n",
         );
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
         assert_eq!(run.envelope.findings()[0].severity(), "warning");
@@ -501,7 +480,7 @@ mod tests {
     #[test]
     fn a_missing_glossary_with_a_manifest_is_a_validation_failure() {
         let fixture = fixture("validate-missing-glossary");
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "failure");
         assert_eq!(
             run.envelope.exit_category(),
@@ -516,7 +495,7 @@ mod tests {
     fn a_missing_glossary_without_a_manifest_is_the_not_initialised_case() {
         let fixture = unique_dir("validate-missing-no-manifest");
         fs::create_dir_all(fixture.join(".draftsman")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.findings().len(), 1);
         assert_eq!(run.envelope.findings()[0].code(), "NOT_INITIALISED");
@@ -535,7 +514,7 @@ mod tests {
             // Running privileged: the permission edge cannot be exercised.
             return;
         }
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         restore_readable(&manifest);
         assert_eq!(run.envelope.outcome().as_str(), "failure");
         assert_eq!(
@@ -564,7 +543,7 @@ mod tests {
             // Running privileged: the permission edge cannot be exercised.
             return;
         }
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         restore_readable(&glossary);
         assert_eq!(run.envelope.outcome().as_str(), "failure");
         assert_eq!(
@@ -587,7 +566,7 @@ mod tests {
         // not merely unreadable.
         let fixture = fixture("validate-dir-glossary");
         fs::create_dir_all(fixture.join(".draftsman/glossary.md")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "failure");
         assert_eq!(
             run.envelope.exit_category(),
@@ -608,7 +587,7 @@ mod tests {
         let target = fixture.join("real-glossary.md");
         fs::write(&target, "## Term\n\n### Definition\n\nText.\n").unwrap();
         std::os::unix::fs::symlink(&target, fixture.join(".draftsman/glossary.md")).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "failure");
         assert_eq!(
             run.envelope.exit_category(),
@@ -629,7 +608,7 @@ mod tests {
         let fixture = fixture("validate-invalid-manifest");
         fs::write(fixture.join(".draftsman/manifest.json"), b"not json").unwrap();
         write_glossary(&fixture, "## Term\n\n### Definition\n\nText.\n");
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
         assert_eq!(run.envelope.findings().len(), 1);
@@ -647,7 +626,7 @@ mod tests {
             &fixture,
             "## Term\n\n### Definition\n\nText.\n\n## Term\n\n### Definition\n\nText.\n",
         );
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "failure");
         assert_eq!(
             run.envelope.exit_category(),
@@ -663,7 +642,7 @@ mod tests {
         let fixture = fixture("validate-manifest-array");
         fs::write(fixture.join(".draftsman/manifest.json"), b"[]").unwrap();
         write_glossary(&fixture, "## Term\n\n### Definition\n\nText.\n");
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.findings()[0].code(), "INVALID_MANIFEST");
         assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
     }
@@ -679,7 +658,7 @@ mod tests {
         std::os::unix::fs::symlink(&target, fixture.join(".draftsman/glossary.md")).unwrap();
         // The manifest is unparseable too, so both finding kinds coexist.
         fs::write(fixture.join(".draftsman/manifest.json"), b"not json").unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "failure");
         assert_eq!(
             run.envelope.exit_category(),
@@ -692,7 +671,7 @@ mod tests {
     fn the_zero_entry_glossary_is_a_success_with_the_informational_finding() {
         let fixture = fixture("validate-empty");
         write_glossary(&fixture, "");
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.findings().len(), 1);
         assert_eq!(run.envelope.findings()[0].code(), "EMPTY_GLOSSARY");
@@ -710,7 +689,7 @@ mod tests {
             &fixture,
             "## API Gateway\n\n### Definition\n\nThe service that fronts internal HTTP APIs.\n\n### Aliases\n\n- Gateway\n\n### Deprecated\n\n- API Front Door → API Gateway\n\n### Related\n\n- [[Service Mesh]] provides the routing policies.\n\n## Service Mesh\n\n### Definition\n\nThe mesh that governs service-to-service traffic.\n",
         );
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
         assert!(run.envelope.findings().is_empty());
@@ -720,7 +699,7 @@ mod tests {
     fn invalid_encoding_is_a_glossary_error() {
         let fixture = fixture("validate-bad-utf8");
         fs::write(fixture.join(".draftsman/glossary.md"), [0xFF, 0xFE]).unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(
             run.envelope.exit_category(),
             ExitCategory::ValidationFailure
@@ -730,75 +709,10 @@ mod tests {
         assert_eq!(finding.code(), "INVALID_ENCODING");
     }
 
-    // --- Version-gate mappings (§12.2 rules 3–5, §11.7) ---
-
-    /// A stub v0 predecessor validator for the injected registry: the
-    /// shipped v1 registry has no migration-gated versions, so the state's
-    /// command mapping is exercised through registry injection.
-    fn stub_v0_accept(
-        _value: &serde_json::Value,
-    ) -> Result<(), Vec<draftsman_core::manifest::ManifestProblem>> {
-        Ok(())
-    }
-
-    static TEST_REGISTRY: draftsman_core::manifest::ValidatorRegistry =
-        draftsman_core::manifest::ValidatorRegistry {
-            validators: &[(0, stub_v0_accept)],
-        };
-
-    /// Drives the manifest-present body directly with an assessment, so
-    /// states the shipped registry cannot produce are reachable.
-    fn validated_with(
-        fixture: &std::path::Path,
-        assessment: &draftsman_core::manifest::Assessment,
-    ) -> Envelope {
-        body_with_assessment(
-            Context {
-                root: fixture.to_path_buf(),
-                probe: ManifestProbe::Present,
-            },
-            assessment,
-        )
-    }
+    // --- Version-state mappings (§12.2 rules 3–5, §11.7) ---
 
     fn write_manifest_content(fixture: &std::path::Path, content: &str) {
         fs::write(fixture.join(".draftsman/manifest.json"), content).unwrap();
-    }
-
-    #[test]
-    fn validate_ladder_migration_gated_informational() {
-        let fixture = fixture("validate-migration-gated");
-        write_manifest_content(
-            &fixture,
-            serde_json::json!({
-                "schema_version": 0,
-                "initialised": {"state": true, "glossary_schema_version": 1},
-                "generator_version": 1,
-                "glossary_hash": GLOSSARY_HASH,
-                "artefacts": []
-            })
-            .to_string()
-            .as_str(),
-        );
-        let bytes = fs::read(fixture.join(".draftsman/manifest.json")).unwrap();
-        let assessment = draftsman_core::manifest::assess_with_registry(&bytes, &TEST_REGISTRY);
-        assert_eq!(
-            assessment.state,
-            draftsman_core::manifest::ManifestState::MigrationGated {
-                recorded: 0,
-                supported: 1
-            }
-        );
-        // Informational finding; the glossary proceeds: with no glossary
-        // file, the missing-glossary error still applies (the project is
-        // initialised).
-        let envelope = validated_with(&fixture, &assessment);
-        let findings = envelope.findings();
-        assert_eq!(findings.len(), 2);
-        assert_eq!(findings[0].severity(), "info");
-        assert_eq!(findings[0].code(), "MIGRATION_GATED");
-        assert_eq!(findings[1].code(), "MISSING_GLOSSARY");
-        assert_eq!(envelope.exit_category(), ExitCategory::ValidationFailure);
     }
 
     #[test]
@@ -820,7 +734,7 @@ mod tests {
             .as_str(),
         );
         write_glossary(&fixture, "## Term\n\n### Definition\n\nText.\n");
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
         assert!(run.envelope.findings().is_empty());
@@ -842,7 +756,7 @@ mod tests {
             .as_str(),
         );
         write_glossary(&fixture, "## Term\n\n### Definition\n\nText.\n");
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
         let findings = run.envelope.findings();
@@ -852,7 +766,7 @@ mod tests {
     }
 
     #[test]
-    fn validate_unknown_older_schema_warning_never_fails() {
+    fn validate_older_schema_informational_never_fails() {
         let fixture = fixture("validate-unknown-older");
         write_manifest_content(
             &fixture,
@@ -867,11 +781,11 @@ mod tests {
             .as_str(),
         );
         write_glossary(&fixture, "## Term\n\n### Definition\n\nText.\n");
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].severity(), "warning");
+        assert_eq!(findings[0].severity(), "info");
         assert_eq!(findings[0].code(), "UNKNOWN_SCHEMA_VERSION");
     }
 
@@ -884,7 +798,7 @@ mod tests {
         let fixture = unique_dir("validate-invalid-no-glossary");
         fs::create_dir_all(fixture.join(".draftsman")).unwrap();
         fs::write(fixture.join(".draftsman/manifest.json"), b"{}\n").unwrap();
-        let run = run(fixture.as_os_str(), None);
+        let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 1);

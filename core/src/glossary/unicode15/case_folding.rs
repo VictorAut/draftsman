@@ -1,6 +1,5 @@
-//! Generated from CaseFolding.txt (Unicode 15.0.0) by
-//! `gen_unicode_tables.py`. Do not edit by hand: regenerate under the
-//! version-lock rule instead (the pin-assertion test on
+//! The CaseFolding table for Unicode 15.0.0, version-locked. Do not edit
+//! by hand: the version-lock rule applies (the pin-assertion test on
 //! `UNICODE_VERSION` forces the tables to match the NFC crate's Unicode
 //! version).
 

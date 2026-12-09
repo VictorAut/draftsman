@@ -26,13 +26,26 @@ or add it to the project's `opencode.json`:
 }
 ```
 
-For evaluating an unpublished build, a local-directory entry points at the package directory (the directory containing its `package.json`):
+For evaluating an unpublished build, build the core and assemble the package,
+then point a local-directory entry at the assembled directory (the directory
+containing the assembled package's `package.json`):
+
+```sh
+sh scripts/build-release.sh
+sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
+```
 
 ```jsonc
 {
-  "plugins": ["./adapters/opencode"]
+  "plugins": ["./adapters/opencode/dist"]
 }
 ```
+
+The assembly takes the core as a build input: `--core-bin` names the built
+executable and the assembly copies it into the package; without it the
+assembly fails. The assembly also needs the repository checkout. Installing
+the package from a git URL is not supported, because nothing assembles the
+package on a consumer machine; install it from npm instead.
 
 ## Verify
 

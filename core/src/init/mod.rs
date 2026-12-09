@@ -1,57 +1,50 @@
 //! The internal initialisation engine (§8.4, §6.6): the refusal ladder,
-//! the standard-input transport, candidate-glossary validation, the staged
+//! the staged input files, candidate-glossary validation, the staged
 //! manifest-last write sequence and the outcome composition.
 //!
 //! The engine is a library surface: it performs no rendering and no
-//! prelude — the command wiring resolves the project root and the
-//! compatibility handshake, hands the canonical root and the standard
-//! input to [`run`], and maps the returned findings and exit category onto
-//! the Appendix B envelope. Nothing is written before every refusal check
-//! and every transport and candidate-validation check has passed.
+//! prelude — the command wiring resolves the project root, hands the
+//! canonical root and the two input paths to [`run`], and maps the returned
+//! findings and exit category onto the Appendix B envelope. Nothing is
+//! written before every refusal check, every input read and every
+//! candidate-validation check has passed.
 //!
-//! Exit mapping (§8.4, §11.5): the refusal findings exit as an invocation
-//! failure; the transport and candidate-validation findings exit as a
-//! **validation failure** regardless of their invocation domain — an
-//! architecture-stated domain-to-category override of the same kind as the
-//! §11.5 pinned edges; staged-write and rollback failures exit as an
-//! operational failure.
+//! Exit mapping (§8.4, §11.5): the refusal findings and an invalid input
+//! path exit as an invocation failure; a non-regular or unreadable input
+//! exits as an operational failure; the governance-content and
+//! candidate-validation findings exit as a **validation failure** regardless
+//! of their invocation domain — an architecture-stated domain-to-category
+//! override of the same kind as the §11.5 pinned edges; staged-write and
+//! rollback failures exit as an operational failure.
 
+pub mod inputs;
 pub mod manifest_init;
 pub mod refusals;
-pub mod transport;
 pub mod write;
 
-use std::io;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use crate::glossary::{GlossaryFinding, GlossarySeverity, validate_glossary};
 
-use crate::envelope::{Finding, domain, severity};
+use crate::envelope::{Finding, domain};
 use crate::exit::ExitCategory;
 use crate::init::refusals::{Classification, DirState};
-use crate::init::transport::{Stream2Error, TransportError};
-
-pub use write::FailurePoint;
 
 /// The parameters of one initialisation run. The command wiring constructs
-/// these from the resolved prelude context; the trailing-read budget is a
-/// constant there and injectable here.
+/// these from the resolved prelude context.
 pub struct InitParams {
     /// The canonicalised project root.
     pub root: PathBuf,
-    /// The standard-input source of the two framed streams.
-    pub stdin: Box<dyn io::Read + Send>,
+    /// The staged candidate glossary path.
+    pub glossary_path: PathBuf,
+    /// The staged governance content path.
+    pub governance_path: PathBuf,
     /// The override parameter (§8.4): permits overwriting pre-existing
     /// canonical files, never the valid-initialised-manifest refusal.
     pub override_: bool,
-    /// The retention parameter (§8.4): stream 2 is the retained
+    /// The retention parameter (§8.4): the governance input is the retained
     /// governance content.
     pub retention: bool,
-    /// The budget of the advisory trailing read.
-    pub trailing_budget: Duration,
-    /// The injected write-phase failure point (production: none).
-    pub failure_point: FailurePoint,
 }
 
 /// What one initialisation run produced: the findings in emission order
@@ -62,21 +55,22 @@ pub struct InitOutcome {
     pub exit: ExitCategory,
 }
 
-/// Runs the initialisation ladder (§8.4): the refusal checks, the
-/// transport, the candidate validation, the staged writes — aborting at
-/// the first failing step, with nothing written before the write phase.
+/// Runs the initialisation ladder (§8.4): the refusal checks, the two input
+/// reads, the governance-content check, candidate validation and the staged
+/// writes — aborting at the first failing step, with nothing written before
+/// the write phase.
 pub fn run(params: InitParams) -> InitOutcome {
     let InitParams {
         root,
-        stdin,
+        glossary_path,
+        governance_path,
         override_,
         retention,
-        trailing_budget,
-        failure_point,
     } = params;
 
     // The refusal ladder: parameter validation, the regular-file probe,
-    // the manifest assessment and the exists classification.
+    // the manifest assessment and the exists classification. No input file
+    // is resolved or read before every refusal has been classified.
     let probe = match refusals::classify(&root, override_, retention) {
         Err(findings) => {
             return InitOutcome {
@@ -94,22 +88,36 @@ pub fn run(params: InitParams) -> InitOutcome {
     };
     let pre_existing = probe.pre_existing();
 
-    // The transport: frames, size cap and the stream-2 marker (or
-    // retention non-empty) check — completed before candidate validation
-    // begins and before any file is written.
-    let (glossary_bytes, governance_bytes) =
-        match transport::read_framed_pair(stdin, trailing_budget) {
-            Ok((glossary, governance)) => (glossary, governance),
-            Err(error) => {
-                return InitOutcome {
-                    findings: vec![transport_finding(&error)],
-                    exit: ExitCategory::ValidationFailure,
-                };
-            }
-        };
-    if let Err(error) = transport::check_stream2(&governance_bytes, retention) {
+    // The input files: resolve, validate and read the candidate glossary,
+    // then the governance content. The first failure wins.
+    let glossary_bytes = match inputs::read_input(&root, &glossary_path, "--glossary-file") {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            let exit = error.exit_category();
+            return InitOutcome {
+                findings: vec![error.into_finding()],
+                exit,
+            };
+        }
+    };
+    let governance_bytes = match inputs::read_input(&root, &governance_path, "--governance-file") {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            let exit = error.exit_category();
+            return InitOutcome {
+                findings: vec![error.into_finding()],
+                exit,
+            };
+        }
+    };
+
+    // The governance-content check (§8.4): the marker prefix on the
+    // replacement path, the non-empty check on the retention path. A content
+    // defect is an invocation-domain finding exiting as a validation
+    // failure.
+    if let Err(error) = inputs::check_governance(&governance_bytes, retention) {
         return InitOutcome {
-            findings: vec![stream2_finding(&error)],
+            findings: vec![inputs::governance_finding(error)],
             exit: ExitCategory::ValidationFailure,
         };
     }
@@ -143,7 +151,6 @@ pub fn run(params: InitParams) -> InitOutcome {
         pre_existing,
         override_,
         draftsman_dir_present,
-        failure_point,
     );
     findings.extend(report.findings);
     let exit = if report.committed {
@@ -152,52 +159,6 @@ pub fn run(params: InitParams) -> InitOutcome {
         ExitCategory::OperationalFailure
     };
     InitOutcome { findings, exit }
-}
-
-/// The finding for a transport defect (§8.4): an `invocation`-domain error
-/// naming the stream and the defect, exiting as a validation failure.
-fn transport_finding(error: &TransportError) -> Finding {
-    let (code, message) = match error {
-        TransportError::PrematureEnd { stream } => (
-            crate::codes::MALFORMED_FRAME,
-            format!("{}: premature end of stream", stream.description()),
-        ),
-        TransportError::CountLine { stream } => (
-            crate::codes::MALFORMED_FRAME,
-            format!(
-                "{}: the count line is not a decimal digit run terminated by a newline",
-                stream.description()
-            ),
-        ),
-        TransportError::SizeExceeded { stream } => (
-            crate::codes::TRANSPORT_SIZE_EXCEEDED,
-            format!(
-                "{}: the declared byte count exceeds the transport cap",
-                stream.description()
-            ),
-        ),
-        TransportError::TrailingData => (
-            crate::codes::MALFORMED_FRAME,
-            "data was immediately available after the second stream's declared bytes".to_string(),
-        ),
-    };
-    Finding::new(domain::INVOCATION, severity::ERROR, code, message)
-}
-
-/// The finding for a stream-2 content defect (§8.4): the marker check on
-/// the replacement path, the non-empty check on the retention path.
-fn stream2_finding(error: &Stream2Error) -> Finding {
-    let (code, message) = match error {
-        Stream2Error::MarkerMissing => (
-            crate::codes::GOVERNANCE_MARKER_MISSING,
-            "the governance content does not begin with the governance-template marker",
-        ),
-        Stream2Error::EmptyStream => (
-            crate::codes::EMPTY_GOVERNANCE_STREAM,
-            "the governance content stream is empty on the retention path",
-        ),
-    };
-    Finding::new(domain::INVOCATION, severity::ERROR, code, message)
 }
 
 /// Converts a glossary-engine finding into the Appendix B envelope type
@@ -240,33 +201,37 @@ mod tests {
     const GLOSSARY: &[u8] = b"## Term\n\n### Definition\n\nText.\n";
     const GOVERNANCE: &[u8] = b"<!-- draftsman:governance-template v1 -->\n\nGovernance.\n";
 
-    fn framed(bytes: &[u8]) -> Vec<u8> {
-        let mut framed = format!("{}\n", bytes.len()).into_bytes();
-        framed.extend_from_slice(bytes);
-        framed
+    /// Stages the two inputs under the §12.5 staging convention and returns
+    /// their paths.
+    fn stage(root: &Path, glossary: &[u8], governance: &[u8]) -> (PathBuf, PathBuf) {
+        let dir = root.join(".draftsman-staging/agent");
+        fs::create_dir_all(&dir).unwrap();
+        let glossary_path = dir.join("glossary.md");
+        let governance_path = dir.join("governance.md");
+        fs::write(&glossary_path, glossary).unwrap();
+        fs::write(&governance_path, governance).unwrap();
+        (glossary_path, governance_path)
     }
 
-    fn params(root: &Path, payload: Vec<u8>) -> InitParams {
+    fn params(root: &Path, glossary_path: PathBuf, governance_path: PathBuf) -> InitParams {
         InitParams {
             root: root.to_path_buf(),
-            stdin: Box::new(io::Cursor::new(payload)),
+            glossary_path,
+            governance_path,
             override_: false,
             retention: false,
-            trailing_budget: Duration::from_millis(50),
-            failure_point: FailurePoint::None,
         }
     }
 
-    fn happy_payload() -> Vec<u8> {
-        let mut payload = framed(GLOSSARY);
-        payload.extend_from_slice(&framed(GOVERNANCE));
-        payload
+    fn staged_params(root: &Path) -> InitParams {
+        let (glossary_path, governance_path) = stage(root, GLOSSARY, GOVERNANCE);
+        params(root, glossary_path, governance_path)
     }
 
     #[test]
     fn a_fresh_project_initialises_with_the_handed_content() {
         let fixture = unique_dir("fresh");
-        let outcome = run(params(&fixture, happy_payload()));
+        let outcome = run(staged_params(&fixture));
         assert_eq!(outcome.exit, ExitCategory::Success, "{outcome:?}");
         assert!(outcome.findings.is_empty(), "{outcome:?}");
         assert_eq!(
@@ -285,31 +250,33 @@ mod tests {
     }
 
     #[test]
-    fn transport_invocation_findings_exit_validation_failure() {
-        // The pinned §8.4 mapping: the invocation-domain transport findings
-        // exit as a validation failure, not the default invocation
+    fn governance_content_findings_exit_validation_failure() {
+        // The pinned §8.4 mapping: the invocation-domain governance-content
+        // finding exits as a validation failure, not the default invocation
         // mapping.
         let fixture = unique_dir("pinned-mapping");
-        let outcome = run(params(&fixture, b"no framing".to_vec()));
+        let (glossary_path, governance_path) = stage(&fixture, GLOSSARY, b"no marker here");
+        let outcome = run(params(&fixture, glossary_path, governance_path));
         assert_eq!(outcome.exit, ExitCategory::ValidationFailure);
         assert_eq!(outcome.findings[0].domain(), "invocation");
-        assert_eq!(outcome.findings[0].code(), "MALFORMED_FRAME");
+        assert_eq!(outcome.findings[0].code(), "GOVERNANCE_MARKER_MISSING");
         // Nothing was written.
         assert!(!fixture.join(".draftsman").exists());
         cleanup(&fixture);
     }
 
     #[test]
-    fn transport_checks_precede_candidate_validation() {
-        // A malformed frame on stream 2 with an also invalid glossary: the
-        // transport defect dominates the report.
+    fn an_input_defect_precedes_candidate_validation() {
+        // A missing governance input with an also invalid candidate glossary:
+        // the input defect dominates the report.
         let fixture = unique_dir("precedence");
-        let mut payload = framed(&[0xFF, 0xFE]); // invalid encoding, would fail validation
-        payload.extend_from_slice(b"x\n"); // malformed count line on stream 2
-        let outcome = run(params(&fixture, payload));
-        assert_eq!(outcome.exit, ExitCategory::ValidationFailure);
+        let invalid = fixture.join("invalid-glossary.md");
+        fs::write(&invalid, [0xFF, 0xFE]).unwrap();
+        let missing = fixture.join("absent-governance.md");
+        let outcome = run(params(&fixture, invalid, missing));
+        assert_eq!(outcome.exit, ExitCategory::OperationalFailure);
         assert_eq!(outcome.findings.len(), 1);
-        assert_eq!(outcome.findings[0].code(), "MALFORMED_FRAME");
+        assert_eq!(outcome.findings[0].code(), "INIT_INPUT_UNREADABLE");
         cleanup(&fixture);
     }
 
@@ -323,9 +290,8 @@ mod tests {
             ),
         ] {
             let fixture = unique_dir("invalid-candidate");
-            let mut payload = framed(candidate);
-            payload.extend_from_slice(&framed(GOVERNANCE));
-            let outcome = run(params(&fixture, payload));
+            let (glossary_path, governance_path) = stage(&fixture, candidate, GOVERNANCE);
+            let outcome = run(params(&fixture, glossary_path, governance_path));
             assert_eq!(outcome.exit, ExitCategory::ValidationFailure, "{code}");
             assert!(
                 outcome
@@ -345,9 +311,8 @@ mod tests {
         // The declared-empty packaged skeleton: a zero-entry glossary is
         // the informational `EMPTY_GLOSSARY` case, never a failure.
         let fixture = unique_dir("empty-glossary");
-        let mut payload = framed(b"");
-        payload.extend_from_slice(&framed(GOVERNANCE));
-        let outcome = run(params(&fixture, payload));
+        let (glossary_path, governance_path) = stage(&fixture, b"", GOVERNANCE);
+        let outcome = run(params(&fixture, glossary_path, governance_path));
         assert_eq!(outcome.exit, ExitCategory::Success, "{outcome:?}");
         assert!(
             outcome
@@ -368,9 +333,9 @@ mod tests {
             b"user-approved governance content",
         )
         .unwrap();
-        let mut payload = framed(GLOSSARY);
-        payload.extend_from_slice(&framed(b"retained governance bytes"));
-        let mut init_params = params(&fixture, payload);
+        let (glossary_path, governance_path) =
+            stage(&fixture, GLOSSARY, b"retained governance bytes");
+        let mut init_params = params(&fixture, glossary_path, governance_path);
         init_params.override_ = true;
         init_params.retention = true;
         let outcome = run(init_params);
@@ -385,37 +350,21 @@ mod tests {
     #[test]
     fn override_on_a_fresh_project_behaves_like_plain_initialisation() {
         let fixture = unique_dir("override-fresh");
-        let mut init_params = params(&fixture, happy_payload());
+        let mut init_params = staged_params(&fixture);
         init_params.override_ = true;
         let outcome = run(init_params);
         assert_eq!(outcome.exit, ExitCategory::Success, "{outcome:?}");
         assert!(outcome.findings.is_empty(), "{outcome:?}");
         assert!(fixture.join(refusals::MANIFEST_RELATIVE).exists());
         // No staging was engaged: nothing pre-existed.
-        assert!(!fixture.join(".draftsman-staging").exists());
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn the_manifest_is_the_last_write() {
-        // A failure after the governance write leaves no manifest: the
-        // canonical files are rolled back and the commit point was never
-        // reached.
-        let fixture = unique_dir("manifest-last");
-        let mut init_params = params(&fixture, happy_payload());
-        init_params.failure_point = FailurePoint::AfterGovernanceWrite;
-        let outcome = run(init_params);
-        assert_eq!(outcome.exit, ExitCategory::OperationalFailure);
-        assert!(!fixture.join(refusals::MANIFEST_RELATIVE).exists());
-        assert!(!fixture.join(refusals::GOVERNANCE_RELATIVE).exists());
-        assert!(!fixture.join(refusals::GLOSSARY_RELATIVE).exists());
+        assert!(!fixture.join(".draftsman-staging/core").exists());
         cleanup(&fixture);
     }
 
     #[test]
     fn refusal_findings_exit_invocation_failure() {
         let fixture = unique_dir("refusal-exit");
-        let mut init_params = params(&fixture, happy_payload());
+        let mut init_params = staged_params(&fixture);
         init_params.retention = true;
         let outcome = run(init_params);
         assert_eq!(outcome.exit, ExitCategory::InvocationFailure);
@@ -424,10 +373,47 @@ mod tests {
     }
 
     #[test]
+    fn refusals_precede_the_input_reads() {
+        // A pre-existing canonical file refuses without resolving or
+        // reading either input path: the input paths do not exist.
+        let fixture = unique_dir("refusals-first");
+        fs::create_dir_all(fixture.join(".draftsman")).unwrap();
+        fs::write(fixture.join(refusals::GLOSSARY_RELATIVE), b"pre-existing").unwrap();
+        let missing_glossary = fixture.join("absent-glossary.md");
+        let missing_governance = fixture.join("absent-governance.md");
+        let outcome = run(params(&fixture, missing_glossary, missing_governance));
+        assert_eq!(outcome.exit, ExitCategory::InvocationFailure);
+        assert_eq!(outcome.findings.len(), 1);
+        assert_eq!(outcome.findings[0].code(), "ALREADY_EXISTS");
+        cleanup(&fixture);
+    }
+
+    #[test]
+    fn input_path_violations_exit_invocation_failure() {
+        let fixture = unique_dir("input-path");
+        fs::create_dir_all(fixture.join(".draftsman")).unwrap();
+        fs::write(fixture.join(".draftsman/input.md"), GLOSSARY).unwrap();
+        let governance_path = stage_governance(&fixture, GOVERNANCE);
+        let glossary_path = fixture.join(".draftsman/input.md");
+        let outcome = run(params(&fixture, glossary_path, governance_path));
+        assert_eq!(outcome.exit, ExitCategory::InvocationFailure);
+        assert_eq!(outcome.findings[0].code(), "INIT_INPUT_PATH_INVALID");
+        cleanup(&fixture);
+    }
+
+    fn stage_governance(root: &Path, governance: &[u8]) -> PathBuf {
+        let dir = root.join(".draftsman-staging/agent");
+        fs::create_dir_all(&dir).unwrap();
+        let governance_path = dir.join("governance.md");
+        fs::write(&governance_path, governance).unwrap();
+        governance_path
+    }
+
+    #[test]
     fn filesystem_findings_of_the_refusal_ladder_exit_operational_failure() {
         let fixture = unique_dir("probe-failure");
         fs::create_dir_all(fixture.join(refusals::GLOSSARY_RELATIVE)).unwrap();
-        let outcome = run(params(&fixture, happy_payload()));
+        let outcome = run(staged_params(&fixture));
         assert_eq!(outcome.exit, ExitCategory::OperationalFailure);
         assert_eq!(outcome.findings[0].code(), "NON_REGULAR_CANONICAL_PATH");
         assert!(!fixture.join(refusals::MANIFEST_RELATIVE).exists());

@@ -1,10 +1,10 @@
-//! The `generate` command body (architecture §11.8 steps 1–3, §11.5,
-//! §16.4): the regular-file checks, the manifest ladder with the
-//! precondition gates, the glossary validation, the Vale scoping and the
-//! generation engine, with the findings assembled into the Appendix B
-//! envelope.
+//! The `generate` command body (architecture §11.8, §11.5, §16.4): the
+//! regular-file checks, the manifest ladder with the precondition gates, the
+//! glossary validation, and the manifest generation-record refresh, with the
+//! findings assembled into the Appendix B envelope. The run produces no
+//! artefacts and writes no file other than the manifest.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use draftsman_core::glossary::{GlossaryFinding, codes, validate_glossary};
 use draftsman_core::manifest::{Assessment, ManifestState, MutationGate};
@@ -16,22 +16,14 @@ use crate::commands::{
 };
 use crate::envelope::{Envelope, Finding, Generation, domain, severity};
 use crate::exit::ExitCategory;
-use crate::generate::engine::{EngineInput, EngineReport, GenerateParams};
-use crate::generate::rules::ValeRuleProvider;
-use crate::generate::write::FailurePoint;
-use crate::handshake::ContractRange;
+use crate::generate::manifest_write::{build_updated_manifest, write_if_changed};
 
-pub fn run(
-    raw_root: &std::ffi::OsStr,
-    range: Option<ContractRange>,
-    vale_styles_path: Option<PathBuf>,
-    vale_discontinue: bool,
-) -> Run {
-    let context = match prelude("generate", raw_root, range) {
+pub fn run(raw_root: &std::ffi::OsStr) -> Run {
+    let context = match prelude("generate", raw_root) {
         Ok(context) => context,
         Err(envelope) => return human(&envelope),
     };
-    human(&body(context, vale_styles_path, vale_discontinue))
+    human(&body(context))
 }
 
 /// The three-way lstat classification of one canonical file path (§11.5
@@ -53,7 +45,7 @@ fn probe_path(path: &Path) -> PathState {
     }
 }
 
-fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: bool) -> Envelope {
+fn body(context: Context) -> Envelope {
     let root = context.root.clone();
     let draftsman = root.join(".draftsman");
     let manifest_path = draftsman.join("manifest.json");
@@ -70,7 +62,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![Finding::new(
                     domain::FILESYSTEM,
                     severity::ERROR,
@@ -87,7 +78,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![non_regular_canonical_path_finding(&draftsman)],
             );
         }
@@ -103,7 +93,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![finding],
             );
         }
@@ -112,7 +101,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![non_regular_manifest_finding(&manifest_path)],
             );
         }
@@ -121,7 +109,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![unreadable_manifest_finding(&manifest_path)],
             );
         }
@@ -131,7 +118,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                     "generate",
                     Some(root),
                     ExitCategory::OperationalFailure,
-                    true,
                     vec![unreadable_manifest_finding(&manifest_path)],
                 );
             }
@@ -148,7 +134,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![non_regular_canonical_path_finding(&glossary_path)],
             );
         }
@@ -157,7 +142,6 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![Finding::new(
                     domain::FILESYSTEM,
                     severity::ERROR,
@@ -170,25 +154,16 @@ fn body(context: Context, vale_styles_path: Option<PathBuf>, vale_discontinue: b
     }
 
     let assessment = draftsman_core::manifest::assess(&manifest_bytes);
-    body_with_assessment(
-        context,
-        &assessment,
-        &manifest_bytes,
-        vale_styles_path,
-        vale_discontinue,
-    )
+    body_with_assessment(context, &assessment, &manifest_bytes, &manifest_path)
 }
 
-/// The manifest-present body, driven by an assessment. This is the seam
-/// the version-gate mappings are tested through: the caller supplies the
-/// assessment, so states the shipped registry cannot produce
-/// (migration-gated) are reachable in tests.
+/// The manifest-present body, driven by an assessment. The caller supplies
+/// the assessment.
 fn body_with_assessment(
     context: Context,
     assessment: &Assessment,
     manifest_bytes: &[u8],
-    vale_styles_path: Option<PathBuf>,
-    vale_discontinue: bool,
+    manifest_path: &Path,
 ) -> Envelope {
     let root = context.root.clone();
     let glossary_path = root.join(".draftsman").join("glossary.md");
@@ -196,7 +171,7 @@ fn body_with_assessment(
     // The manifest ladder (§11.5 edge 3's precondition gates take
     // precedence over the no-manifest mapping; the invalidity states are
     // validation failures, not gates).
-    let document = match &assessment.state {
+    match &assessment.state {
         ManifestState::NewerSchema {
             recorded,
             supported,
@@ -206,18 +181,6 @@ fn body_with_assessment(
                 commands_codes::SCHEMA_VERSION_NEWER,
                 format!(
                     "the manifest's schema version {recorded} is newer than this core's supported version {supported}; generation is refused"
-                ),
-            );
-        }
-        ManifestState::MigrationGated {
-            recorded,
-            supported,
-        } => {
-            return gate_envelope(
-                &root,
-                commands_codes::MIGRATION_GATED,
-                format!(
-                    "the manifest's schema version {recorded} is older than this core's supported version {supported}; mutations are gated behind the approved migration"
                 ),
             );
         }
@@ -236,7 +199,6 @@ fn body_with_assessment(
                     ),
                 );
             }
-            assessment.document().expect("valid manifest").clone()
         }
         ManifestState::NotAnObject => {
             return invalid_manifest_envelope(
@@ -263,7 +225,7 @@ fn body_with_assessment(
         // The probe classified the manifest as present; the ladder handles
         // the absent and I/O states before the assessment.
         ManifestState::Absent | ManifestState::Unreadable => unreachable!("probe handled above"),
-    };
+    }
 
     // The glossary (§11.8 step 3, §16.4): the run has written nothing at
     // this point; an invalid glossary stops before any write.
@@ -273,7 +235,6 @@ fn body_with_assessment(
                 "generate",
                 Some(root),
                 ExitCategory::ValidationFailure,
-                true,
                 vec![Finding::new(
                     domain::GLOSSARY,
                     severity::ERROR,
@@ -290,7 +251,6 @@ fn body_with_assessment(
                 "generate",
                 Some(root),
                 ExitCategory::OperationalFailure,
-                true,
                 vec![Finding::new(
                     domain::FILESYSTEM,
                     severity::ERROR,
@@ -308,36 +268,52 @@ fn body_with_assessment(
             .iter()
             .any(|finding| finding.severity() == severity::ERROR)
     {
-        // Invalid glossary: no existing artefact is touched (§16.4).
+        // Invalid glossary: nothing is written (§16.4).
         return failure_envelope(
             "generate",
             Some(root),
             ExitCategory::ValidationFailure,
-            true,
             findings,
         );
     }
-    let glossary = glossary.expect("the glossary validated");
 
-    // The generation engine (§11.8 steps 4–11).
+    // The generation-record refresh (§11.8 steps 4–5): clone the original
+    // manifest and update only `glossary_hash` and `generator_version`.
     let manifest_value: serde_json::Value =
         serde_json::from_slice(manifest_bytes).expect("a valid manifest parses");
-    let params = GenerateParams {
-        root: root.clone(),
-        vale_styles_path,
-        vale_discontinue,
-    };
-    let report = crate::generate::engine::run(EngineInput {
-        params: &params,
-        provider: &ValeRuleProvider,
-        manifest: &manifest_value,
-        manifest_bytes,
-        document: &document,
-        glossary: &glossary,
-        glossary_hash: &draftsman_core::manifest::sha256_hex(&glossary_bytes),
-        failure: FailurePoint::None,
-    });
-    envelope_for(&root, report)
+    let updated = build_updated_manifest(
+        &manifest_value,
+        &draftsman_core::manifest::sha256_hex(&glossary_bytes),
+        draftsman_core::manifest::CORE_CONTRACT_VERSION,
+    );
+    if let Err(error) = write_if_changed(manifest_path, manifest_bytes, &updated) {
+        return failure_envelope(
+            "generate",
+            Some(root),
+            ExitCategory::OperationalFailure,
+            vec![Finding::new(
+                domain::FILESYSTEM,
+                severity::ERROR,
+                commands_codes::FILESYSTEM_ERROR,
+                format!(
+                    "the manifest cannot be written: {}: {error}",
+                    manifest_path.display()
+                ),
+            )],
+        );
+    }
+
+    // §11.8 step 6: no artefacts; the generation record carries the
+    // contract version only.
+    Envelope::success(
+        "generate",
+        Some(root.to_string_lossy().into_owned()),
+        findings,
+    )
+    .with_artefacts(Vec::new())
+    .with_generation(Generation::new(
+        draftsman_core::manifest::CORE_CONTRACT_VERSION as u64,
+    ))
 }
 
 /// The precondition-gate envelope (§11.5 edge 3): an `invocation_failure`
@@ -348,7 +324,6 @@ fn gate_envelope(root: &Path, code: &str, message: String) -> Envelope {
         "generate",
         Some(root.to_path_buf()),
         ExitCategory::InvocationFailure,
-        true,
         vec![Finding::new(
             domain::MANIFEST,
             severity::ERROR,
@@ -365,7 +340,6 @@ fn invalid_manifest_envelope(root: &Path, message: String) -> Envelope {
         "generate",
         Some(root.to_path_buf()),
         ExitCategory::ValidationFailure,
-        true,
         vec![Finding::new(
             domain::MANIFEST,
             severity::ERROR,
@@ -373,49 +347,6 @@ fn invalid_manifest_envelope(root: &Path, message: String) -> Envelope {
             message,
         )],
     )
-}
-
-/// Assembles the envelope for a completed engine run (Appendix B.1/B.3):
-/// the findings in emission order, the artefact entries sorted by path,
-/// and the `generation` object with the `styles_path` presence rule.
-fn envelope_for(root: &Path, report: EngineReport) -> Envelope {
-    let root_text = root.to_string_lossy().into_owned();
-    let failed = report
-        .findings
-        .iter()
-        .any(|finding| finding.severity() == severity::ERROR);
-    let mut envelope = if failed {
-        Envelope::failure(
-            "generate",
-            Some(root_text),
-            exit_category_for(&report.findings),
-            report.findings,
-        )
-    } else {
-        Envelope::success("generate", Some(root_text), report.findings)
-    };
-    envelope = envelope.with_artefacts(report.artefacts).with_generation(
-        Generation::new(crate::handshake::CORE_CONTRACT_VERSION)
-            .with_styles_path(report.styles_path),
-    );
-    envelope
-}
-
-/// The exit category from the findings (§11.5's domain mapping for
-/// error-severity findings).
-fn exit_category_for(findings: &[Finding]) -> ExitCategory {
-    let error_with_domain = |domain_name: &str| {
-        findings
-            .iter()
-            .any(|f| f.severity() == severity::ERROR && f.domain() == domain_name)
-    };
-    if error_with_domain(domain::MANIFEST) || error_with_domain(domain::GLOSSARY) {
-        ExitCategory::ValidationFailure
-    } else if error_with_domain(domain::INVOCATION) {
-        ExitCategory::InvocationFailure
-    } else {
-        ExitCategory::OperationalFailure
-    }
 }
 
 /// Converts a glossary-engine finding into the Appendix B envelope type
@@ -435,13 +366,13 @@ fn convert_finding(finding: &GlossaryFinding) -> Finding {
 mod tests {
     use super::*;
     use crate::commands::tests::unique_dir;
-    use draftsman_core::manifest::{ValidatorRegistry, assess_with_registry};
     use serde_json::json;
     use std::fs;
+    use std::path::PathBuf;
 
     const GLOSSARY: &str = "## Term\n\n### Definition\n\nText.\n";
 
-    fn fixture(label: &str) -> std::path::PathBuf {
+    fn fixture(label: &str) -> PathBuf {
         let dir = unique_dir(label);
         fs::create_dir_all(dir.join(".draftsman")).unwrap();
         fs::write(dir.join(".draftsman/glossary.md"), GLOSSARY).unwrap();
@@ -457,7 +388,7 @@ mod tests {
     }
 
     fn run_with(root: &std::path::Path) -> Run {
-        run(root.as_os_str(), None, None, false)
+        run(root.as_os_str())
     }
 
     #[test]
@@ -479,8 +410,7 @@ mod tests {
         // object with the generator version only.
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["artefacts"], serde_json::json!([]));
-        assert_eq!(value["generation"]["generator_version"], 1);
-        assert!(value["generation"].get("styles_path").is_none());
+        assert_eq!(value["generation"]["generator_version"], 6);
         cleanup(&fixture);
     }
 
@@ -520,7 +450,7 @@ mod tests {
         let manifest = json!({
             "schema_version": 1,
             "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 2,
+            "generator_version": 7,
             "glossary_hash": draftsman_core::manifest::sha256_hex(GLOSSARY.as_bytes()),
             "artefacts": [],
         });
@@ -538,151 +468,6 @@ mod tests {
         assert_eq!(finding.code(), "GENERATOR_VERSION_MISMATCH");
         assert_eq!(finding.severity(), "error");
         cleanup(&fixture);
-    }
-
-    /// A stub v0 predecessor validator for the injected registry: the
-    /// shipped v1 registry has no migration-gated versions, so the state's
-    /// command mapping is exercised through registry injection.
-    fn stub_v0_accept(
-        _value: &serde_json::Value,
-    ) -> Result<(), Vec<draftsman_core::manifest::ManifestProblem>> {
-        Ok(())
-    }
-
-    static TEST_REGISTRY: ValidatorRegistry = ValidatorRegistry {
-        validators: &[(0, stub_v0_accept)],
-    };
-
-    #[test]
-    fn ladder_migration_gated_invocation_failure() {
-        // The migration-gated row is mapped through the same seam the
-        // shipped registry cannot produce: the assessment is injected.
-        let fixture = fixture("generate-migration-gated");
-        let manifest = json!({
-            "schema_version": 0,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": draftsman_core::manifest::sha256_hex(GLOSSARY.as_bytes()),
-            "artefacts": [],
-        });
-        let bytes = manifest.to_string().into_bytes();
-        fs::write(fixture.join(".draftsman/manifest.json"), &bytes).unwrap();
-        let assessment = assess_with_registry(&bytes, &TEST_REGISTRY);
-        assert!(matches!(
-            assessment.state,
-            ManifestState::MigrationGated { .. }
-        ));
-        let context = Context {
-            root: fixture.clone(),
-            probe: ManifestProbe::Present,
-        };
-        let envelope = body_with_assessment(context, &assessment, &bytes, None, false);
-        assert_eq!(envelope.exit_category(), ExitCategory::InvocationFailure);
-        let finding = &envelope.findings()[0];
-        assert_eq!(finding.code(), "MIGRATION_GATED");
-        assert_eq!(finding.severity(), "error");
-        cleanup(&fixture);
-    }
-
-    /// The two sides of the migration exemption (§11.5 edge 3, §15.3) in
-    /// one fixture pair: the same migration-gated manifest is refused by
-    /// generate's edge-3 gate and performed by `migrate`, which is the
-    /// resolving operation. The migration runs through the engine API's
-    /// injection seam with a test registry and step registered test-side
-    /// only.
-    #[test]
-    fn migration_gated_manifest_proceeds_on_migrate_and_is_gated_on_generate() {
-        use draftsman_core::migrate::{
-            self as migrate_engine, CanonicalFile, MigrateDeps, MigrateParams, MigrationInput,
-            MigrationOutput, MigrationStep, TransformError,
-        };
-
-        fn migrate_transform(input: &MigrationInput) -> Result<MigrationOutput, TransformError> {
-            let files = input
-                .files
-                .iter()
-                .map(|(file, bytes)| {
-                    let text = String::from_utf8(bytes.clone())
-                        .map_err(|_| TransformError::new("not UTF-8"))?;
-                    Ok((*file, text.replace("Text.", "Migrated.").into_bytes()))
-                })
-                .collect::<Result<Vec<_>, TransformError>>()?;
-            Ok(MigrationOutput {
-                manifest: input.manifest.clone(),
-                files,
-            })
-        }
-
-        const MIGRATE_REWRITES: &[CanonicalFile] = &[CanonicalFile::Glossary];
-        const MIGRATE_STEP: MigrationStep = MigrationStep {
-            from_version: 0,
-            to_version: 1,
-            rewrites: MIGRATE_REWRITES,
-            transform: migrate_transform,
-        };
-
-        fn stub_v1(
-            value: &serde_json::Value,
-        ) -> Result<(), Vec<draftsman_core::manifest::ManifestProblem>> {
-            draftsman_core::manifest::validity::validate_v1(value)
-        }
-
-        static MIGRATE_REGISTRY: ValidatorRegistry = ValidatorRegistry {
-            validators: &[(0, stub_v0_accept), (1, stub_v1)],
-        };
-
-        let fixture = fixture("exemption-pair");
-        let manifest = json!({
-            "schema_version": 0,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": draftsman_core::manifest::sha256_hex(GLOSSARY.as_bytes()),
-            "artefacts": [],
-        });
-        let bytes = manifest.to_string().into_bytes();
-        fs::write(fixture.join(".draftsman/manifest.json"), &bytes).unwrap();
-
-        // The generate side: the edge-3 gate refuses the migration-gated
-        // manifest.
-        let assessment = assess_with_registry(&bytes, &TEST_REGISTRY);
-        assert!(matches!(
-            assessment.state,
-            ManifestState::MigrationGated { .. }
-        ));
-        let context = Context {
-            root: fixture.clone(),
-            probe: ManifestProbe::Present,
-        };
-        let envelope = body_with_assessment(context, &assessment, &bytes, None, false);
-        assert_eq!(envelope.exit_category(), ExitCategory::InvocationFailure);
-        assert_eq!(envelope.findings()[0].code(), "MIGRATION_GATED");
-
-        // The migrate side: the same manifest proceeds through the
-        // injected v0→v1 step.
-        let params = MigrateParams {
-            root: fixture.clone(),
-            inputs: vec![
-                std::path::PathBuf::from(".draftsman/manifest.json"),
-                std::path::PathBuf::from(".draftsman/glossary.md"),
-            ],
-        };
-        let deps = MigrateDeps {
-            registry: MIGRATE_REGISTRY,
-            steps: &[MIGRATE_STEP],
-            failure: migrate_engine::FailurePoint::None,
-        };
-        let outcome = migrate_engine::run(&params, &deps);
-        assert_eq!(outcome.exit, ExitCategory::Success, "{outcome:?}");
-        assert!(
-            outcome
-                .findings
-                .iter()
-                .any(|finding| finding.code() == "MIGRATION_APPLIED")
-        );
-        assert_eq!(
-            fs::read(fixture.join(".draftsman/glossary.md")).unwrap(),
-            b"## Term\n\n### Definition\n\nMigrated.\n".as_slice(),
-        );
     }
 
     #[test]
@@ -793,16 +578,17 @@ mod tests {
 
     #[test]
     fn invalid_glossary_stops_before_any_write() {
-        // §16.4: an invalid glossary leaves existing artefacts untouched.
+        // §16.4: an invalid glossary leaves every file untouched.
         let fixture = fixture("generate-invalid-glossary");
         fs::write(
             fixture.join(".draftsman/glossary.md"),
             "## Term\n\n### Definition\n\nT.\n\n### Aliases\n\n- Term\n",
         )
         .unwrap();
-        let artefact = fixture.join("styles/Draftsman/A.yml");
-        fs::create_dir_all(fixture.join("styles/Draftsman")).unwrap();
-        fs::write(&artefact, b"existing artefact").unwrap();
+        let artefact = fixture.join("preserved/artefact.txt");
+        fs::create_dir_all(fixture.join("preserved")).unwrap();
+        fs::write(&artefact, b"existing content").unwrap();
+        let before = fs::read(fixture.join(".draftsman/manifest.json")).unwrap();
         let run = run_with(&fixture);
         assert_eq!(
             run.envelope.exit_category(),
@@ -814,88 +600,86 @@ mod tests {
                 .iter()
                 .any(|f| f.domain() == "glossary")
         );
-        assert_eq!(fs::read(&artefact).unwrap(), b"existing artefact");
+        assert_eq!(
+            fs::read(fixture.join(".draftsman/manifest.json")).unwrap(),
+            before
+        );
+        assert_eq!(fs::read(&artefact).unwrap(), b"existing content");
         cleanup(&fixture);
     }
 
     #[test]
-    fn happy_path_out_of_scope_run_reports_the_note() {
-        let fixture = fixture("generate-happy");
+    fn success_refreshes_the_generation_record_with_no_artefacts() {
+        let fixture = fixture("generate-success");
+        // Age the recorded generation record so the refresh is observable.
+        let manifest = json!({
+            "schema_version": 1,
+            "initialised": {"state": true, "glossary_schema_version": 1},
+            "generator_version": 1,
+            "glossary_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "artefacts": [],
+        });
+        fs::write(
+            fixture.join(".draftsman/manifest.json"),
+            manifest.to_string(),
+        )
+        .unwrap();
         let run = run_with(&fixture);
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["artefacts"], serde_json::json!([]));
-        assert_eq!(value["generation"]["generator_version"], 1);
-        assert!(value["generation"].get("styles_path").is_none());
-        assert!(
-            run.envelope
-                .findings()
-                .iter()
-                .any(|finding| finding.code() == "VALE_OUT_OF_SCOPE")
-        );
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn creation_run_records_the_styles_path() {
-        // §13.2's creation case with the empty provider: the (possibly
-        // empty) style directory is created and the style path recorded.
-        let fixture = fixture("generate-creation");
-        let run = run(
-            fixture.as_os_str(),
-            None,
-            Some(PathBuf::from("styles")),
-            false,
-        );
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        let value = serde_json::to_value(&run.envelope).unwrap();
-        assert_eq!(value["generation"]["styles_path"], "styles");
-        assert!(
-            finding_with_code(&run.envelope, "VALE_ZERO_RULES"),
-            "the zero-rules note is reported"
-        );
-        assert!(fixture.join("styles/Draftsman").is_dir());
-        let manifest: serde_json::Value =
+        assert_eq!(value["generation"]["generator_version"], 6);
+        assert!(run.envelope.findings().is_empty());
+        let written: serde_json::Value =
             serde_json::from_slice(&fs::read(fixture.join(".draftsman/manifest.json")).unwrap())
                 .unwrap();
-        assert_eq!(manifest["vale"]["styles_path"], "styles");
+        assert_eq!(written["generator_version"], 6);
+        assert_eq!(
+            written["glossary_hash"],
+            draftsman_core::manifest::sha256_hex(GLOSSARY.as_bytes())
+        );
+        assert_eq!(written["artefacts"], serde_json::json!([]));
         cleanup(&fixture);
     }
 
     #[test]
-    fn conflicting_vale_parameters_invocation_failure() {
-        let fixture = fixture("generate-conflicting");
-        let run = run(
-            fixture.as_os_str(),
-            None,
-            Some(PathBuf::from("styles")),
-            true,
-        );
+    #[cfg(unix)]
+    fn manifest_write_failure_is_operational_failure() {
+        use std::os::unix::fs::PermissionsExt;
+        let fixture = fixture("generate-write-failure");
+        // Age the generation record so a write is attempted.
+        let manifest = json!({
+            "schema_version": 1,
+            "initialised": {"state": true, "glossary_schema_version": 1},
+            "generator_version": 1,
+            "glossary_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "artefacts": [],
+        });
+        fs::write(
+            fixture.join(".draftsman/manifest.json"),
+            manifest.to_string(),
+        )
+        .unwrap();
+        let dir = fixture.join(".draftsman");
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+        // A privileged process ignores the directory mode; skip the edge.
+        if fs::write(dir.join("probe"), b"x").is_ok() {
+            let _ = fs::remove_file(dir.join("probe"));
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+            return;
+        }
+        let run = run_with(&fixture);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(
             run.envelope.exit_category(),
-            ExitCategory::InvocationFailure
+            ExitCategory::OperationalFailure
         );
         let finding = &run.envelope.findings()[0];
-        assert_eq!(finding.code(), "CONFLICTING_VALE_PARAMETERS");
-        assert_eq!(run.exit_code(), 2);
+        assert_eq!(finding.domain(), "filesystem");
+        assert_eq!(finding.severity(), "error");
+        assert_eq!(finding.code(), "FILESYSTEM_ERROR");
         cleanup(&fixture);
-    }
-
-    #[test]
-    fn generation_styles_path_absent_when_out_of_scope() {
-        let fixture = fixture("generate-out-of-scope");
-        let run = run_with(&fixture);
-        let value = serde_json::to_value(&run.envelope).unwrap();
-        assert!(value["generation"].get("styles_path").is_none());
-        cleanup(&fixture);
-    }
-
-    fn finding_with_code(envelope: &Envelope, code: &str) -> bool {
-        envelope
-            .findings()
-            .iter()
-            .any(|finding| finding.code() == code)
     }
 
     fn cleanup(path: &std::path::Path) {

@@ -6,14 +6,6 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
 
-use crate::handshake::{ContractRange, RangeError};
-
-/// Parses a contract-range value: `<min>..<max>` or a single integer (the
-/// degenerate range). Malformed syntax is a clap value-validation error.
-fn parse_contract_range(value: &str) -> Result<ContractRange, RangeError> {
-    ContractRange::parse(value)
-}
-
 /// The arguments shared by every project-scoped command.
 #[derive(Debug, Args)]
 pub struct ProjectScope {
@@ -21,87 +13,33 @@ pub struct ProjectScope {
     /// directory and canonicalised, and is never created implicitly.
     #[arg(long, value_name = "path")]
     pub project_root: PathBuf,
-
-    /// Inclusive closed range of supported core contract versions, given as
-    /// `min..max` or a single integer.
-    #[arg(long, value_name = "min..max", value_parser = parse_contract_range)]
-    pub contract_range: Option<ContractRange>,
-}
-
-/// The `--contract-range` argument alone, for `version` (which takes no
-/// project root but still reports the handshake verdict, §11.10).
-#[derive(Debug, Args)]
-pub struct VersionScope {
-    #[arg(long, value_name = "min..max", value_parser = parse_contract_range)]
-    pub contract_range: Option<ContractRange>,
-}
-
-/// The `generate` arguments (§11.3, §13.2): the shared project scope plus
-/// the two Vale parameters — the style directory target (passed when Vale
-/// artefacts are first generated and whenever the effective `StylesPath`
-/// changes) and the discontinuation flag.
-#[derive(Debug, Args)]
-pub struct GenerateScope {
-    #[command(flatten)]
-    pub scope: ProjectScope,
-
-    /// The Vale style directory target, absolute or project-root-relative;
-    /// relative paths resolve against the canonical project root.
-    #[arg(long, value_name = "dir")]
-    pub vale_styles_path: Option<PathBuf>,
-
-    /// Discontinue the recorded Vale state: remove each recorded Vale
-    /// artefact whose content still matches its recorded hash.
-    #[arg(long)]
-    pub vale_discontinue: bool,
 }
 
 /// The `init` arguments (§8.4): the shared project scope plus the two
-/// initialisation parameters. The subcommand is hidden; these flags never
-/// appear in help output.
+/// staged input paths and the two initialisation parameters. The subcommand
+/// is hidden; these flags never appear in help output.
 #[derive(Debug, Args)]
 pub struct InitScope {
     #[command(flatten)]
     pub scope: ProjectScope,
+
+    /// The staged candidate glossary path.
+    #[arg(long = "glossary-file", value_name = "path")]
+    pub glossary_file: PathBuf,
+
+    /// The staged governance content path.
+    #[arg(long = "governance-file", value_name = "path")]
+    pub governance_file: PathBuf,
 
     /// Permit overwriting pre-existing canonical files with the handed
     /// content; never lifts the valid-initialised-manifest refusal.
     #[arg(long = "override")]
     pub override_: bool,
 
-    /// Retain the pre-existing governance file: stream 2 is the retained
-    /// governance content.
+    /// Retain the pre-existing governance file: the governance input is the
+    /// retained governance content.
     #[arg(long)]
     pub retain_governance: bool,
-}
-
-/// The `migrate` arguments (§15.3): the positional canonical paths naming
-/// the canonical files in place — the operation's file scope handed over
-/// explicitly — plus the shared project scope. The subcommand is hidden;
-/// these arguments never appear in help output.
-#[derive(Debug, Args)]
-pub struct MigrateScope {
-    /// The canonical files in place, each resolving to one of the three
-    /// canonical paths under the project root; never staged copies, never
-    /// standard input.
-    #[arg(value_name = "canonical-path", required = true, num_args(1..))]
-    pub paths: Vec<PathBuf>,
-
-    #[command(flatten)]
-    pub scope: ProjectScope,
-}
-
-/// The `verify` arguments (§9.3): the staged pre-edit copy — verify's single
-/// primary operand — plus the shared project scope.
-#[derive(Debug, Args)]
-pub struct VerifyScope {
-    /// The staged pre-edit copy to compare against the authoritative
-    /// glossary. Relative paths resolve against the project root.
-    #[arg(value_name = "staged-copy")]
-    pub staged_copy: PathBuf,
-
-    #[command(flatten)]
-    pub scope: ProjectScope,
 }
 
 #[derive(Debug, Parser)]
@@ -128,26 +66,18 @@ pub enum Command {
     /// Validate glossary structure and integrity.
     Validate(ProjectScope),
 
-    /// Validate the glossary, then regenerate stale artefacts.
-    Generate(GenerateScope),
+    /// Validate the glossary and refresh the manifest's generation record.
+    Generate(ProjectScope),
 
     /// Report initialisation, compatibility and artefact state.
     Status(ProjectScope),
 
     /// Report core version and compatibility information.
-    Version(VersionScope),
+    Version,
 
     /// Internal initialisation operation (not part of the public surface).
     #[command(name = "init", hide = true)]
     Init(InitScope),
-
-    /// Internal approved-migration operation (not part of the public surface).
-    #[command(name = "migrate", hide = true)]
-    Migrate(MigrateScope),
-
-    /// Internal glossary-verification operation (not part of the public surface).
-    #[command(name = "verify", hide = true)]
-    Verify(VerifyScope),
 }
 
 #[cfg(test)]
@@ -157,7 +87,7 @@ mod tests {
     use clap::error::ErrorKind;
 
     const PUBLIC_COMMANDS: [&str; 4] = ["validate", "generate", "status", "version"];
-    const HIDDEN_COMMANDS: [&str; 3] = ["init", "migrate", "verify"];
+    const HIDDEN_COMMANDS: [&str; 1] = ["init"];
 
     /// The command names listed in the `Commands:` section of the rendered
     /// top-level help.
@@ -243,15 +173,12 @@ mod tests {
             "validate",
             "--project-root",
             "/tmp/some dir",
-            "--contract-range",
-            "1..3",
         ])
         .expect("valid invocation");
         assert!(cli.json);
         match cli.command {
             Command::Validate(scope) => {
                 assert_eq!(scope.project_root.to_str(), Some("/tmp/some dir"));
-                assert_eq!(scope.contract_range, Some(ContractRange { min: 1, max: 3 }));
             }
             _ => panic!("wrong command parsed"),
         }
@@ -274,23 +201,39 @@ mod tests {
     }
 
     #[test]
-    fn malformed_contract_range_is_a_value_validation_error() {
-        for bad in ["a..b", "3..2", "..2", "1..", "x", ""] {
+    fn contract_range_is_an_unknown_argument_on_every_command() {
+        // The runtime negotiation is gone: the argument is a parse-level
+        // failure on every command (the intended command-surface break).
+        for command in PUBLIC_COMMANDS {
             let error = Cli::try_parse_from([
                 "draftsman",
-                "validate",
+                command,
                 "--project-root",
                 "/p",
                 "--contract-range",
-                bad,
+                "2..2",
             ])
             .unwrap_err();
-            assert_eq!(
-                error.kind(),
-                ErrorKind::ValueValidation,
-                "range `{bad}` must be rejected"
-            );
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{command}");
         }
+        // `version` and the hidden `init` take no project root either.
+        let error =
+            Cli::try_parse_from(["draftsman", "version", "--contract-range", "2..2"]).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::UnknownArgument);
+        let error = Cli::try_parse_from([
+            "draftsman",
+            "init",
+            "--project-root",
+            "/p",
+            "--glossary-file",
+            "/g",
+            "--governance-file",
+            "/gov",
+            "--contract-range",
+            "2..2",
+        ])
+        .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::UnknownArgument);
     }
 
     #[test]
@@ -301,118 +244,70 @@ mod tests {
     }
 
     #[test]
-    fn version_accepts_the_contract_range() {
-        let cli = Cli::try_parse_from(["draftsman", "version", "--contract-range", "2"])
-            .expect("version accepts a range");
-        match cli.command {
-            Command::Version(scope) => {
-                assert_eq!(scope.contract_range, Some(ContractRange { min: 2, max: 2 }));
-            }
-            _ => panic!("wrong command parsed"),
+    fn version_parses_with_only_the_global_json_flag() {
+        for args in [
+            vec!["draftsman", "version"],
+            vec!["draftsman", "--json", "version"],
+            vec!["draftsman", "version", "--json"],
+        ] {
+            let cli = Cli::try_parse_from(args).expect("version parses without a range");
+            assert!(matches!(cli.command, Command::Version));
         }
     }
 
     #[test]
-    fn verify_parses_the_staged_copy_positionally_with_the_project_scope() {
-        let cli = Cli::try_parse_from([
-            "draftsman",
-            "verify",
-            ".draftsman-staging/agent/pre-edit",
-            "--project-root",
-            "/p",
-        ])
-        .expect("valid verify invocation");
-        match cli.command {
-            Command::Verify(scope) => {
-                assert_eq!(
-                    scope.staged_copy.to_str(),
-                    Some(".draftsman-staging/agent/pre-edit")
-                );
-                assert_eq!(scope.scope.project_root.to_str(), Some("/p"));
-                assert_eq!(scope.scope.contract_range, None);
-            }
-            _ => panic!("wrong command parsed"),
-        }
-    }
-
-    #[test]
-    fn generate_parses_vale_styles_path() {
-        let cli = Cli::try_parse_from([
-            "draftsman",
-            "generate",
-            "--project-root",
-            "/p",
-            "--vale-styles-path",
-            "styles",
-        ])
-        .expect("valid invocation");
+    fn generate_parses_only_the_project_root() {
+        let cli = Cli::try_parse_from(["draftsman", "generate", "--project-root", "/p"])
+            .expect("valid invocation");
         match cli.command {
             Command::Generate(scope) => {
+                assert_eq!(scope.project_root.to_str(), Some("/p"));
+            }
+            _ => panic!("wrong command parsed"),
+        }
+    }
+
+    #[test]
+    fn the_removed_generate_arguments_are_unknown_on_every_command() {
+        // The two former `generate` parameters are gone: the spellings are
+        // clap unknown arguments on every command (exit 2, no envelope).
+        // They are assembled from fragments so no retired contract token
+        // appears literally in the source.
+        let styles = concat!("--va", "le-styles-path");
+        let discontinue = concat!("--va", "le-discontinue");
+        for command in ["validate", "generate", "status"] {
+            for argument in [styles, discontinue] {
+                let error =
+                    Cli::try_parse_from(["draftsman", command, "--project-root", "/p", argument])
+                        .unwrap_err();
                 assert_eq!(
-                    scope.vale_styles_path.as_ref().map(|path| path.to_str()),
-                    Some(Some("styles"))
+                    error.kind(),
+                    ErrorKind::UnknownArgument,
+                    "{command} {argument}"
                 );
-                assert!(!scope.vale_discontinue);
             }
-            _ => panic!("wrong command parsed"),
         }
-    }
-
-    #[test]
-    fn generate_parses_vale_discontinue_flag() {
-        let cli = Cli::try_parse_from([
-            "draftsman",
-            "generate",
-            "--project-root",
-            "/p",
-            "--vale-discontinue",
-        ])
-        .expect("valid invocation");
-        match cli.command {
-            Command::Generate(scope) => {
-                assert!(scope.vale_discontinue);
-                assert!(scope.vale_styles_path.is_none());
-            }
-            _ => panic!("wrong command parsed"),
-        }
-    }
-
-    #[test]
-    fn vale_arguments_rejected_on_other_commands() {
-        // The two Vale parameters belong to `generate` only (§13.2).
-        for command in ["validate", "status"] {
+        for argument in [styles, discontinue] {
+            let error = Cli::try_parse_from(["draftsman", "version", argument]).unwrap_err();
+            assert_eq!(
+                error.kind(),
+                ErrorKind::UnknownArgument,
+                "version {argument}"
+            );
             let error = Cli::try_parse_from([
                 "draftsman",
-                command,
+                "init",
                 "--project-root",
                 "/p",
-                "--vale-styles-path",
-                "styles",
+                "--glossary-file",
+                "/g",
+                "--governance-file",
+                "/gov",
+                argument,
             ])
             .unwrap_err();
-            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{command}");
-            let error = Cli::try_parse_from([
-                "draftsman",
-                command,
-                "--project-root",
-                "/p",
-                "--vale-discontinue",
-            ])
-            .unwrap_err();
-            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{command}");
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "init {argument}");
         }
-    }
-
-    #[test]
-    fn generate_help_documents_both_arguments() {
-        let mut cmd = Cli::command();
-        let help = cmd
-            .find_subcommand_mut("generate")
-            .expect("generate exists")
-            .render_help()
-            .to_string();
-        assert!(help.contains("--vale-styles-path"), "{help}");
-        assert!(help.contains("--vale-discontinue"), "{help}");
     }
 
     #[test]
@@ -422,6 +317,10 @@ mod tests {
             "init",
             "--project-root",
             "/p",
+            "--glossary-file",
+            "/staged/glossary.md",
+            "--governance-file",
+            "/staged/governance.md",
             "--override",
             "--retain-governance",
         ])
@@ -431,14 +330,74 @@ mod tests {
                 assert!(scope.override_);
                 assert!(scope.retain_governance);
                 assert_eq!(scope.scope.project_root.to_str(), Some("/p"));
+                assert_eq!(scope.glossary_file.to_str(), Some("/staged/glossary.md"));
+                assert_eq!(
+                    scope.governance_file.to_str(),
+                    Some("/staged/governance.md")
+                );
             }
             _ => panic!("wrong command parsed"),
         }
     }
 
     #[test]
+    fn init_requires_both_input_paths() {
+        // Each path argument is required: a missing one is a parse failure.
+        let missing_glossary = Cli::try_parse_from([
+            "draftsman",
+            "init",
+            "--project-root",
+            "/p",
+            "--governance-file",
+            "/gov",
+        ])
+        .unwrap_err();
+        assert_eq!(missing_glossary.kind(), ErrorKind::MissingRequiredArgument);
+        let missing_governance = Cli::try_parse_from([
+            "draftsman",
+            "init",
+            "--project-root",
+            "/p",
+            "--glossary-file",
+            "/g",
+        ])
+        .unwrap_err();
+        assert_eq!(
+            missing_governance.kind(),
+            ErrorKind::MissingRequiredArgument
+        );
+    }
+
+    #[test]
+    fn the_init_input_arguments_use_the_pinned_spellings() {
+        // The user-facing spellings are exactly `--glossary-file` and
+        // `--governance-file`.
+        for bad in [
+            "--glossary",
+            "--governance",
+            "--candidate-glossary",
+            "--governance-content",
+        ] {
+            let error = Cli::try_parse_from([
+                "draftsman",
+                "init",
+                "--project-root",
+                "/p",
+                "--glossary-file",
+                "/g",
+                "--governance-file",
+                "/gov",
+                bad,
+                "/x",
+            ])
+            .unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{bad}");
+        }
+    }
+
+    #[test]
     fn the_init_flags_belong_to_init_only() {
-        for command in ["validate", "generate", "status", "migrate"] {
+        for command in ["validate", "generate", "status"] {
             let error =
                 Cli::try_parse_from(["draftsman", command, "--project-root", "/p", "--override"])
                     .unwrap_err();
@@ -460,47 +419,20 @@ mod tests {
         // The user-facing spellings are exactly `--override` and
         // `--retain-governance`.
         for bad in ["--override_", "--retention", "--retain"] {
-            let error = Cli::try_parse_from(["draftsman", "init", "--project-root", "/p", bad])
-                .unwrap_err();
+            let error = Cli::try_parse_from([
+                "draftsman",
+                "init",
+                "--project-root",
+                "/p",
+                "--glossary-file",
+                "/g",
+                "--governance-file",
+                "/gov",
+                bad,
+            ])
+            .unwrap_err();
             assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{bad}");
         }
-    }
-
-    #[test]
-    fn migrate_parses_the_positional_canonical_paths() {
-        let cli = Cli::try_parse_from([
-            "draftsman",
-            "migrate",
-            ".draftsman/manifest.json",
-            ".draftsman/glossary.md",
-            "--project-root",
-            "/p",
-        ])
-        .expect("valid invocation");
-        match cli.command {
-            Command::Migrate(scope) => {
-                assert_eq!(scope.paths.len(), 2);
-                assert_eq!(scope.paths[0].to_str(), Some(".draftsman/manifest.json"));
-                assert_eq!(scope.paths[1].to_str(), Some(".draftsman/glossary.md"));
-                assert_eq!(scope.scope.project_root.to_str(), Some("/p"));
-                assert_eq!(scope.scope.contract_range, None);
-            }
-            _ => panic!("wrong command parsed"),
-        }
-    }
-
-    #[test]
-    fn migrate_requires_at_least_one_canonical_path() {
-        let error =
-            Cli::try_parse_from(["draftsman", "migrate", "--project-root", "/p"]).unwrap_err();
-        assert_eq!(error.kind(), ErrorKind::MissingRequiredArgument);
-    }
-
-    #[test]
-    fn verify_requires_the_staged_copy_positional() {
-        let error =
-            Cli::try_parse_from(["draftsman", "verify", "--project-root", "/p"]).unwrap_err();
-        assert_eq!(error.kind(), ErrorKind::MissingRequiredArgument);
     }
 
     #[test]

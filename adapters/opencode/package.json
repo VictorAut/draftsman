@@ -15,6 +15,9 @@
     "bin",
     "README.md"
   ],
+  "scripts": {
+    "prepublishOnly": "sh ../scripts/assemble.sh --check . --core-bin bin/draftsman"
+  },
   "dependencies": {
     "@opencode/plugin": "latest"
   }

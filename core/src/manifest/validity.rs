@@ -1,16 +1,14 @@
-//! The v1 manifest shape validator (architecture §12.2 validity rules 1–2)
+//! The v1 manifest shape validator (architecture §12.2 validity rule 1)
 //! and the plausibility check used for the newer-schema initialised claim.
 //!
-//! The validator inspects the parsed JSON object directly: unknown fields
-//! and unknown `kind` values are tolerated, absent required fields are not,
-//! and every failure is a named, stable problem.
+//! The validator inspects the parsed JSON object directly: unknown fields,
+//! unknown top-level sections and unknown `kind` values are tolerated,
+//! absent required fields are not, and every failure is a named, stable
+//! problem.
 
 use serde_json::Value;
 
 use crate::manifest::model::{ManifestProblem, is_hash_string, is_integer};
-
-/// The supported-kind value of v1 (§12.2): v1 has exactly `vale-rule`.
-pub const SUPPORTED_KIND: &str = "vale-rule";
 
 /// Validates a parsed manifest object against the v1 shape rules.
 ///
@@ -18,11 +16,9 @@ pub const SUPPORTED_KIND: &str = "vale-rule";
 /// `state` literally `true` and an integer `glossary_schema_version`;
 /// `generator_version` an integer; `glossary_hash` well-formed; `artefacts`
 /// an array whose records each carry a string `path`, a well-formed
-/// `expected_hash` and a string `kind`. Rule 2: any `vale-rule` record
-/// requires a present, well-formed `vale` section, and a present `vale`
-/// section requires a non-empty string `styles_path`. All problems are
-/// collected and reported; the path-under-`styles_path` and containment
-/// checks are operation-time and deliberately not part of validity.
+/// `expected_hash` and a string `kind`. Every record is preserved as an
+/// unknown kind: the core supports no kind in v1, so no record-level shape
+/// rule applies beyond presence. All problems are collected and reported.
 pub fn validate_v1(value: &Value) -> Result<(), Vec<ManifestProblem>> {
     let mut problems = Vec::new();
     if !value.is_object() {
@@ -94,7 +90,6 @@ pub fn validate_v1(value: &Value) -> Result<(), Vec<ManifestProblem>> {
             Vec::new()
         }
     };
-    let mut has_vale_rule_record = false;
     for (index, record) in records.iter().enumerate() {
         let name = format!("artefacts[{index}]");
         let Some(record) = record.as_object() else {
@@ -113,40 +108,14 @@ pub fn validate_v1(value: &Value) -> Result<(), Vec<ManifestProblem>> {
                 "must be 64 lowercase hexadecimal characters".to_string(),
             ));
         }
-        match record.get("kind").and_then(|v| v.as_str()) {
-            None => problems.push(ManifestProblem::new(
+        if record.get("kind").and_then(|v| v.as_str()).is_none() {
+            problems.push(ManifestProblem::new(
                 format!("{name}.kind"),
                 "must be a string".to_string(),
-            )),
-            Some(kind) if kind == SUPPORTED_KIND => has_vale_rule_record = true,
-            // Unknown kind values are tolerated (§12.2); the record is
-            // preserved and never touched by the core.
-            Some(_) => {}
+            ));
         }
-    }
-
-    match value.get("vale") {
-        Some(section) if section.is_object() => {
-            let styles_path = section.get("styles_path").and_then(|v| v.as_str());
-            if !styles_path.is_some_and(|s| !s.is_empty()) {
-                problems.push(ManifestProblem::new(
-                    "vale.styles_path",
-                    "must be a non-empty string".to_string(),
-                ));
-            }
-        }
-        Some(_) => problems.push(ManifestProblem::new(
-            "vale",
-            "must be an object with a non-empty string `styles_path`".to_string(),
-        )),
-        None => {
-            if has_vale_rule_record {
-                problems.push(ManifestProblem::new(
-                    "vale",
-                    "a `vale-rule` record requires a present `vale` section".to_string(),
-                ));
-            }
-        }
+        // Every kind value is tolerated as unknown (§12.2); the record is
+        // preserved and never touched by the core.
     }
 
     if problems.is_empty() {
@@ -385,26 +354,13 @@ mod tests {
     #[test]
     fn rule1_record_path_empty_string_is_present() {
         // An empty string `path` is present, hence shape-valid (§12.2 rule 1
-        // requires the field's presence); it is
-        // caught operation-time (the recorded form denotes the project
-        // root, which is a non-regular target).
-        let mut value = valid_manifest();
-        set(&mut value, "vale", json!({"styles_path": "styles"}));
-        set(
-            &mut value,
-            "artefacts",
-            json!([{"path": "", "expected_hash": HASH_B, "kind": "vale-rule"}]),
-        );
-        assert_eq!(validate_v1(&value), Ok(()));
-    }
-
-    #[test]
-    fn rule1_unknown_kind_value_tolerated() {
+        // requires the field's presence); `status` reports it as a
+        // non-regular target at the project root.
         let mut value = valid_manifest();
         set(
             &mut value,
             "artefacts",
-            json!([{"path": "a.md", "expected_hash": HASH_B, "kind": "future-kind"}]),
+            json!([{"path": "", "expected_hash": HASH_B, "kind": "future-kind"}]),
         );
         assert_eq!(validate_v1(&value), Ok(()));
     }
@@ -414,71 +370,6 @@ mod tests {
         let mut value = valid_manifest();
         set(&mut value, "artefacts", json!(["not-a-record"]));
         assert_single_problem(&value, "artefacts[0]");
-    }
-
-    #[test]
-    fn rule2_vale_rule_record_without_vale_section_invalid() {
-        let mut value = valid_manifest();
-        set(
-            &mut value,
-            "artefacts",
-            json!([{"path": "styles/Draftsman/Rule.md", "expected_hash": HASH_B, "kind": "vale-rule"}]),
-        );
-        assert_single_problem(&value, "vale");
-    }
-
-    #[test]
-    fn rule2_vale_section_without_styles_path_invalid() {
-        let mut value = valid_manifest();
-        set(&mut value, "vale", json!({}));
-        assert_single_problem(&value, "vale.styles_path");
-    }
-
-    #[test]
-    fn rule2_vale_section_empty_styles_path_invalid() {
-        let mut value = valid_manifest();
-        set(&mut value, "vale", json!({"styles_path": ""}));
-        assert_single_problem(&value, "vale.styles_path");
-    }
-
-    #[test]
-    fn rule2_vale_section_non_string_styles_path_invalid() {
-        for replacement in [json!(5), json!(null), json!(["styles"])] {
-            let mut value = valid_manifest();
-            set(&mut value, "vale", json!({"styles_path": replacement}));
-            assert_single_problem(&value, "vale.styles_path");
-        }
-    }
-
-    #[test]
-    fn rule2_vale_section_without_vale_rule_records_valid() {
-        // A recorded Vale state with no Vale artefacts (e.g. after a
-        // removal run) is valid: the section alone is well-formed.
-        let mut value = valid_manifest();
-        set(&mut value, "vale", json!({"styles_path": "styles"}));
-        assert_eq!(validate_v1(&value), Ok(()));
-    }
-
-    #[test]
-    fn rule2_vale_rule_record_with_well_formed_vale_section_valid() {
-        let mut value = valid_manifest();
-        set(&mut value, "vale", json!({"styles_path": "styles"}));
-        set(
-            &mut value,
-            "artefacts",
-            json!([{"path": "styles/Draftsman/Rule.md", "expected_hash": HASH_B, "kind": "vale-rule"}]),
-        );
-        assert_eq!(validate_v1(&value), Ok(()));
-    }
-
-    #[test]
-    fn rule2_containment_not_part_of_validity() {
-        // The path-under-`styles_path` and containment checks are
-        // operation-time only (§12.3); an out-of-root recorded form passes
-        // the shape assessment and is rejected later by the walk.
-        let mut value = valid_manifest();
-        set(&mut value, "vale", json!({"styles_path": "../../outside"}));
-        assert_eq!(validate_v1(&value), Ok(()));
     }
 
     #[test]

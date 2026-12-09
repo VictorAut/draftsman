@@ -3,16 +3,15 @@
 //! file scope (§11.5 edge 7), the manifest assessment and the refusal
 //! classification.
 //!
-//! Every refusal check precedes frame parsing entirely: standard input is
-//! not read before the refusal checks resolve.
+//! Every refusal check precedes the input reads entirely: neither staged
+//! input file is resolved or read before the refusal checks resolve.
 
 use std::path::{Path, PathBuf};
 
 use crate::codes;
 use crate::envelope::{Finding, domain, severity};
 use crate::glossary::codes::MANIFEST_UNREADABLE;
-use crate::manifest::registry::{ValidatorRegistry, shipped};
-use crate::manifest::{ManifestState, assess_with_registry};
+use crate::manifest::{ManifestState, assess};
 
 /// The canonical glossary path, project-root-relative.
 pub const GLOSSARY_RELATIVE: &str = ".draftsman/glossary.md";
@@ -111,8 +110,7 @@ impl ProbeOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     /// A valid initialised manifest already exists (§6.5): a valid
-    /// manifest in any generator state, a migration-gated manifest, or a
-    /// newer-schema manifest.
+    /// manifest in any generator state, or a newer-schema manifest.
     AlreadyInitialised { state: InitialisedState },
     /// A canonical file or manifest pre-exists without the override.
     AlreadyExists { paths: Vec<&'static str> },
@@ -129,7 +127,6 @@ pub enum Refusal {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InitialisedState {
     Valid,
-    MigrationGated { recorded: i64 },
     NewerSchema { recorded: i64 },
 }
 
@@ -140,9 +137,6 @@ impl Refusal {
             Refusal::AlreadyInitialised { state } => {
                 let detail = match state {
                     InitialisedState::Valid => "the manifest is valid and initialised".to_string(),
-                    InitialisedState::MigrationGated { recorded } => {
-                        format!("the manifest is migration-gated at schema version {recorded}")
-                    }
                     InitialisedState::NewerSchema { recorded } => {
                         format!("the manifest records a newer schema version ({recorded})")
                     }
@@ -187,25 +181,15 @@ pub enum Classification {
     Refused(Refusal),
 }
 
-/// Runs the refusal ladder with the shipped validator registry.
-pub fn classify(
-    root: &Path,
-    override_: bool,
-    retention: bool,
-) -> Result<Classification, Vec<Finding>> {
-    classify_with(root, override_, retention, &shipped())
-}
-
 /// Runs the refusal ladder (§8.4): the parameter validation, the
 /// regular-file probe, the manifest assessment and the refusal
 /// classification, in order. `Err` carries the `filesystem`-domain error
 /// findings of the probe and the manifest read (exiting as an operational
 /// failure); `Ok` carries the classification.
-pub fn classify_with(
+pub fn classify(
     root: &Path,
     override_: bool,
     retention: bool,
-    registry: &ValidatorRegistry,
 ) -> Result<Classification, Vec<Finding>> {
     // The parameter validation precedes every filesystem check: the
     // retention parameter exists only on the override path (§8.4).
@@ -227,15 +211,10 @@ pub fn classify_with(
                 format!("the manifest cannot be read: {}", manifest_path.display()),
             )]
         })?;
-        match assess_with_registry(&bytes, registry).state {
+        match assess(&bytes).state {
             ManifestState::Valid { .. } => {
                 return Ok(Classification::Refused(Refusal::AlreadyInitialised {
                     state: InitialisedState::Valid,
-                }));
-            }
-            ManifestState::MigrationGated { recorded, .. } => {
-                return Ok(Classification::Refused(Refusal::AlreadyInitialised {
-                    state: InitialisedState::MigrationGated { recorded },
                 }));
             }
             ManifestState::NewerSchema { recorded, .. } => {
@@ -243,9 +222,9 @@ pub fn classify_with(
                     state: InitialisedState::NewerSchema { recorded },
                 }));
             }
-            // An invalid manifest counts only as pre-existing: the project
-            // is not initialised (§6.5), and the override can lift the
-            // exists-refusal over it.
+            // An invalid or older-schema manifest counts only as
+            // pre-existing: the project is not initialised (§6.5), and the
+            // override can lift the exists-refusal over it.
             _ => {}
         }
     }
@@ -356,7 +335,6 @@ pub fn canonical_paths(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::manifest::ValidatorRegistry;
     use std::fs;
     use std::os::unix::fs::symlink;
     use std::sync::atomic::{AtomicU32, Ordering as StdOrdering};
@@ -445,50 +423,6 @@ mod tests {
         cleanup(&fixture);
     }
 
-    /// A stub v0 predecessor validator, so the migration-gated state is
-    /// reachable (the shipped v1 registry has no older versions).
-    fn stub_v0_accept(
-        _value: &serde_json::Value,
-    ) -> Result<(), Vec<crate::manifest::ManifestProblem>> {
-        Ok(())
-    }
-
-    static TEST_REGISTRY: ValidatorRegistry = ValidatorRegistry {
-        validators: &[(0, stub_v0_accept)],
-    };
-
-    #[test]
-    fn a_migration_gated_manifest_refuses_as_initialised() {
-        let fixture = unique_dir("migration-gated");
-        let manifest = serde_json::json!({
-            "schema_version": 0,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": HASH_A,
-            "artefacts": []
-        })
-        .to_string();
-        write_file(&fixture.join(MANIFEST_RELATIVE), manifest.as_bytes());
-        let bytes = fs::read(fixture.join(MANIFEST_RELATIVE)).unwrap();
-        let assessment = assess_with_registry(&bytes, &TEST_REGISTRY);
-        assert!(matches!(
-            assessment.state,
-            ManifestState::MigrationGated { .. }
-        ));
-        let refusal = match classify_with(&fixture, false, false, &TEST_REGISTRY).expect("ok") {
-            Classification::Refused(refusal) => refusal,
-            other => panic!("expected Refused, got {other:?}"),
-        };
-        let Refusal::AlreadyInitialised {
-            state: InitialisedState::MigrationGated { recorded },
-        } = &refusal
-        else {
-            panic!("wrong refusal: {refusal:?}")
-        };
-        assert_eq!(*recorded, 0);
-        cleanup(&fixture);
-    }
-
     #[test]
     fn a_newer_schema_manifest_refuses_as_initialised() {
         let fixture = unique_dir("newer-schema");
@@ -528,6 +462,38 @@ mod tests {
         };
         assert_eq!(paths, vec![MANIFEST_RELATIVE]);
         // The override lifts the exists-refusal over the invalid manifest.
+        assert!(matches!(
+            classify_ok(&fixture, true, false),
+            Classification::Proceed(_)
+        ));
+        cleanup(&fixture);
+    }
+
+    #[test]
+    fn older_manifest_is_not_an_already_initialised_refusal() {
+        // An older-schema manifest is invalid for this core: it counts only
+        // as pre-existing state, never as an already-initialised project.
+        let fixture = unique_dir("older-manifest");
+        let manifest = serde_json::json!({
+            "schema_version": 0,
+            "initialised": {"state": true, "glossary_schema_version": 1},
+            "generator_version": 1,
+            "glossary_hash": HASH_A,
+            "artefacts": []
+        })
+        .to_string();
+        write_file(&fixture.join(MANIFEST_RELATIVE), manifest.as_bytes());
+        let refusal = match classify_ok(&fixture, false, false) {
+            Classification::Refused(refusal) => refusal,
+            other => panic!("expected Refused, got {other:?}"),
+        };
+        assert_eq!(
+            refusal,
+            Refusal::AlreadyExists {
+                paths: vec![MANIFEST_RELATIVE]
+            }
+        );
+        // The override lifts the exists-refusal over the older manifest.
         assert!(matches!(
             classify_ok(&fixture, true, false),
             Classification::Proceed(_)

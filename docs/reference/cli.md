@@ -37,11 +37,14 @@ missing glossary exits `validation_failure` and no existing artefact is
 touched. Generation is idempotent — identical inputs produce identical
 artefact bytes, and a run that would change nothing rewrites nothing, not
 even the manifest. Modified generated artefacts are never overwritten or
-removed; a file whose content byte-equals the regenerated output is adopted
-instead. With no Vale style directory recorded and none passed, Vale
-artefacts are out of scope for the run and an informational note is
-reported; the generation record (glossary hash and generator version) is
-still refreshed.
+removed: a file whose content differs from the recorded hash is a conflict,
+even when the content now byte-equals what generation would produce, and the
+documented resolution is to delete it and regenerate. A file already occupying
+a path the manifest does not record blocks that artefact with an ownership
+warning; it is never adopted by comparing content. With no Vale style
+directory recorded and none passed, Vale artefacts are out of scope for the
+run and an informational note is reported; the generation record (glossary
+hash and generator version) is still refreshed.
 
 ## Output Modes
 

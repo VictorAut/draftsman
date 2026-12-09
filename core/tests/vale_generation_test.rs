@@ -531,6 +531,95 @@ fn creation_run_with_foreign_file_at_planned_path_records_no_record_for_it() {
 }
 
 #[test]
+fn creation_run_with_byte_equal_occupant_blocked_not_adopted() {
+    // An occupant whose bytes equal the regenerated output is blocked on
+    // exactly the same terms as any other occupant: ownership cannot be
+    // established by comparing content, and no record is written for it
+    // (§11.8). The §13.2 continuation proves nothing was adopted.
+    let tree = Tree::new("vale-byte-equal-occupant", GLOSSARY_WITH_RULES, json!([]));
+    let existence = tree.root.join("styles/Draftsman/DeprecatedExistence.yml");
+    std::fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
+    std::fs::write(&existence, EXISTENCE_YAML.as_bytes()).unwrap();
+
+    let (code, envelope, _) = generate_json(&tree.root, &["--vale-styles-path", "styles"]);
+    assert_eq!(code, Some(0), "blocked findings are warnings");
+    assert_eq!(envelope["outcome"], "success");
+    let unowned = envelope["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|finding| finding["code"] == "UNOWNED_PATH")
+        .count();
+    assert_eq!(unowned, 1, "exactly one ownership warning: {envelope}");
+    assert_eq!(error_count(&envelope), 0);
+    let entry = &envelope["artefacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["path"] == "styles/Draftsman/DeprecatedExistence.yml")
+        .unwrap()
+        .clone();
+    assert_eq!(entry["action"], "blocked");
+    assert_eq!(entry["state"], "missing");
+    assert_eq!(
+        std::fs::read(&existence).unwrap(),
+        EXISTENCE_YAML.as_bytes(),
+        "the byte-equal occupant is never touched"
+    );
+
+    // The style directory is recorded; only the actually-created sibling
+    // rule has a record, and the blocked path (though byte-equal to the
+    // regenerated output) has none.
+    let manifest = tree.manifest_value();
+    assert_eq!(manifest["vale"]["styles_path"], "styles");
+    let paths: Vec<String> = manifest["artefacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| record["path"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        paths,
+        ["styles/Draftsman/DeprecatedSubstitution.yml"],
+        "the blocked path contributes no record"
+    );
+
+    // The §13.2 continuation: once the user clears the path, the run
+    // creates the artefact and its record.
+    std::fs::remove_file(&existence).unwrap();
+    let (code, envelope, _) = generate_json(&tree.root, &[]);
+    assert_eq!(code, Some(0));
+    let entry = &envelope["artefacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["path"] == "styles/Draftsman/DeprecatedExistence.yml")
+        .unwrap()
+        .clone();
+    assert_eq!(entry["action"], "created");
+    assert_eq!(entry["state"], "missing");
+    assert_eq!(
+        std::fs::read(&existence).unwrap(),
+        EXISTENCE_YAML.as_bytes()
+    );
+    let manifest = tree.manifest_value();
+    let paths: Vec<String> = manifest["artefacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| record["path"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "styles/Draftsman/DeprecatedExistence.yml",
+            "styles/Draftsman/DeprecatedSubstitution.yml"
+        ]
+    );
+    cleanup(&tree.root);
+}
+
+#[test]
 fn status_reports_no_manifest_validity_finding_after_blocked_creation() {
     // §12.2 pin: the blocked creation run leaves a *valid* manifest — the
     // subsequent `status` reports no manifest-validity finding and no
@@ -573,6 +662,93 @@ fn status_reports_no_manifest_validity_finding_after_blocked_creation() {
 }
 
 // --- §13.2 regeneration ---
+
+#[test]
+fn recorded_artefact_byte_equal_to_regenerated_output_retained_as_conflict() {
+    // A recorded artefact whose content differs from the recorded hash is
+    // a conflict even when its bytes equal the regenerated output: it is
+    // not adopted, the file is untouched and the record is kept verbatim
+    // (§11.8). Delete-and-regenerate is the resolution.
+    let stale_hash = sha256_hex(b"stale earlier content");
+    assert_ne!(stale_hash, sha256_hex(EXISTENCE_YAML.as_bytes()));
+    let tree =
+        Tree::new("vale-byte-equal-recorded", GLOSSARY_WITH_RULES, json!([])).with_vale("styles");
+    std::fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
+    let manifest_path = tree.manifest_path();
+    let mut manifest = tree.manifest_value();
+    manifest["artefacts"] = json!([
+        {"path": "styles/Draftsman/DeprecatedExistence.yml", "expected_hash": stale_hash, "kind": "vale-rule"},
+    ]);
+    std::fs::write(&manifest_path, manifest.to_string()).unwrap();
+    let existence = tree.root.join("styles/Draftsman/DeprecatedExistence.yml");
+    std::fs::write(&existence, EXISTENCE_YAML.as_bytes()).unwrap();
+
+    let (code, envelope, _) = generate_json(&tree.root, &[]);
+    assert_eq!(code, Some(0), "conflicts are warnings");
+    assert_eq!(envelope["outcome"], "success");
+    let conflicts = envelope["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|finding| finding["code"] == "ARTEFACT_CONFLICT")
+        .count();
+    assert_eq!(conflicts, 1, "exactly one conflict warning: {envelope}");
+    assert_eq!(error_count(&envelope), 0);
+    let entry = &envelope["artefacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["path"] == "styles/Draftsman/DeprecatedExistence.yml")
+        .unwrap()
+        .clone();
+    assert_eq!(entry["action"], "retained");
+    assert_eq!(entry["state"], "modified");
+    assert_eq!(
+        std::fs::read(&existence).unwrap(),
+        EXISTENCE_YAML.as_bytes(),
+        "the byte-equal file is never touched"
+    );
+    // The record is unchanged: the expected hash is still the stale value.
+    let manifest = tree.manifest_value();
+    let record = manifest["artefacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|record| record["path"] == "styles/Draftsman/DeprecatedExistence.yml")
+        .unwrap();
+    assert_eq!(record["expected_hash"], stale_hash);
+
+    // Delete-and-regenerate: with the path clear the artefact is recreated
+    // and the record refreshed with the regenerated hash.
+    std::fs::remove_file(&existence).unwrap();
+    let (code, envelope, _) = generate_json(&tree.root, &[]);
+    assert_eq!(code, Some(0));
+    let entry = &envelope["artefacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["path"] == "styles/Draftsman/DeprecatedExistence.yml")
+        .unwrap()
+        .clone();
+    assert_eq!(entry["action"], "created");
+    assert_eq!(entry["state"], "missing");
+    assert_eq!(
+        std::fs::read(&existence).unwrap(),
+        EXISTENCE_YAML.as_bytes()
+    );
+    let manifest = tree.manifest_value();
+    let record = manifest["artefacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|record| record["path"] == "styles/Draftsman/DeprecatedExistence.yml")
+        .unwrap();
+    assert_eq!(
+        record["expected_hash"],
+        sha256_hex(EXISTENCE_YAML.as_bytes())
+    );
+    cleanup(&tree.root);
+}
 
 #[test]
 fn regeneration_from_record_reproduces_rule_content_and_stays_idempotent() {

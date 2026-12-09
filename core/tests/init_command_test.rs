@@ -154,7 +154,7 @@ fn init_manifest_content_exact() {
     let expected = serde_json::json!({
         "schema_version": 1,
         "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 4,
+        "generator_version": 5,
         "glossary_hash": sha256_hex(GLOSSARY),
         "artefacts": []
     });

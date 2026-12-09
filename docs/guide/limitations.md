@@ -49,7 +49,7 @@ Draftsman has no file locks or session coordination. Work initiated in one sessi
 
 What you may observe: if two terminals run mutating Draftsman operations against the same project at the same time, or you run the core by hand while an agent session does the same, the manifest stays consistent with the last completed write, but artefact files from an interleaved run may diverge from it, and one run's report may be misleading.
 
-What to do: avoid simultaneous mutating Draftsman operations against the same project. If an interleaved run happens anyway, Git plus a subsequent generation run reconciles or reports the divergence; that is the documented resolution.
+What to do: avoid simultaneous mutating Draftsman operations against the same project. If an interleaved run happens anyway, Git plus a subsequent generation run reports the divergence and lets you resolve it; that is the documented resolution.
 
 ## 7. Term Identity Is Pinned to a Unicode Version
 

@@ -190,7 +190,7 @@ fn generate_no_manifest_operational_failure() {
     assert_eq!(envelope["findings"][0]["code"], "NOT_INITIALISED");
     assert_eq!(envelope["findings"][0]["severity"], "info");
     assert_eq!(envelope["artefacts"], json!([]));
-    assert_eq!(envelope["generation"]["generator_version"], 4);
+    assert_eq!(envelope["generation"]["generator_version"], 5);
     assert!(envelope["generation"].get("styles_path").is_none());
     cleanup(&fixture);
 }
@@ -265,7 +265,7 @@ fn generate_generator_gated_invocation_failure() {
     let manifest = json!({
         "schema_version": 1,
         "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 5,
+        "generator_version": 6,
         "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
         "artefacts": [],
     });
@@ -772,7 +772,7 @@ fn generate_missing_glossary_touches_nothing() {
 fn generate_envelope_presence_table() {
     let tree = Tree::new("presence", &manifest_json(None, json!([])));
     let (_, envelope, _) = generate_json(&tree.root, &[]);
-    assert_eq!(envelope["schema_version"], 2);
+    assert_eq!(envelope["schema_version"], 3);
     assert_eq!(envelope["command"], "generate");
     assert_eq!(envelope["project_root"], tree.root.to_str().unwrap());
     assert_eq!(envelope["outcome"], "success");

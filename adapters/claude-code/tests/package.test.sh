@@ -203,7 +203,7 @@ done
 [ "$(grep -c -F -- '--contract-range ' "$suffix")" -eq 0 ] \
     || fail "range: an invocation line still carries --contract-range"
 # The envelope schema_version tripwire is present.
-grep -qF 'This integration expects the value `2`.' "$suffix" \
+grep -qF 'This integration expects the value `3`.' "$suffix" \
     || fail "range: the schema_version tripwire is missing"
 # No unresolved tokens remain.
 grep -Eq '__[A-Z][A-Z0-9_]*__' "$suffix" \

@@ -169,7 +169,7 @@ enum RecordDisposition {
     },
     Dropped,
     /// A blocked artefact with no record to keep: it is neither written nor
-    /// adopted, so it contributes no manifest record (§11.8's recording
+    /// recorded, so it contributes no manifest record (§11.8's recording
     /// rule; §13.2 records only what the run actually created).
     Unrecorded,
 }
@@ -1012,11 +1012,8 @@ impl<'a> Engine<'a> {
     /// One intended-but-unrecorded path (§11.8).
     fn unrecorded_result(&self, artefact: &Intended) -> Result<ArtefactResult, Finding> {
         let state = self.file_state(&artefact.target)?;
-        let (classification, effect) = classify::classify_intended_unrecorded(
-            &artefact.regen_hash,
-            state.presence,
-            state.bytes.as_deref(),
-        );
+        let (classification, effect) =
+            classify::classify_intended_unrecorded(&artefact.regen_hash, state.presence);
         let canonical = artefact.canonical.clone();
         let mut findings = Vec::new();
         let entry = ArtefactEntry::new(
@@ -1036,7 +1033,7 @@ impl<'a> Engine<'a> {
         }
         let record = match effect {
             // A blocked intended-but-unrecorded path has no record to keep:
-            // the artefact is neither written nor adopted, so it
+            // the artefact is neither written nor recorded, so it
             // contributes no manifest record (§11.8, §13.2). It is reported
             // through its finding and `artefacts[]` entry only.
             ManifestEffect::KeepVerbatim => RecordDisposition::Unrecorded,
@@ -1169,8 +1166,8 @@ impl<'a> Engine<'a> {
 
     /// Executes the classified actions (§12.5): artefact writes → obsolete
     /// removals → directory removals → the manifest write last (the single
-    /// commit point). Classification is complete before this runs; adoption
-    /// and conflict actions perform no file writes.
+    /// commit point). Classification is complete before this runs;
+    /// conflict and blocked actions perform no file writes.
     fn execute_phase(
         &self,
         mut results: Vec<ArtefactResult>,

@@ -15,14 +15,12 @@ pub fn plain_words(token: &str) -> &'static str {
         "changed" => "changed since generation",
         "missing" => "missing",
         "non-regular" => "not a regular file (a directory or symbolic link)",
-        "reconciled" => "adopted (content already matches what would be generated)",
         "retained" => "left untouched (conflict)",
         "blocked" => "blocked (unsafe to touch)",
         // The full generation state machine (§11.8).
         "current" => "unchanged (content matches the manifest and the generator)",
         "stale" => "out of date with the current inputs (regenerated)",
         "modified" => "modified after generation (conflict)",
-        "reconcilable" => "adopted (content already matches what would be generated)",
         // Actions (§11.8 step 11).
         "none" => "nothing to do",
         "created" => "created",
@@ -151,10 +149,6 @@ mod tests {
             plain_words("non-regular"),
             "not a regular file (a directory or symbolic link)"
         );
-        assert_eq!(
-            plain_words("reconciled"),
-            "adopted (content already matches what would be generated)"
-        );
         assert_eq!(plain_words("retained"), "left untouched (conflict)");
         assert_eq!(plain_words("blocked"), "blocked (unsafe to touch)");
         // The generation state machine and actions (§11.8).
@@ -169,10 +163,6 @@ mod tests {
         assert_eq!(
             plain_words("modified"),
             "modified after generation (conflict)"
-        );
-        assert_eq!(
-            plain_words("reconcilable"),
-            "adopted (content already matches what would be generated)"
         );
         assert_eq!(plain_words("none"), "nothing to do");
         assert_eq!(plain_words("created"), "created");
@@ -234,7 +224,7 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 5);
         assert_eq!(lines[0], "draftsman 0.1.0");
-        assert_eq!(lines[1], "core contract version: 4");
+        assert_eq!(lines[1], "core contract version: 5");
         assert_eq!(lines[2], "manifest schema version: 1");
         assert_eq!(lines[3], "unicode version: 15.0.0");
         assert_eq!(lines[4], "compatible: yes");

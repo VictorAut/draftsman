@@ -281,7 +281,7 @@ fn version_envelope_matches_the_appendix_b_shape() {
     sorted.sort();
     assert_eq!(positions, sorted, "keys appear in declaration order");
 
-    assert_eq!(envelope["schema_version"], 2);
+    assert_eq!(envelope["schema_version"], 3);
     assert_eq!(envelope["command"], "version");
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["exit_category"], "success");
@@ -289,7 +289,7 @@ fn version_envelope_matches_the_appendix_b_shape() {
 
     let compatibility = &envelope["compatibility"];
     assert_eq!(compatibility["core_version"], env!("CARGO_PKG_VERSION"));
-    assert_eq!(compatibility["core_contract_version"], 4);
+    assert_eq!(compatibility["core_contract_version"], 5);
     assert_eq!(compatibility["manifest_schema_version"], 1);
     assert_eq!(compatibility["compatible"], true);
     assert_eq!(compatibility["unicode_version"], "15.0.0");
@@ -390,7 +390,7 @@ fn version_reports_compatible_always() {
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["compatibility"]["compatible"], true);
-    assert_eq!(envelope["compatibility"]["core_contract_version"], 4);
+    assert_eq!(envelope["compatibility"]["core_contract_version"], 5);
 }
 
 // --- Criterion 5 support: human-mode captures ----------------------------

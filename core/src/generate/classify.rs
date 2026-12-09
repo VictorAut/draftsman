@@ -20,7 +20,6 @@ pub enum State {
     Current,
     Stale,
     Modified,
-    Reconcilable,
     NonRegular,
     Match,
     Changed,
@@ -33,7 +32,6 @@ impl State {
             State::Current => "current",
             State::Stale => "stale",
             State::Modified => "modified",
-            State::Reconcilable => "reconcilable",
             State::NonRegular => "non-regular",
             State::Match => "match",
             State::Changed => "changed",
@@ -48,7 +46,6 @@ pub enum Action {
     Created,
     Updated,
     Removed,
-    Reconciled,
     Retained,
     Blocked,
 }
@@ -60,7 +57,6 @@ impl Action {
             Action::Created => "created",
             Action::Updated => "updated",
             Action::Removed => "removed",
-            Action::Reconciled => "reconciled",
             Action::Retained => "retained",
             Action::Blocked => "blocked",
         }
@@ -91,11 +87,11 @@ pub enum ManifestEffect {
     /// discontinuation).
     Drop,
     /// The record is updated to the new expected hash (a stale
-    /// regeneration, or a reconcilable adoption) — the record is
-    /// constructed fresh from its known fields (§12.2, §15.1).
+    /// regeneration) — the record is constructed fresh from its known
+    /// fields (§12.2, §15.1).
     Update { expected_hash: String },
-    /// A fresh record is written with the regenerated hash (a created or
-    /// losslessly-adopted artefact).
+    /// A fresh record is written with the regenerated hash (a created
+    /// artefact).
     Write { expected_hash: String },
 }
 
@@ -145,14 +141,11 @@ pub fn classify_in_set(
                         expected_hash: regen_hash.to_string(),
                     },
                 )
-            } else if file_hash == regen_hash {
-                (
-                    Classification::new(State::Reconcilable, Action::Reconciled),
-                    ManifestEffect::Update {
-                        expected_hash: regen_hash.to_string(),
-                    },
-                )
             } else {
+                // A recorded artefact whose content differs from the
+                // recorded hash is a conflict, whatever a regeneration
+                // would produce now: a byte-equal file is not adopted
+                // (§11.8).
                 (
                     Classification::new(State::Modified, Action::Retained),
                     ManifestEffect::KeepVerbatim,
@@ -233,7 +226,6 @@ pub fn classify_unknown_kind(
 pub fn classify_intended_unrecorded(
     regen_hash: &str,
     presence: FilePresence,
-    bytes: Option<&[u8]>,
 ) -> (Classification, ManifestEffect) {
     match presence {
         FilePresence::Absent => (
@@ -242,31 +234,14 @@ pub fn classify_intended_unrecorded(
                 expected_hash: regen_hash.to_string(),
             },
         ),
-        // A non-regular file at an intended-but-unrecorded path is never
-        // recreated; `blocked` carries the state that applies once the
-        // path is clear (`missing`).
-        FilePresence::NonRegular => (
+        // An occupied path is never adopted by comparing content: an
+        // occupant -- including one whose bytes equal the regenerated
+        // output -- is blocked with the state that applies once the path
+        // is clear (`missing`) (§11.8).
+        FilePresence::NonRegular | FilePresence::Regular => (
             Classification::new(State::Missing, Action::Blocked),
             ManifestEffect::KeepVerbatim,
         ),
-        FilePresence::Regular => {
-            let file_hash = sha256_hex(bytes.expect("regular presence carries bytes"));
-            if file_hash == regen_hash {
-                // Lossless adoption: nothing user-authored is touched; the
-                // record is written with the regenerated hash.
-                (
-                    Classification::new(State::Reconcilable, Action::Reconciled),
-                    ManifestEffect::Write {
-                        expected_hash: regen_hash.to_string(),
-                    },
-                )
-            } else {
-                (
-                    Classification::new(State::Missing, Action::Blocked),
-                    ManifestEffect::KeepVerbatim,
-                )
-            }
-        }
     }
 }
 
@@ -333,18 +308,14 @@ mod tests {
     }
 
     #[test]
-    fn reconcilable_row_adopted() {
-        // file == H_regen ≠ H_expected: adopted, no write.
+    fn modified_row_byte_equal_to_regen_is_conflict() {
+        // file == H_regen ≠ H_expected: a byte-equal edit is a conflict,
+        // not an adoption; the record is kept and the file is untouched.
         let (classification, effect) =
             classify_in_set(HASH_A, HASH_B, FilePresence::Regular, Some(BYTES_B));
-        assert_eq!(classification.state, State::Reconcilable);
-        assert_eq!(classification.action, Action::Reconciled);
-        assert_eq!(
-            effect,
-            ManifestEffect::Update {
-                expected_hash: HASH_B.to_string()
-            }
-        );
+        assert_eq!(classification.state, State::Modified);
+        assert_eq!(classification.action, Action::Retained);
+        assert_eq!(effect, ManifestEffect::KeepVerbatim);
     }
 
     // --- Ordering rules (§11.8) ---
@@ -455,8 +426,7 @@ mod tests {
 
     #[test]
     fn intended_unrecorded_absent_created() {
-        let (classification, effect) =
-            classify_intended_unrecorded(HASH_B, FilePresence::Absent, None);
+        let (classification, effect) = classify_intended_unrecorded(HASH_B, FilePresence::Absent);
         assert_eq!(classification.state, State::Missing);
         assert_eq!(classification.action, Action::Created);
         assert_eq!(
@@ -469,32 +439,34 @@ mod tests {
 
     #[test]
     fn intended_unrecorded_occupied_blocked_state_missing_unowned_path() {
-        let (classification, _) =
-            classify_intended_unrecorded(HASH_B, FilePresence::NonRegular, None);
+        let (classification, _) = classify_intended_unrecorded(HASH_B, FilePresence::NonRegular);
         assert_eq!(classification.state, State::Missing);
         assert_eq!(classification.action, Action::Blocked);
     }
 
     #[test]
-    fn intended_unrecorded_byte_equal_adopted_state_reconcilable() {
-        // Lossless adoption (§11.8): state `reconcilable`, action
-        // `reconciled`, record written with the regenerated hash.
-        let (classification, effect) =
-            classify_intended_unrecorded(HASH_B, FilePresence::Regular, Some(BYTES_B));
-        assert_eq!(classification.state, State::Reconcilable);
-        assert_eq!(classification.action, Action::Reconciled);
+    fn intended_unrecorded_occupied_blocked_state_missing() {
+        // Any regular occupant is blocked once the path is occupied; no
+        // content comparison can establish ownership.
+        let (classification, effect) = classify_intended_unrecorded(HASH_B, FilePresence::Regular);
+        assert_eq!(classification.state, State::Missing);
+        assert_eq!(classification.action, Action::Blocked);
+        assert_eq!(effect, ManifestEffect::KeepVerbatim);
+    }
+
+    #[test]
+    fn intended_unrecorded_occupied_and_non_regular_blocked_identically() {
+        // No content and no file-type exception: both presences yield the
+        // same classification and manifest effect.
         assert_eq!(
-            effect,
-            ManifestEffect::Write {
-                expected_hash: HASH_B.to_string()
-            }
+            classify_intended_unrecorded(HASH_B, FilePresence::Regular),
+            classify_intended_unrecorded(HASH_B, FilePresence::NonRegular)
         );
     }
 
     #[test]
     fn intended_unrecorded_byte_difference_blocked() {
-        let (classification, _) =
-            classify_intended_unrecorded(HASH_B, FilePresence::Regular, Some(BYTES_A));
+        let (classification, _) = classify_intended_unrecorded(HASH_B, FilePresence::Regular);
         assert_eq!(classification.state, State::Missing);
         assert_eq!(classification.action, Action::Blocked);
     }

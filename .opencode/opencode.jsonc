@@ -1,4 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "default_agent": "lead"
+  "default_agent": "lead",
+  // "model": "openrouter/deepseek/glm-5.3-flash"
+  "model": "openrouter/deepseek/deepseek-v4.1-flash"
 }

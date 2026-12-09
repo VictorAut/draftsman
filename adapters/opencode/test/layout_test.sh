@@ -37,6 +37,8 @@ esac
     || fail "src/ must contain exactly the server part"
 [ "$(listing "$PKG/scripts")" = "assemble.sh " ] \
     || fail "scripts/ must contain exactly assemble.sh"
+[ "$(listing "$PKG/bin")" = "draftsman-transport.sh " ] \
+    || fail "authored bin/ must contain exactly the transport helper"
 
 # ------------------------------------------------------------------ dist tree
 [ -d "$DIST" ] || fail "dist/ missing: run scripts/assemble.sh"
@@ -97,9 +99,11 @@ for cmd in seed seed-auto seed-pedantic; do
         || fail "resources table: command entry missing or drifted: $cmd"
 done
 
-# Copied authored files are byte-identical in both trees.
+# Copied authored files are byte-identical in both trees. bin/draftsman has no
+# authored counterpart: it is the --core-bin build input, checked by
+# assembly_test.sh against that input.
 for f in package.json README.md src/index.ts src/resources.ts \
-    bin/draftsman bin/draftsman-transport.sh; do
+    bin/draftsman-transport.sh; do
     cmp -s "$PKG/$f" "$DIST/$f" || fail "dist/$f is not a byte copy of the authored file"
 done
 

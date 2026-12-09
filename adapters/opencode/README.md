@@ -25,11 +25,12 @@ or add it to the project's `opencode.json`:
 }
 ```
 
-For unpublished evaluation, assemble the package first and point the entry at
-the assembled directory:
+For unpublished evaluation, build the core, assemble the package, then point
+the entry at the assembled directory:
 
 ```sh
-sh adapters/opencode/scripts/assemble.sh
+sh scripts/build-release.sh
+sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
 ```
 
 ```jsonc
@@ -38,10 +39,14 @@ sh adapters/opencode/scripts/assemble.sh
 }
 ```
 
-The assembly needs the repository checkout: it composes the shipped skills,
-commands and rule template from the repository's shared sources. Installing the
-package from a git URL is not supported, because nothing assembles the package
-on a consumer machine; install it from npm instead.
+The core reaches the package only as a build input: `--core-bin` names the
+built executable, the assembly copies it to `dist/bin/draftsman`, and there is
+no fallback, so an assembly without it fails. The assembly also needs the
+repository checkout, because it composes the shipped skills, commands and rule
+template from the repository's shared sources. Installing the package from a
+git URL is not supported, because nothing assembles the package on a consumer
+machine; install it from npm instead — a registry install receives the
+assembled package with its bundled core.
 
 ## Verify
 

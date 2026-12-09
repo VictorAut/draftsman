@@ -14,15 +14,7 @@ PACKAGED="$REPO/packaged"
 HELPER="$DIST/bin/draftsman-transport.sh"
 RULE_TEMPLATE="$DIST/templates/rule-file.md"
 
-CORE=${DRAFTSMAN_BIN:-}
-if [ -z "$CORE" ]; then
-    for candidate in "$REPO/dist/draftsman-linux-x86_64" "$REPO/target/release/draftsman"; do
-        if [ -x "$candidate" ]; then
-            CORE=$candidate
-            break
-        fi
-    done
-fi
+CORE="$DIST/bin/draftsman"
 
 pass=0
 fail=0
@@ -34,10 +26,11 @@ tmp=$(mktemp -d)
 cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT INT TERM
 
-if [ -z "$CORE" ]; then
-    printf 'SKIP: transport round-trip test (core binary absent)\n'
-    exit 0
-fi
+[ -x "$CORE" ] || {
+    printf 'transport round-trip test: FAIL: assembled core missing: %s\n' "$CORE" >&2
+    printf '  run scripts/assemble.sh --core-bin <path> first\n' >&2
+    exit 1
+}
 
 # Stages the candidate glossary and governance content under the staging
 # convention with transport sidecars, and creates the platform rule file

@@ -22,6 +22,14 @@ tmp=$(mktemp -d)
 cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT INT TERM
 
+# The assembly consumes the core as a build input, and build mode removes
+# dist/. Copy the input out of the tree first: it is a previous assembly's
+# copy when this script is run standalone after an assembly.
+core=${DRAFTSMAN_BIN:-$DIST/bin/draftsman}
+[ -x "$core" ] || fail "no core binary: set DRAFTSMAN_BIN, or assemble once with scripts/assemble.sh --core-bin <path>"
+cp "$core" "$tmp/core"
+core="$tmp/core"
+
 range=$(sh "$SHARED/range.sh") || fail "could not read the contract range"
 addendum="$tmp/addendum.md"
 sh "$SHARED/compose.sh" --template "$SHARED/addendum.md" \
@@ -70,8 +78,10 @@ grep -qF 'supported_core_contract_range' "$addendum" \
     || fail "the shared packaged/ tree has been modified"
 
 # ------------------------------------------------------------ freshness/--check
-sh "$PKG/scripts/assemble.sh" > /dev/null || fail "assembly failed"
-sh "$PKG/scripts/assemble.sh" --check > /dev/null \
+sh "$PKG/scripts/assemble.sh" --core-bin "$core" > /dev/null || fail "assembly failed"
+cmp -s "$DIST/bin/draftsman" "$core" \
+    || fail "dist/bin/draftsman is not the --core-bin input"
+sh "$PKG/scripts/assemble.sh" --check --core-bin "$core" > /dev/null \
     || fail "--check rejected a fresh assembly"
 
 # ------------------------------------------------------------------ determinism
@@ -80,19 +90,34 @@ hash_dist() {
         | while IFS= read -r f; do sha256sum "$f"; done) | sha256sum | cut -d' ' -f1
 }
 before=$(hash_dist)
-sh "$PKG/scripts/assemble.sh" > /dev/null || fail "second assembly failed"
+sh "$PKG/scripts/assemble.sh" --core-bin "$core" > /dev/null || fail "second assembly failed"
 after=$(hash_dist)
 [ "$before" = "$after" ] || fail "assembly is not deterministic"
 
 # ------------------------------------------- staleness/emptiness are detected
 cp -a "$DIST" "$tmp/corrupt"
 printf '\n' >> "$tmp/corrupt/skills/concise-communication/SKILL.md"
-sh "$PKG/scripts/assemble.sh" --check "$tmp/corrupt" \
+sh "$PKG/scripts/assemble.sh" --check "$tmp/corrupt" --core-bin "$core" \
     && fail "--check accepted a modified tree"
 mkdir "$tmp/empty"
-sh "$PKG/scripts/assemble.sh" --check "$tmp/empty" \
+sh "$PKG/scripts/assemble.sh" --check "$tmp/empty" --core-bin "$core" \
     && fail "--check accepted an empty tree"
-sh "$PKG/scripts/assemble.sh" --check "$tmp/does-not-exist" \
+sh "$PKG/scripts/assemble.sh" --check "$tmp/does-not-exist" --core-bin "$core" \
     && fail "--check accepted a missing tree"
+
+# ------------------------------------------- a core input is mandatory (AC2)
+sh "$PKG/scripts/assemble.sh" > /dev/null 2>&1
+rc=$?
+[ "$rc" -eq 2 ] || fail "build mode without --core-bin exits $rc, expected 2"
+sh "$PKG/scripts/assemble.sh" --check > /dev/null 2>&1
+rc=$?
+[ "$rc" -eq 2 ] || fail "check mode without --core-bin exits $rc, expected 2"
+mkdir "$tmp/not-a-file"
+sh "$PKG/scripts/assemble.sh" --core-bin "$tmp/not-a-file" > /dev/null 2>&1
+rc=$?
+[ "$rc" -eq 2 ] || fail "a directory passed as --core-bin exits $rc, expected 2"
+sh "$PKG/scripts/assemble.sh" --core-bin "$DIST/bin/draftsman" > /dev/null 2>&1
+rc=$?
+[ "$rc" -eq 2 ] || fail "a core inside dist/ exits $rc, expected 2"
 
 printf 'assembly tests: all checks passed\n'

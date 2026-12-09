@@ -2,9 +2,18 @@
 # Assembles the publishable OpenCode plugin package into adapters/opencode/dist/.
 #
 # Usage:
-#   assemble.sh                  build a fresh dist/ (the npm publish root)
-#   assemble.sh --check [<dir>]  build into a temporary tree and verify that
-#                                <dir> (default: dist/) is byte-identical to it
+#   assemble.sh --core-bin <path>
+#       build a fresh dist/ (the npm publish root)
+#   assemble.sh --check [<dir>] --core-bin <path>
+#       build into a temporary tree and verify that <dir> (default: dist/) is
+#       byte-identical to it
+#
+# --core-bin is required in both modes and must name a readable regular file:
+# the core is a build input, never a committed artefact. It is copied to
+# dist/bin/draftsman and marked executable. In check mode the publishing root's
+# own bin/draftsman is the usual value (the publish guard passes
+# `--core-bin bin/draftsman` from that directory); the check proves the tree is
+# complete and current, not where the core's bytes came from.
 #
 # The authored package files (package.json, README.md, src/, bin/) are copied
 # verbatim. The skills, commands, rule-file template and metadata are derived
@@ -24,36 +33,66 @@ PACKAGED="$REPO/packaged"
 SHARED="$REPO/adapters/shared/platform"
 DIST="$PKG/dist"
 
-# The bundled core. A required --core-bin argument replaces this assignment.
-CORE_BIN="$PKG/bin/draftsman"
-
 SKILL_IDS="concise-communication structured-communication accessible-communication
 technical-documentation user-facing-prose commit-and-review-writing"
 COMMAND_NAMES="seed seed-auto seed-pedantic"
 
+fail() { echo "assemble.sh: $1" >&2; exit 2; }
+mismatch() { echo "assemble.sh: --check: $1" >&2; exit 1; }
+
 mode=build
+core_bin=
+positionals=0
+dir_arg=
 while [ "$#" -gt 0 ]; do
     case $1 in
-        --check) mode=check; shift ;;
-        --) shift; break ;;
-        -*) echo "assemble.sh: unknown argument: $1" >&2; exit 2 ;;
-        *) break ;;
+        --check)
+            mode=check
+            shift ;;
+        --core-bin)
+            [ "$#" -ge 2 ] || fail "--core-bin needs a value"
+            [ -z "$core_bin" ] || fail "--core-bin given more than once"
+            core_bin=$2
+            shift 2 ;;
+        --)
+            shift
+            while [ "$#" -gt 0 ]; do
+                positionals=$((positionals + 1))
+                if [ "$positionals" -eq 1 ]; then dir_arg=$1; fi
+                shift
+            done ;;
+        -*)
+            fail "unknown argument: $1" ;;
+        *)
+            positionals=$((positionals + 1))
+            if [ "$positionals" -eq 1 ]; then dir_arg=$1; fi
+            shift ;;
     esac
 done
 
+[ -n "$core_bin" ] || fail "--core-bin <path> is required"
+case $core_bin in
+    /*) : ;;
+    *) core_bin="$PWD/$core_bin" ;;
+esac
+[ -f "$core_bin" ] || fail "core binary is not a regular file: $core_bin"
+[ -r "$core_bin" ] || fail "core binary is not readable: $core_bin"
+
 if [ "$mode" = check ]; then
-    [ "$#" -le 1 ] || { echo "assemble.sh: --check takes at most one directory" >&2; exit 2; }
-    check_root=${1:-"$DIST"}
+    [ "$positionals" -le 1 ] || fail "--check takes at most one directory"
+    check_root=${dir_arg:-"$DIST"}
     case $check_root in
         /*) : ;;
         *) check_root="$PWD/$check_root" ;;
     esac
 else
-    [ "$#" -eq 0 ] || { echo "assemble.sh: unexpected argument: $1" >&2; exit 2; }
+    [ "$positionals" -eq 0 ] || fail "unexpected argument: $dir_arg"
+    # Build mode removes and recreates dist/, so a core inside it would be
+    # deleted before it could be copied.
+    case $core_bin in
+        "$DIST"/*) fail "the core binary must live outside $DIST: $core_bin" ;;
+    esac
 fi
-
-fail() { echo "assemble.sh: $1" >&2; exit 2; }
-mismatch() { echo "assemble.sh: --check: $1" >&2; exit 1; }
 
 # Pre-flight: every input must exist before dist/ is touched.
 [ -d "$PACKAGED/skills" ] || fail "missing $PACKAGED/skills"
@@ -67,7 +106,6 @@ mismatch() { echo "assemble.sh: --check: $1" >&2; exit 1; }
 [ -f "$PKG/src/index.ts" ] || fail "missing $PKG/src/index.ts"
 [ -f "$PKG/src/resources.ts" ] || fail "missing $PKG/src/resources.ts"
 [ -f "$PKG/bin/draftsman-transport.sh" ] || fail "missing $PKG/bin/draftsman-transport.sh"
-[ -f "$CORE_BIN" ] || fail "missing $CORE_BIN"
 
 addendum=$(mktemp)
 rule_file=$(mktemp)
@@ -105,7 +143,7 @@ mkdir -p "$out/src" "$out/bin" "$out/skills" "$out/commands" \
 cp "$PKG/package.json" "$out/package.json"
 cp "$PKG/README.md" "$out/README.md"
 cp "$PKG/src/index.ts" "$PKG/src/resources.ts" "$out/src/"
-cp "$CORE_BIN" "$out/bin/draftsman"
+cp "$core_bin" "$out/bin/draftsman"
 cp "$PKG/bin/draftsman-transport.sh" "$out/bin/draftsman-transport.sh"
 chmod +x "$out/bin/draftsman" "$out/bin/draftsman-transport.sh"
 

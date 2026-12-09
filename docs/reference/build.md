@@ -77,6 +77,36 @@ It stages two files under `dist/` (gitignored; reproducible at any time):
   record, not the file name. Integrations bundle this artifact.
 - `dist/provenance.txt` — the build provenance record (below).
 
+## Consuming the Core in the Adapter Packages
+
+Both integrations take the built core as a build input; no package tree and no
+repository path carries a committed executable:
+
+```sh
+sh scripts/build-release.sh
+sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
+sh adapters/claude-code/build.sh --version <version> --contract-range <min>..<max> \
+    --core-bin dist/draftsman-linux-x86_64
+```
+
+`--core-bin` must name a readable regular file, and both builds refuse to run
+without it. The OpenCode assembly copies it to `dist/bin/draftsman`; the Claude
+Code build copies it to `target/claude-code-plugin/core/draftsman`. A published
+package therefore still bundles the core, while the repository carries only
+sources.
+
+The OpenCode assembly's `--check` mode needs the same argument. The package's
+publish guard runs `sh ../scripts/assemble.sh --check . --core-bin bin/draftsman`
+from `dist/`, so the check compares the tree against a fresh assembly built
+from its own bundled core. It proves the tree is complete and current; it does
+not prove the core's provenance, which the release workflow establishes by
+building from the tagged source.
+
+The OpenCode test suite obtains a core from `DRAFTSMAN_BIN` when set, otherwise
+from `dist/draftsman-linux-x86_64`,
+`target/x86_64-unknown-linux-musl/release/draftsman` or
+`target/release/draftsman`.
+
 ## Provenance
 
 `dist/provenance.txt` is a plain-text record with key/value header lines and

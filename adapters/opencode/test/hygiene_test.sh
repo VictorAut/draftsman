@@ -84,7 +84,7 @@ done
 # exactly the one publish guard.
 grep -Eq '"(preinstall|install|postinstall|prepare|prepack|prepublish)"' "$DIST/package.json" \
     && fail "dist/package.json carries an install-time or pack-time script"
-[ "$(grep -c -F '"prepublishOnly": "sh ../scripts/assemble.sh --check ."' "$DIST/package.json")" -eq 1 ] \
+[ "$(grep -c -F '"prepublishOnly": "sh ../scripts/assemble.sh --check . --core-bin bin/draftsman"' "$DIST/package.json")" -eq 1 ] \
     || fail "dist/package.json does not carry exactly the publish guard"
 grep -q '"private"' "$DIST/package.json" \
     && fail "dist/package.json is marked private and cannot be published"
@@ -118,6 +118,20 @@ done
     adapters/opencode/commands adapters/opencode/templates \
     adapters/opencode/metadata)" ] \
     || fail "derived files are still tracked by git"
+[ ! -e "$PKG/bin/draftsman" ] \
+    || fail "the authored package still contains bin/draftsman"
+[ "$(cd "$PKG/bin" && LC_ALL=C ls -A | LC_ALL=C sort | tr '\n' ' ')" = "draftsman-transport.sh " ] \
+    || fail "authored bin/ must contain exactly the transport helper"
+[ -z "$(git -C "$REPO" ls-files -- adapters/opencode/bin/draftsman)" ] \
+    || fail "a core binary is still tracked at adapters/opencode/bin/draftsman"
+
+# Repository-level check (AC1): no tracked file is an ELF binary. The check
+# targets ELF magic, the build-artefact hazard; tracked image assets are not
+# build artefacts. `file` is required, as it is for the release script.
+command -v file > /dev/null 2>&1 \
+    || fail "file(1) is required for the repository binary check"
+elfs=$(git -C "$REPO" ls-files -z | xargs -0 -r file -- | grep -E ': +ELF' || true)
+[ -z "$elfs" ] || fail "tracked ELF binary in the repository: $elfs"
 
 # --------------------------------------- build output is ignored and not tracked
 git -C "$REPO" check-ignore -q adapters/opencode/dist/package.json \
@@ -143,6 +157,26 @@ for doc in "$PKG/README.md" "$REPO/docs/guide/installation-opencode.md"; do
     grep -qiE 'not supported|unsupported' "$doc" \
         || fail "$doc does not state that git-URL installs are unsupported"
 done
+for doc in "$PKG/README.md" "$REPO/docs/guide/installation-opencode.md"; do
+    grep -qF 'scripts/build-release.sh' "$doc" \
+        || fail "$doc does not name the core bootstrap command"
+    grep -qF -- '--core-bin' "$doc" \
+        || fail "$doc does not document the --core-bin build input"
+done
+for doc in "$PKG/README.md" "$REPO/docs/guide/installation-opencode.md" \
+    "$REPO/docs/reference/build.md"; do
+    if grep -n 'assemble\.sh' "$doc" | grep -vq -- '--core-bin'; then
+        fail "$doc names assemble.sh without --core-bin"
+    fi
+done
+grep -qF 'adapters/claude-code/build.sh' "$REPO/docs/reference/build.md" \
+    || fail "docs/reference/build.md does not name the Claude Code build command"
+grep -qF -- '--core-bin' "$REPO/docs/reference/build.md" \
+    || fail "docs/reference/build.md does not document --core-bin"
+grep -qF 'dist/draftsman-linux-x86_64' "$REPO/docs/reference/build.md" \
+    || fail "docs/reference/build.md does not name the staged release artifact"
+grep -rn 'adapters/opencode/bin/draftsman' "$PKG/README.md" "$REPO/docs" \
+    && fail "a document names the removed authored core path"
 
 # Shared content tree untouched.
 [ -z "$(git -C "$REPO" status --porcelain packaged/)" ] \

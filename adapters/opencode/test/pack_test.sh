@@ -62,13 +62,27 @@ grep -Eq ' (scripts|test|dist|node_modules)/' "$tmp/actual.txt" \
     && fail "the tarball includes an authored-only or build-only directory"
 
 # --------------------------------- 2. the guard refuses an incomplete tree
-mkdir -p "$scratch"
-cp "$DIST/package.json" "$scratch/package.json"
+# The guard now validates its core input first, so the scratch root gets one:
+# the tree, not the core, must be the reason this run is refused.
+mkdir -p "$scratch/bin"
+cp -p "$DIST/package.json" "$scratch/package.json"
+cp -p "$DIST/bin/draftsman" "$scratch/bin/draftsman"
 if ( cd "$scratch" && npm publish --dry-run ) > "$tmp/guard.out" 2>&1; then
     fail "the publish guard accepted an incomplete package root"
 fi
 grep -q 'does not hold the assembled file set' "$tmp/guard.out" \
     || fail "the publish guard failed for the wrong reason"
+
+# ------------------------------ 2b. the guard refuses a root with no core
+rm -rf "$scratch"
+mkdir -p "$scratch"
+cp -a "$DIST/." "$scratch/"
+rm -f "$scratch/bin/draftsman"
+if ( cd "$scratch" && npm publish --dry-run ) > "$tmp/guard-core.out" 2>&1; then
+    fail "the publish guard accepted a package root with no core binary"
+fi
+grep -q 'core binary is not a regular file' "$tmp/guard-core.out" \
+    || fail "the missing-core publish failed for the wrong reason"
 
 # ------------------------------------- 3. the guard accepts a fresh tree
 if ! ( cd "$DIST" && npm publish --dry-run ) > "$tmp/publish.out" 2>&1; then

@@ -73,7 +73,7 @@ Skill replacement (a selected specialist superseding the Draftsman defaults) is 
 
 What you may observe: a session in which no rule file was delivered (deleted, not loaded, or the platform changed its delivery mechanism) receives no governance. There is no way for Draftsman to detect that from inside the session.
 
-What to do: keep the platform rule file in place. If you suspect a session ran ungoverned, compare its output against the glossary afterwards. The per-platform notes are in the [Claude Code](installation-claude-code.md#platform-notes) and [OpenCode](installation-opencode.md#platform-notes) installation guides.
+What to do: keep the platform rule file in place. If you suspect a session ran ungoverned, compare its output against the glossary afterwards. The per-platform notes are in the [Claude Code](installation-claude-code.md#platform-support) and [OpenCode](installation-opencode.md#platform-support) installation guides.
 
 ## 10. An Older Manifest Schema Routes to Recovery
 

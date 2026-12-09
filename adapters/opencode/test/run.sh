@@ -22,7 +22,6 @@ REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
 tests="
 layout_test.sh
 assembly_test.sh
-template_identity_test.sh
 metadata_test.sh
 executable_test.sh
 pack_test.sh
@@ -70,8 +69,8 @@ if ! sh "$PKG/scripts/assemble.sh" --core-bin "$core"; then
     exit 1
 fi
 
-printf '\n=== shared compose.test.sh ===\n'
-if sh "$HERE/../../shared/platform/compose.test.sh"; then
+printf '\n=== shared rule-file.test.sh ===\n'
+if sh "$HERE/../../shared/platform/rule-file.test.sh"; then
     :
 else
     failed=$((failed + 1))

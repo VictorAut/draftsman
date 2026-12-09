@@ -1,7 +1,0 @@
-PLATFORM_NAME=Claude Code
-PROJECT_ROOT_EXPRESSION=the opened project directory, `${CLAUDE_PROJECT_DIR}`
-PROJECT_ROOT_FLAG=${CLAUDE_PROJECT_DIR}
-CORE_EXECUTABLE=${CLAUDE_PLUGIN_ROOT}/core/draftsman
-RULE_PATH=.claude/rules/draftsman.md
-RULE_TEMPLATE_PATH=`${CLAUDE_PLUGIN_ROOT}/templates/rule-file.md`
-RULES_DIR=`.claude/rules/`

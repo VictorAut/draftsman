@@ -9,7 +9,6 @@ HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
 DIST="$PKG/dist"
 REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
-SHARED="$REPO/adapters/shared/platform"
 CONTENT="$DIST/skills $DIST/commands $DIST/templates $DIST/README.md \
 $DIST/metadata/compatibility.json $DIST/src/index.ts $DIST/src/resources.ts"
 
@@ -18,16 +17,11 @@ fail() {
     exit 1
 }
 
-tmp=$(mktemp -d)
-cleanup() { rm -rf "$tmp"; }
-trap cleanup EXIT INT TERM
-
-# The composed OpenCode addendum replaces the deleted authored source as the
-# subject of the instruction-content checks below.
-addendum="$tmp/addendum.md"
-sh "$SHARED/compose.sh" --template "$SHARED/addendum.md" \
-    --platform "$SHARED/opencode" \
-    --output "$addendum" || fail "could not compose the OpenCode addendum"
+# The composed rule template is the subject of the instruction-content checks
+# below: the platform facts live in its managed block, and the seeding commands
+# carry only the short bootstrap.
+rule="$DIST/templates/rule-file.md"
+[ -s "$rule" ] || fail "the assembled rule template is missing or empty"
 
 # ---------------------------------------------------------- no core invocation
 # The plugin only registers resources: no subprocess machinery of any kind in
@@ -38,9 +32,9 @@ if grep -rn -E 'child_process|node:child_process|\bspawn\(|\bexec\(|\bexecFile\(
 fi
 
 # The instruction content directs JSON consumption only.
-[ "$(grep -c -- '--json' "$addendum")" -ge 5 ] \
-    || fail "the addendum does not request --json on every invocation line"
-grep -q 'never parse terminal prose' "$addendum" \
+[ "$(grep -c -- '--json' "$rule")" -ge 5 ] \
+    || fail "the rule template does not request --json on every invocation line"
+grep -q 'never parse terminal prose' "$rule" \
     || fail "the envelope-only consumption rule is missing"
 
 # Shipped content carries no unresolved template tokens.
@@ -57,14 +51,19 @@ fi
 if grep -rn 'AGENTS\.md' "$DIST/src/index.ts" "$DIST/src/resources.ts" "$DIST/bin"; then
     fail "AGENTS.md appears in the package's code or core"
 fi
-# In content, AGENTS.md may appear only in the never-modified statement.
-for hit in $(grep -rln 'AGENTS\.md' $CONTENT 2> /dev/null); do
-    if grep -i 'AGENTS\.md' "$hit" | grep -viq 'never'; then
-        fail "AGENTS.md mentioned in $hit outside the never-modified statement"
-    fi
-done
-[ "$(grep -rl 'AGENTS\.md' $CONTENT 2> /dev/null | wc -l)" -ge 1 ] \
-    || fail "the never-modified statement for AGENTS.md is missing from the content"
+# Every AGENTS.md mention in the rule template must be either a never-modified
+# statement or the exact shared filename bullet. Any other line fails, naming it.
+bad_agents=$(grep -i 'AGENTS\.md' "$rule" 2> /dev/null \
+    | grep -vi 'never' \
+    | grep -v -x -F -- '- User-owned instruction file: `AGENTS.md`.' \
+    | head -1)
+if [ -n "$bad_agents" ]; then
+    fail "AGENTS.md mentioned in $rule outside the allowed shapes: $bad_agents"
+fi
+grep -qi 'AGENTS\.md' "$rule" \
+    || fail "the AGENTS.md user-owned filename is missing from the rule template"
+grep -qF 'is never modified by Draftsman' "$rule" \
+    || fail "the shared never-modified invariant is missing from the rule template"
 
 # -------------------------------------------------------- no auto-init machinery
 # No install-time or pack-time lifecycle script in the shipped manifest, and

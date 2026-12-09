@@ -42,10 +42,12 @@ sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
 The core reaches the package only as a build input: `--core-bin` names the
 built executable, the assembly copies it to `dist/bin/draftsman`, and there is
 no fallback, so an assembly without it fails. The assembly also needs the
-repository checkout, because it composes the shipped skills, commands and rule
-template from the repository's shared sources. Installing the package from a
+repository checkout, because it assembles the shipped skills, commands and rule
+template from the repository's shared sources; the rule template is a static
+concatenation of a shared head, a shared block opening and the platform block
+closing. Installing the package from a
 git URL is not supported, because nothing assembles the package on a consumer
-machine; install it from npm instead — a registry install receives the
+machine; install it from npm instead. A registry install receives the
 assembled package with its bundled core.
 
 ## Verify

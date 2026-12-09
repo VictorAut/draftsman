@@ -1,1 +1,0 @@
-- Governance delivery: Claude Code loads project rules under `.claude/rules/` as part of its project instructions automatically; no configuration entry is needed.

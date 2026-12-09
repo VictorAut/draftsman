@@ -32,8 +32,8 @@ Linux x86-64 only.
 
 ## Where Governance Lands After Seeding
 
-Seeding creates the canonical files under `.draftsman/` and one project rule file at `.claude/rules/draftsman.md`, which points the agent at the canonical files. Seeding always writes this file fresh, overwriting whatever occupies the path — any existing occupant is named in the proposal you approve before anything is written. If the occupant is a directory or a symlink, or the `rules` directory cannot be created, seeding stops and reports instead.
+Seeding creates the canonical files under `.draftsman/` and one project rule file at `.claude/rules/draftsman.md`, which points the agent at the canonical files. Seeding always writes this file fresh, overwriting whatever occupies the path, and any existing occupant is named in the proposal you approve before anything is written. If the occupant is a directory or a symlink, or the `rules` directory cannot be created, seeding stops and reports instead. The file carries a marker-delimited platform-facts block with the integration's invocation mechanics. A later integration release may propose replacing only that block, showing the diff and asking for your approval first; the rest of the file is never touched by that refresh.
 
-**`CLAUDE.md` is never modified by Draftsman.** Governance delivery uses the rule file and the `instructions` entry instead.
+**`CLAUDE.md` is never modified by Draftsman.** Governance delivery uses the project rule file under `.claude/rules/` instead.
 
 From there, the [governance guide](governance.md) covers seeding, maintenance and removal, and the [limitations catalogue](limitations.md) lists what governance will and will not do.

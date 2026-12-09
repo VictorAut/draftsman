@@ -17,8 +17,11 @@
 #
 # The authored package files (package.json, README.md, src/) are copied
 # verbatim. The skills, commands, rule-file template and metadata are derived
-# from packaged/ and the shared platform sources at assembly time. The authored
-# tree is never modified; dist/ is the only output.
+# from packaged/ and the shared platform sources at assembly time: the rule
+# template is the stable head, one blank line, the shared block opening and the
+# platform block closing; each seeding command is its packaged source plus the
+# six-line platform bootstrap. The authored tree is never modified; dist/ is
+# the only output.
 #
 # Exit codes: 0 success; 1 the --check target does not match a fresh assembly;
 # 2 usage or input error.
@@ -99,31 +102,22 @@ fi
 [ -d "$PACKAGED/commands" ] || fail "missing $PACKAGED/commands"
 [ -d "$PACKAGED/templates" ] || fail "missing $PACKAGED/templates"
 [ -f "$PACKAGED/compatibility.json" ] || fail "missing $PACKAGED/compatibility.json"
-[ -f "$SHARED/compose.sh" ] || fail "missing $SHARED/compose.sh"
+[ -s "$SHARED/rule-file-head.md" ] || fail "missing or empty $SHARED/rule-file-head.md"
+[ -s "$SHARED/rule-file-block-open.md" ] || fail "missing or empty $SHARED/rule-file-block-open.md"
+[ -s "$SHARED/opencode/rule-file-block-close.md" ] || fail "missing or empty $SHARED/opencode/rule-file-block-close.md"
+[ -s "$SHARED/opencode/seed-bootstrap.md" ] || fail "missing or empty $SHARED/opencode/seed-bootstrap.md"
 [ -f "$PKG/package.json" ] || fail "missing $PKG/package.json"
 [ -f "$PKG/README.md" ] || fail "missing $PKG/README.md"
 [ -f "$PKG/src/index.ts" ] || fail "missing $PKG/src/index.ts"
 [ -f "$PKG/src/resources.ts" ] || fail "missing $PKG/src/resources.ts"
 
-addendum=$(mktemp)
-rule_file=$(mktemp)
 listing=$(mktemp)
 target=
 cleanup() {
-    rm -f "$addendum" "$rule_file" "$listing"
+    rm -f "$listing"
     if [ -n "$target" ]; then rm -rf "$target"; fi
 }
 trap cleanup EXIT INT TERM
-
-sh "$SHARED/compose.sh" --template "$SHARED/addendum.md" \
-    --platform "$SHARED/opencode" \
-    --output "$addendum" || fail "could not compose the platform addendum"
-# The separator is supplied explicitly, so the addendum must not begin blank.
-[ -n "$(head -c 1 "$addendum")" ] \
-    || fail "the composed addendum must not begin with a blank line"
-sh "$SHARED/compose.sh" --template "$SHARED/rule-file.md" \
-    --platform "$SHARED/opencode" \
-    --output "$rule_file" || fail "could not compose the rule-file template"
 
 # In build mode the output is dist/ itself; in check mode it is a temporary
 # tree that the exit trap removes. `target` is only ever the temporary tree.
@@ -148,13 +142,18 @@ for id in $SKILL_IDS; do
     cp "$PACKAGED/skills/$id/SKILL.md" "$out/skills/$id/SKILL.md"
 done
 for name in $COMMAND_NAMES; do
-    { cat "$PACKAGED/commands/$name.md"; printf '\n'; cat "$addendum"; } \
+    { cat "$PACKAGED/commands/$name.md"; printf '\n'; cat "$SHARED/opencode/seed-bootstrap.md"; } \
         > "$out/commands/$name.md"
 done
 
 cp "$PACKAGED/templates/governance.md" "$out/templates/governance.md"
 cp "$PACKAGED/templates/glossary.md" "$out/templates/glossary.md"
-cp "$rule_file" "$out/templates/rule-file.md"
+{
+    cat "$SHARED/rule-file-head.md"
+    printf '\n'
+    cat "$SHARED/rule-file-block-open.md"
+    cat "$SHARED/opencode/rule-file-block-close.md"
+} > "$out/templates/rule-file.md"
 cp "$PACKAGED/compatibility.json" "$out/metadata/compatibility.json"
 
 if [ "$mode" = build ]; then

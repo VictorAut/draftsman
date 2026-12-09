@@ -208,6 +208,15 @@ from `dist/draftsman-linux-x86_64`,
 `target/x86_64-unknown-linux-musl/release/draftsman` or
 `target/release/draftsman`.
 
+The rule-file template each integration ships is assembled from three static
+parts: a shared stable head, a shared block opening (the begin marker and the
+platform facts common to both platforms) and the platform block closing (the end
+marker and that platform's values). There is no composer, no token substitution
+and no residual-token check; each build concatenates the parts and fails if any
+one is missing or empty. Each of the three seeding commands also receives a short
+bootstrap that points the agent at the packaged template, because the project
+rule file does not exist yet when seeding starts.
+
 ## Packaging Compatibility Metadata
 
 `packaged/compatibility.json` declares what a packaged release supports:

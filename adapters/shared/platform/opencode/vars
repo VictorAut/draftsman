@@ -1,7 +1,0 @@
-PLATFORM_NAME=OpenCode
-PROJECT_ROOT_EXPRESSION=the directory of the project you are working in
-PROJECT_ROOT_FLAG=<root>
-CORE_EXECUTABLE=<package root>/bin/draftsman
-RULE_PATH=.opencode/rules/draftsman.md
-RULE_TEMPLATE_PATH=the package's `templates/rule-file.md`
-RULES_DIR=`.opencode/rules/`

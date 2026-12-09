@@ -88,3 +88,13 @@ Draftsman v1 generates no files. A manifest written by an earlier version may st
 What you may observe: `status` lists each preserved record with `action: none` and its cheap health (`match`, `changed`, `missing`, or `non-regular`). A changed or missing file is a report, not a conflict; the core never repairs, recreates or removes it. Duplicate preserved records simply produce duplicate entries.
 
 What to do: treat the files as ordinary user files. Keep, edit or delete them as you wish; `status` continues to report their state against the recorded hash. The observation is bound to the project root lexically, so a crafted recorded path can alias a file outside the project for this read-only check. To stop the records being reported, use the user-directed recovery workflow to remove the manifest and re-initialise; the core offers no record-dropping operation.
+
+## 12. Platform Facts Are Delivered Through the Rule File
+
+The integration's platform facts (how to invoke the core, where the rule file lives, how to hand off initialisation) are delivered in one place per project: the managed block inside the platform rule file. Three consequences are worth knowing.
+
+When you seed, the agent reads the packaged rule-file template to get those facts, because the project rule file does not exist yet. If a broken installation leaves the template or its block unreadable, seeding stops and reports an integration issue rather than reconstructing the facts from memory.
+
+A rule file without a recognisable managed block carries no platform facts at all. Do not patch it by hand and do not expect the agent to splice one in: it reports the state and offers the approved whole-file re-creation described in the [governance guide](governance.md#updates-and-existing-projects). Re-seeding, or removal and re-initialisation, are the other routes.
+
+The rule file keeps its anchor expressions symbolic (for example `${CLAUDE_PLUGIN_ROOT}` or `<package root>`). When the host has not substituted the expression, the agent resolves it from the installed integration before invoking the core. Rendering the path at seed time would stop the seeded file from being a byte copy of the packaged template and would tie the block refresh to where the project was installed.

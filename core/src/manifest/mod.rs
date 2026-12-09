@@ -15,9 +15,7 @@ pub mod registry;
 pub mod validity;
 
 pub use gate::CORE_CONTRACT_VERSION;
-pub use gate::{
-    Assessment, ManifestState, MutationGate, assess, assess_with_registry, mutation_gate,
-};
+pub use gate::{Assessment, ManifestState, MutationGate, assess, mutation_gate};
 pub use hash::sha256_hex;
 pub use model::ManifestProblem;
 pub use paths::{
@@ -25,6 +23,4 @@ pub use paths::{
     duplicate_groups, is_excluded_target, resolve_target_path, resolve_within,
     styles_path_violation,
 };
-pub use registry::{
-    SUPPORTED_SCHEMA_VERSION, VALIDATORS, ValidatorRegistry, predecessor_floor, validator_for,
-};
+pub use registry::{SUPPORTED_SCHEMA_VERSION, VALIDATORS, validator_for};

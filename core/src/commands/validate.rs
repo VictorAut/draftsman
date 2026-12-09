@@ -133,10 +133,8 @@ fn body(context: Context) -> Envelope {
     }
 }
 
-/// The manifest-present body, driven by an assessment. This is the seam
-/// the version-gate mappings are tested through: the caller supplies the
-/// assessment, so states the shipped registry cannot produce
-/// (migration-gated) are reachable in tests.
+/// The manifest-present body, driven by an assessment. The caller supplies
+/// the assessment.
 fn body_with_assessment(
     context: Context,
     assessment: &draftsman_core::manifest::Assessment,
@@ -732,73 +730,8 @@ mod tests {
 
     // --- Version-gate mappings (§12.2 rules 3–5, §11.7) ---
 
-    /// A stub v0 predecessor validator for the injected registry: the
-    /// shipped v1 registry has no migration-gated versions, so the state's
-    /// command mapping is exercised through registry injection.
-    fn stub_v0_accept(
-        _value: &serde_json::Value,
-    ) -> Result<(), Vec<draftsman_core::manifest::ManifestProblem>> {
-        Ok(())
-    }
-
-    static TEST_REGISTRY: draftsman_core::manifest::ValidatorRegistry =
-        draftsman_core::manifest::ValidatorRegistry {
-            validators: &[(0, stub_v0_accept)],
-        };
-
-    /// Drives the manifest-present body directly with an assessment, so
-    /// states the shipped registry cannot produce are reachable.
-    fn validated_with(
-        fixture: &std::path::Path,
-        assessment: &draftsman_core::manifest::Assessment,
-    ) -> Envelope {
-        body_with_assessment(
-            Context {
-                root: fixture.to_path_buf(),
-                probe: ManifestProbe::Present,
-            },
-            assessment,
-        )
-    }
-
     fn write_manifest_content(fixture: &std::path::Path, content: &str) {
         fs::write(fixture.join(".draftsman/manifest.json"), content).unwrap();
-    }
-
-    #[test]
-    fn validate_ladder_migration_gated_informational() {
-        let fixture = fixture("validate-migration-gated");
-        write_manifest_content(
-            &fixture,
-            serde_json::json!({
-                "schema_version": 0,
-                "initialised": {"state": true, "glossary_schema_version": 1},
-                "generator_version": 1,
-                "glossary_hash": GLOSSARY_HASH,
-                "artefacts": []
-            })
-            .to_string()
-            .as_str(),
-        );
-        let bytes = fs::read(fixture.join(".draftsman/manifest.json")).unwrap();
-        let assessment = draftsman_core::manifest::assess_with_registry(&bytes, &TEST_REGISTRY);
-        assert_eq!(
-            assessment.state,
-            draftsman_core::manifest::ManifestState::MigrationGated {
-                recorded: 0,
-                supported: 1
-            }
-        );
-        // Informational finding; the glossary proceeds: with no glossary
-        // file, the missing-glossary error still applies (the project is
-        // initialised).
-        let envelope = validated_with(&fixture, &assessment);
-        let findings = envelope.findings();
-        assert_eq!(findings.len(), 2);
-        assert_eq!(findings[0].severity(), "info");
-        assert_eq!(findings[0].code(), "MIGRATION_GATED");
-        assert_eq!(findings[1].code(), "MISSING_GLOSSARY");
-        assert_eq!(envelope.exit_category(), ExitCategory::ValidationFailure);
     }
 
     #[test]

@@ -19,5 +19,4 @@ pub mod glossary;
 pub mod handshake;
 pub mod init;
 pub mod manifest;
-pub mod migrate;
 pub mod staging;

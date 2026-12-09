@@ -32,14 +32,14 @@ mod tests {
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["compatibility"]["compatible"], true);
         assert_eq!(value["compatibility"]["core_version"], "0.1.0");
-        assert_eq!(value["compatibility"]["core_contract_version"], 1);
+        assert_eq!(value["compatibility"]["core_contract_version"], 2);
         assert_eq!(value["compatibility"]["manifest_schema_version"], 1);
         assert_eq!(value["compatibility"]["unicode_version"], "15.0.0");
     }
 
     #[test]
     fn version_with_a_compatible_range_succeeds() {
-        let run = run(Some(ContractRange { min: 1, max: 1 }));
+        let run = run(Some(ContractRange { min: 2, max: 2 }));
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["compatibility"]["compatible"], true);
@@ -47,7 +47,7 @@ mod tests {
 
     #[test]
     fn version_is_never_gated_by_the_handshake() {
-        let run = run(Some(ContractRange { min: 2, max: 3 }));
+        let run = run(Some(ContractRange { min: 3, max: 4 }));
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
         let value = serde_json::to_value(&run.envelope).unwrap();
@@ -57,12 +57,12 @@ mod tests {
 
     #[test]
     fn version_human_output_carries_the_same_substance() {
-        let run = run(Some(ContractRange { min: 2, max: 3 }));
+        let run = run(Some(ContractRange { min: 3, max: 4 }));
         assert!(run.human.contains("draftsman 0.1.0"));
-        assert!(run.human.contains("core contract version: 1"));
+        assert!(run.human.contains("core contract version: 2"));
         assert!(run.human.contains("manifest schema version: 1"));
         assert!(run.human.contains("unicode version: 15.0.0"));
         assert!(run.human.contains("compatible: no"));
-        assert!(run.human.contains("the declared range is 2..3"));
+        assert!(run.human.contains("the declared range is 3..4"));
     }
 }

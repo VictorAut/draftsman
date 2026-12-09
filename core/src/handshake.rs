@@ -5,7 +5,7 @@ use crate::envelope::{Finding, domain, severity};
 
 /// The core contract version: a single integer governing the command
 /// surface, the JSON contract and the compatibility handshake (§15.1).
-pub const CORE_CONTRACT_VERSION: u64 = 1;
+pub const CORE_CONTRACT_VERSION: u64 = 2;
 
 /// The core's supported manifest schema version (§15.1).
 pub const MANIFEST_SCHEMA_VERSION: u64 = 1;
@@ -150,26 +150,26 @@ mod tests {
 
     #[test]
     fn verdict_boundaries_at_min_and_max() {
-        assert!(ContractRange::verdict_for(1, 5), "version == min");
-        assert!(ContractRange::verdict_for(0, 1), "version == max");
-        assert!(ContractRange::verdict_for(1, 1), "degenerate exact");
+        assert!(ContractRange::verdict_for(2, 5), "version == min");
+        assert!(ContractRange::verdict_for(1, 2), "version == max");
+        assert!(ContractRange::verdict_for(2, 2), "degenerate exact");
     }
 
     #[test]
     fn verdict_outside_both_ends() {
-        assert!(!ContractRange::verdict_for(2, 3), "version below min");
-        assert!(!ContractRange::verdict_for(0, 0), "version above max");
+        assert!(!ContractRange::verdict_for(3, 4), "version below min");
+        assert!(!ContractRange::verdict_for(1, 1), "version above max");
     }
 
     #[test]
     fn unsupported_contract_version_finding_shape() {
-        let finding = unsupported_contract_version_finding(ContractRange { min: 2, max: 3 });
+        let finding = unsupported_contract_version_finding(ContractRange { min: 3, max: 4 });
         assert_eq!(finding.domain(), "compatibility");
         assert_eq!(finding.severity(), "error");
         assert_eq!(finding.code(), "UNSUPPORTED_CONTRACT_VERSION");
         assert_eq!(
             finding.message(),
-            "core supports contract version 1; the invocation declared 2..3"
+            "core supports contract version 2; the invocation declared 3..4"
         );
     }
 }

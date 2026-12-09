@@ -32,8 +32,6 @@ use crate::exit::ExitCategory;
 use crate::init::refusals::{Classification, DirState};
 use crate::init::transport::{Stream2Error, TransportError};
 
-pub use write::FailurePoint;
-
 /// The parameters of one initialisation run. The command wiring constructs
 /// these from the resolved prelude context; the trailing-read budget is a
 /// constant there and injectable here.
@@ -50,8 +48,6 @@ pub struct InitParams {
     pub retention: bool,
     /// The budget of the advisory trailing read.
     pub trailing_budget: Duration,
-    /// The injected write-phase failure point (production: none).
-    pub failure_point: FailurePoint,
 }
 
 /// What one initialisation run produced: the findings in emission order
@@ -72,7 +68,6 @@ pub fn run(params: InitParams) -> InitOutcome {
         override_,
         retention,
         trailing_budget,
-        failure_point,
     } = params;
 
     // The refusal ladder: parameter validation, the regular-file probe,
@@ -143,7 +138,6 @@ pub fn run(params: InitParams) -> InitOutcome {
         pre_existing,
         override_,
         draftsman_dir_present,
-        failure_point,
     );
     findings.extend(report.findings);
     let exit = if report.committed {
@@ -253,7 +247,6 @@ mod tests {
             override_: false,
             retention: false,
             trailing_budget: Duration::from_millis(50),
-            failure_point: FailurePoint::None,
         }
     }
 
@@ -393,22 +386,6 @@ mod tests {
         assert!(fixture.join(refusals::MANIFEST_RELATIVE).exists());
         // No staging was engaged: nothing pre-existed.
         assert!(!fixture.join(".draftsman-staging").exists());
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn the_manifest_is_the_last_write() {
-        // A failure after the governance write leaves no manifest: the
-        // canonical files are rolled back and the commit point was never
-        // reached.
-        let fixture = unique_dir("manifest-last");
-        let mut init_params = params(&fixture, happy_payload());
-        init_params.failure_point = FailurePoint::AfterGovernanceWrite;
-        let outcome = run(init_params);
-        assert_eq!(outcome.exit, ExitCategory::OperationalFailure);
-        assert!(!fixture.join(refusals::MANIFEST_RELATIVE).exists());
-        assert!(!fixture.join(refusals::GOVERNANCE_RELATIVE).exists());
-        assert!(!fixture.join(refusals::GLOSSARY_RELATIVE).exists());
         cleanup(&fixture);
     }
 

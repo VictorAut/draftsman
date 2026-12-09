@@ -79,12 +79,11 @@ staging:
 sh scripts/build-release.sh
 ```
 
-It stages two files under `dist/` (gitignored; reproducible at any time):
+It stages one file under `dist/` (gitignored; reproducible at any time):
 
 - `dist/draftsman-linux-x86_64` — the release executable, under a fixed
-  unversioned name. The version lives in the binary and the provenance
-  record, not the file name. Integrations bundle this artifact.
-- `dist/provenance.txt` — the build provenance record (below).
+  unversioned name. The version lives in the binary, not the file name.
+  Integrations bundle this artifact.
 
 ## Release Workflow
 
@@ -118,7 +117,7 @@ in practice means the current default-branch tip.
 
 | Stage | Steps |
 | --- | --- |
-| Build | Checkout at the tag and the mise toolchain; regenerate `core/vendor/`; `scripts/build-release.sh` stages `dist/draftsman-linux-x86_64` and `dist/provenance.txt`; the provenance record must name the tagged commit and a clean tree |
+| Build | Checkout at the tag and the mise toolchain; regenerate `core/vendor/`; `scripts/build-release.sh` stages `dist/draftsman-linux-x86_64` |
 | Verify | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in `core/`; the Claude Code build plus `package.test.sh`; the OpenCode package suite with `DRAFTSMAN_BIN` pinned to the staged artifact |
 | Publish | Assemble `adapters/opencode/dist/`, pack it, and publish `@draftsman/opencode@<version>` to the public npm registry |
 | Distribute | Assemble the Claude Code plugin with the tag version and the contract range from `packaged/compatibility.json`, then force-push the tree to `claude-code-dist` |
@@ -152,9 +151,8 @@ access.
 Both artefacts come from the same tagged commit. The npm tarball bundles the
 core built from that commit; the branch commit is created from the same
 assembly and its message names the source commit. The run summary records the
-tag, both version numbers, the release commit, the core artifact's SHA-256 from
-`dist/provenance.txt` and the branch commit, and the run uploads the core, the
-provenance record, the npm tarball and the plugin tree as run artefacts.
+tag, both version numbers, the release commit and the branch commit, and the
+run uploads the core, the npm tarball and the plugin tree as run artefacts.
 
 The `claude-code-dist` branch is the published Claude Code plugin tree, reserved
 for a future marketplace manifest. It is not an installation route on its own,
@@ -169,15 +167,11 @@ npm view @draftsman/opencode@<version> version dist.tarball
 # The Claude Code plugin manifest on the distribution branch
 git fetch origin claude-code-dist
 git show origin/claude-code-dist:.claude-plugin/plugin.json
-
-# The core, from the run's downloaded artefacts
-grep -E '^(commit|sha256|tree_state):' provenance.txt
 ```
 
 The manifest's `version` must equal the tag's version, and its
 `core-contract-range` must equal `supported_core_contract_range` in
-`packaged/compatibility.json`. The provenance `commit:` must be the tagged
-commit. Installing the npm package and running
+`packaged/compatibility.json`. Installing the npm package and running
 `<package root>/bin/draftsman version` must report the same core version.
 
 ### Installing from a git URL is not supported
@@ -207,35 +201,12 @@ sources.
 The OpenCode assembly's `--check` mode needs the same argument. The package's
 publish guard runs `sh ../scripts/assemble.sh --check . --core-bin bin/draftsman`
 from `dist/`, so the check compares the tree against a fresh assembly built
-from its own bundled core. It proves the tree is complete and current; it does
-not prove the core's provenance, which the release workflow establishes by
-building from the tagged source.
+from its own bundled core. It proves the tree is complete and current.
 
 The OpenCode test suite obtains a core from `DRAFTSMAN_BIN` when set, otherwise
 from `dist/draftsman-linux-x86_64`,
 `target/x86_64-unknown-linux-musl/release/draftsman` or
 `target/release/draftsman`.
-
-## Provenance
-
-`dist/provenance.txt` is a plain-text record with key/value header lines and
-the version envelope:
-
-- `artifact` — the staged artifact path;
-- `target` — the build target triple;
-- `commit` — the git commit the tree was built from;
-- `tree_state` — `clean` or `dirty`;
-- `toolchain` — the `rustc --version` output of the build toolchain;
-- `built_at_utc` — the build timestamp;
-- `sha256` — the SHA-256 hash of the staged artifact;
-- `version_envelope` — the verbatim `draftsman version --json` output of the
-  staged binary, appended unmodified.
-
-The version the binary reports is the crate version in `core/Cargo.toml` of
-the working tree it was built from (the `version` command has no
-build-time version injection). The provenance record pins that build to a
-commit and a toolchain, which is what makes a distributed artifact
-attributable.
 
 ## Packaging Compatibility Metadata
 

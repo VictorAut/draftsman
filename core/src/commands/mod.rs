@@ -5,7 +5,6 @@ pub mod generate;
 pub mod internal;
 pub mod status;
 pub mod validate;
-pub mod verify;
 pub mod version;
 
 // The finding-code spellings are library code (shared with the staging
@@ -20,12 +19,6 @@ use crate::exit::ExitCategory;
 use crate::handshake::ContractRange;
 use crate::output::render_envelope;
 use crate::root;
-
-/// The fixed path of the manifest beneath the canonical project root.
-/// Consumed by the manifest-processing commands implemented with the
-/// manifest machinery.
-#[allow(dead_code)]
-pub const MANIFEST_RELATIVE_PATH: &str = ".draftsman/manifest.json";
 
 /// What a command produces: the envelope (always built, used for JSON mode
 /// and the exit category) and the human-mode rendering.
@@ -150,7 +143,7 @@ pub(crate) fn failure_envelope(
         "status" => envelope
             .with_artefacts(Vec::new())
             .with_compatibility(compatibility(verdict)),
-        "init" | "migrate" | "verify" => envelope.with_compatibility(compatibility(verdict)),
+        "init" => envelope.with_compatibility(compatibility(verdict)),
         _ => envelope,
     }
 }
@@ -285,7 +278,7 @@ mod tests {
         let error = prelude(
             "validate",
             missing.as_os_str(),
-            Some(ContractRange { min: 2, max: 3 }),
+            Some(ContractRange { min: 3, max: 4 }),
         )
         .unwrap_err();
         assert_eq!(error.findings()[0].code(), "PROJECT_ROOT_UNRESOLVABLE");
@@ -298,7 +291,7 @@ mod tests {
         let error = prelude(
             "validate",
             fixture.as_os_str(),
-            Some(ContractRange { min: 2, max: 3 }),
+            Some(ContractRange { min: 3, max: 4 }),
         )
         .unwrap_err();
         assert_eq!(error.exit_category(), ExitCategory::InvocationFailure);
@@ -322,7 +315,7 @@ mod tests {
         let error = prelude(
             "status",
             fixture.as_os_str(),
-            Some(ContractRange { min: 2, max: 3 }),
+            Some(ContractRange { min: 3, max: 4 }),
         )
         .unwrap_err();
         let value = serde_json::to_value(&error).unwrap();
@@ -340,7 +333,7 @@ mod tests {
         let error = prelude(
             "status",
             missing.as_os_str(),
-            Some(ContractRange { min: 2, max: 3 }),
+            Some(ContractRange { min: 3, max: 4 }),
         )
         .unwrap_err();
         let value = serde_json::to_value(&error).unwrap();
@@ -356,7 +349,7 @@ mod tests {
         let error = prelude(
             "status",
             missing.as_os_str(),
-            Some(ContractRange { min: 1, max: 1 }),
+            Some(ContractRange { min: 2, max: 2 }),
         )
         .unwrap_err();
         let value = serde_json::to_value(&error).unwrap();
@@ -370,7 +363,7 @@ mod tests {
         let context = prelude(
             "validate",
             fixture.as_os_str(),
-            Some(ContractRange { min: 1, max: 1 }),
+            Some(ContractRange { min: 2, max: 2 }),
         )
         .expect("compatible range proceeds");
         assert_eq!(context.root, fixture);

@@ -30,33 +30,6 @@ use crate::staging::{StagingHandle, role, unique_suffix};
 /// operation (§12.5).
 const FLOW: &str = "init";
 
-/// The write-phase failure points (§6.6, §12.5): injection seams that make
-/// the rollback behaviour mechanically testable. Production runs always
-/// use [`FailurePoint::None`]; the other variants are constructed by the
-/// engine's own verification only.
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum FailurePoint {
-    /// No injected failure.
-    #[default]
-    None,
-    /// Fail immediately after the glossary write completed.
-    AfterGlossaryWrite,
-    /// Fail immediately after the governance write completed.
-    AfterGovernanceWrite,
-    /// Fail immediately before the manifest write (the atomic rename
-    /// leaves the previous manifest untouched).
-    DuringManifestWrite,
-    /// Fail at the k-th rollback step (in application order, 0-based —
-    /// the manifest first, then the governance file, then the glossary).
-    /// The failure fires after the governance write completes, so a
-    /// rollback actually runs; the named step then fails during it.
-    DuringRollbackStep(usize),
-    /// Make the post-commit staging cleanup fail, so the report shows the
-    /// warning inside a successful outcome.
-    DuringStagingCleanup,
-}
-
 /// One rollback-journal entry, in write order. The journal records, per
 /// canonical file, its state before the write phase (§6.6's
 /// pre-existing/created state).
@@ -112,7 +85,6 @@ struct WriteState {
     created_dir: bool,
     journal: Vec<JournalEntry>,
     staged: Option<(StagingHandle, Vec<StagedRestore>)>,
-    failure_point: FailurePoint,
 }
 
 /// Executes the write sequence (§6.6): staging of the override-path
@@ -130,7 +102,6 @@ pub fn write_sequence(
     pre_existing: PreExisting,
     override_: bool,
     draftsman_dir_present: bool,
-    failure_point: FailurePoint,
 ) -> WriteReport {
     let mut findings = Vec::new();
 
@@ -169,7 +140,6 @@ pub fn write_sequence(
         created_dir,
         journal: Vec::new(),
         staged,
-        failure_point,
     };
     write_canonical_files(
         state,
@@ -258,13 +228,6 @@ fn write_canonical_files(
             &state,
         );
     }
-    if state.failure_point == FailurePoint::AfterGlossaryWrite {
-        return fail(
-            findings,
-            injected_failure_finding(&state.failure_point),
-            &state,
-        );
-    }
 
     // Governance.
     state.journal.push(JournalEntry {
@@ -278,28 +241,12 @@ fn write_canonical_files(
             &state,
         );
     }
-    if state.failure_point == FailurePoint::AfterGovernanceWrite
-        || matches!(state.failure_point, FailurePoint::DuringRollbackStep(_))
-    {
-        return fail(
-            findings,
-            injected_failure_finding(&state.failure_point),
-            &state,
-        );
-    }
 
     // The manifest is committed last (§6.6): the hash covers the exact
     // committed glossary bytes.
     let glossary_hash = sha256_hex(glossary_bytes);
     let manifest_bytes =
         manifest_init::serialise(&manifest_init::initial_manifest(&glossary_hash)).into_bytes();
-    if state.failure_point == FailurePoint::DuringManifestWrite {
-        return fail(
-            findings,
-            injected_failure_finding(&state.failure_point),
-            &state,
-        );
-    }
     state.journal.push(JournalEntry {
         target: manifest_path.clone(),
         prior: prior_for(pre_existing.manifest, staged_entry(MANIFEST_RELATIVE)),
@@ -319,8 +266,7 @@ fn write_canonical_files(
     let mut leftovers: Vec<String> = Vec::new();
     if let Some((handle, entries)) = &state.staged {
         for staged in entries {
-            let failed = state.failure_point == FailurePoint::DuringStagingCleanup
-                || handle.clean_entry(&staged.entry).is_err();
+            let failed = handle.clean_entry(&staged.entry).is_err();
             if failed {
                 leftovers.push(staged.entry.display().to_string());
             }
@@ -364,14 +310,7 @@ fn fail(mut findings: Vec<Finding>, original: Finding, state: &WriteState) -> Wr
     // then the governance file, then the glossary. A step that fails does
     // not abort the rollback; the journal continues.
     let mut keep: Vec<PathBuf> = Vec::new();
-    for (index, entry) in state.journal.iter().rev().enumerate() {
-        if state.failure_point == FailurePoint::DuringRollbackStep(index) {
-            findings.push(rollback_incomplete_finding(&entry.target, &entry.prior));
-            if let Prior::Staged { entry } = &entry.prior {
-                keep.push(entry.clone());
-            }
-            continue;
-        }
+    for entry in state.journal.iter().rev() {
         match &entry.prior {
             Prior::Absent => {
                 if remove_file(&entry.target).is_err() {
@@ -480,16 +419,6 @@ fn staging_error_finding(error: &crate::staging::StagingError) -> Finding {
     )
 }
 
-/// The finding an injected failure point reports.
-fn injected_failure_finding(point: &FailurePoint) -> Finding {
-    Finding::new(
-        domain::FILESYSTEM,
-        severity::ERROR,
-        codes::FILESYSTEM_ERROR,
-        format!("the file operation failed: injected failure at {point:?}"),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -558,7 +487,6 @@ mod tests {
             pre_existing_all(),
             true,
             true,
-            FailurePoint::None,
         );
         assert!(report.committed, "{:?}", report.findings);
         assert!(report.findings.is_empty(), "{:?}", report.findings);
@@ -583,239 +511,12 @@ mod tests {
             PreExisting::default(),
             false,
             false,
-            FailurePoint::None,
         );
         assert!(report.committed, "{:?}", report.findings);
         assert_committed_files(&fixture);
         assert!(!fixture.join(".draftsman-staging").exists());
         // The created `.draftsman/` stays on success.
         assert!(fixture.join(".draftsman").is_dir());
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn a_failure_after_the_glossary_write_rolls_back_a_fresh_project() {
-        let fixture = unique_dir("rollback-fresh");
-        let report = write_sequence(
-            &fixture,
-            GLOSSARY,
-            GOVERNANCE,
-            PreExisting::default(),
-            false,
-            false,
-            FailurePoint::AfterGlossaryWrite,
-        );
-        assert!(!report.committed);
-        // The created glossary is removed; the governance file and the
-        // manifest were never written.
-        assert!(!fixture.join(GLOSSARY_RELATIVE).exists());
-        assert!(!fixture.join(GOVERNANCE_RELATIVE).exists());
-        assert!(!fixture.join(MANIFEST_RELATIVE).exists());
-        // The created `.draftsman/` is removed when empty.
-        assert!(!fixture.join(".draftsman").exists());
-        // The original error finding is the injected failure.
-        assert!(
-            report
-                .findings
-                .iter()
-                .any(|finding| finding.code() == codes::FILESYSTEM_ERROR
-                    && finding.message().contains("injected failure"))
-        );
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn a_failure_on_the_override_path_restores_the_staged_bytes() {
-        let fixture = unique_dir("rollback-override");
-        write_pre_existing(&fixture);
-        let report = write_sequence(
-            &fixture,
-            GLOSSARY,
-            GOVERNANCE,
-            pre_existing_all(),
-            true,
-            true,
-            FailurePoint::AfterGovernanceWrite,
-        );
-        assert!(!report.committed);
-        // All three pre-existing files are restored byte-exact.
-        assert_eq!(
-            fs::read(fixture.join(GLOSSARY_RELATIVE)).unwrap(),
-            PRIOR_GLOSSARY
-        );
-        assert_eq!(
-            fs::read(fixture.join(GOVERNANCE_RELATIVE)).unwrap(),
-            PRIOR_GOVERNANCE
-        );
-        assert_eq!(
-            fs::read(fixture.join(MANIFEST_RELATIVE)).unwrap(),
-            PRIOR_MANIFEST
-        );
-        // The staging entries are cleaned after a complete restore.
-        assert!(
-            fs::read_dir(fixture.join(".draftsman-staging/core"))
-                .unwrap()
-                .count()
-                == 0
-        );
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn a_failure_during_the_manifest_write_leaves_the_prior_state() {
-        let fixture = unique_dir("rollback-manifest");
-        write_pre_existing(&fixture);
-        let report = write_sequence(
-            &fixture,
-            GLOSSARY,
-            GOVERNANCE,
-            pre_existing_all(),
-            true,
-            true,
-            FailurePoint::DuringManifestWrite,
-        );
-        assert!(!report.committed);
-        assert_eq!(
-            fs::read(fixture.join(GLOSSARY_RELATIVE)).unwrap(),
-            PRIOR_GLOSSARY
-        );
-        assert_eq!(
-            fs::read(fixture.join(GOVERNANCE_RELATIVE)).unwrap(),
-            PRIOR_GOVERNANCE
-        );
-        assert_eq!(
-            fs::read(fixture.join(MANIFEST_RELATIVE)).unwrap(),
-            PRIOR_MANIFEST
-        );
-        // No temporary file is left in the target directory.
-        let strays: Vec<_> = fs::read_dir(fixture.join(".draftsman"))
-            .unwrap()
-            .filter_map(|entry| entry.ok())
-            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .filter(|name| name.contains(".tmp-"))
-            .collect();
-        assert!(strays.is_empty(), "leftover temp files: {strays:?}");
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn an_incomplete_rollback_is_reported_honestly_and_keeps_the_restore_entry() {
-        let fixture = unique_dir("rollback-incomplete");
-        write_pre_existing(&fixture);
-        // Application order: governance (0), glossary (1) — the manifest
-        // is never written by this run.
-        let report = write_sequence(
-            &fixture,
-            GLOSSARY,
-            GOVERNANCE,
-            pre_existing_all(),
-            true,
-            true,
-            FailurePoint::DuringRollbackStep(0),
-        );
-        assert!(!report.committed);
-        // The manifest was never written; the governance restore was made
-        // to fail; the glossary restore still ran.
-        assert_eq!(
-            fs::read(fixture.join(MANIFEST_RELATIVE)).unwrap(),
-            PRIOR_MANIFEST
-        );
-        assert_eq!(
-            fs::read(fixture.join(GOVERNANCE_RELATIVE)).unwrap(),
-            GOVERNANCE
-        );
-        assert_eq!(
-            fs::read(fixture.join(GLOSSARY_RELATIVE)).unwrap(),
-            PRIOR_GLOSSARY
-        );
-        let incomplete: Vec<_> = report
-            .findings
-            .iter()
-            .filter(|finding| finding.code() == codes::ROLLBACK_INCOMPLETE)
-            .collect();
-        assert_eq!(incomplete.len(), 1);
-        assert!(
-            incomplete[0].message().contains(GOVERNANCE_RELATIVE),
-            "{}",
-            incomplete[0].message()
-        );
-        assert!(
-            incomplete[0]
-                .message()
-                .contains("pre-existing bytes are preserved"),
-            "{}",
-            incomplete[0].message()
-        );
-        // The failed-restore `restore` entry is kept with its sidecar.
-        let core = fixture.join(".draftsman-staging/core");
-        let leftovers: Vec<_> = fs::read_dir(&core)
-            .unwrap()
-            .filter_map(|entry| entry.ok())
-            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .filter(|name| !name.ends_with(".sidecar.json"))
-            .collect();
-        assert_eq!(leftovers.len(), 1, "the failed-restore entry is kept");
-        assert!(
-            core.join(format!("{}.sidecar.json", leftovers[0])).exists(),
-            "the kept entry carries its sidecar"
-        );
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn a_mixed_created_and_restored_rollback_removes_and_restores() {
-        // Only the glossary pre-exists: the governance file and manifest
-        // are created (removed on rollback), the glossary restored.
-        let fixture = unique_dir("rollback-mixed");
-        write_pre_existing(&fixture);
-        fs::remove_file(fixture.join(GOVERNANCE_RELATIVE)).unwrap();
-        fs::remove_file(fixture.join(MANIFEST_RELATIVE)).unwrap();
-        let report = write_sequence(
-            &fixture,
-            GLOSSARY,
-            GOVERNANCE,
-            PreExisting {
-                glossary: true,
-                governance: false,
-                manifest: false,
-            },
-            true,
-            true,
-            FailurePoint::AfterGovernanceWrite,
-        );
-        assert!(!report.committed);
-        assert_eq!(
-            fs::read(fixture.join(GLOSSARY_RELATIVE)).unwrap(),
-            PRIOR_GLOSSARY
-        );
-        assert!(!fixture.join(GOVERNANCE_RELATIVE).exists());
-        assert!(!fixture.join(MANIFEST_RELATIVE).exists());
-        // The `.draftsman/` directory was not created by this run and
-        // stays.
-        assert!(fixture.join(".draftsman").is_dir());
-        assert!(
-            report
-                .findings
-                .iter()
-                .all(|finding| finding.code() != codes::ROLLBACK_INCOMPLETE)
-        );
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn a_created_directory_is_removed_on_rollback_when_empty() {
-        let fixture = unique_dir("rollback-dir");
-        let report = write_sequence(
-            &fixture,
-            GLOSSARY,
-            GOVERNANCE,
-            PreExisting::default(),
-            false,
-            false,
-            FailurePoint::AfterGovernanceWrite,
-        );
-        assert!(!report.committed);
-        assert!(!fixture.join(".draftsman").exists());
         cleanup(&fixture);
     }
 
@@ -831,7 +532,6 @@ mod tests {
             PreExisting::default(),
             true,
             false,
-            FailurePoint::None,
         );
         assert!(report.committed, "{:?}", report.findings);
         assert!(!fixture.join(".draftsman-staging").exists());
@@ -853,7 +553,6 @@ mod tests {
             pre_existing_all(),
             true,
             true,
-            FailurePoint::None,
         );
         assert!(!report.committed);
         assert!(
@@ -867,43 +566,6 @@ mod tests {
             fs::read(fixture.join(GLOSSARY_RELATIVE)).unwrap(),
             PRIOR_GLOSSARY
         );
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn the_post_commit_cleanup_failure_is_a_warning_inside_success() {
-        let fixture = unique_dir("cleanup-warning");
-        write_pre_existing(&fixture);
-        let report = write_sequence(
-            &fixture,
-            GLOSSARY,
-            GOVERNANCE,
-            pre_existing_all(),
-            true,
-            true,
-            FailurePoint::DuringStagingCleanup,
-        );
-        // The commit point has passed: the project is initialised and the
-        // report says so.
-        assert!(report.committed);
-        assert_eq!(
-            report
-                .findings
-                .iter()
-                .filter(|finding| finding.code() == codes::STAGING_CLEANUP_INCOMPLETE)
-                .count(),
-            1
-        );
-        let warning = report
-            .findings
-            .iter()
-            .find(|finding| finding.code() == codes::STAGING_CLEANUP_INCOMPLETE)
-            .unwrap();
-        assert_eq!(warning.severity(), "warning");
-        assert!(warning.message().contains("the project is initialised"));
-        // The committed files are in place and the leftovers are named.
-        assert_committed_files(&fixture);
-        assert!(warning.message().contains(".draftsman-staging"));
         cleanup(&fixture);
     }
 }

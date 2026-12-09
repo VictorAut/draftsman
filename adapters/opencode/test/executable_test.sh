@@ -27,14 +27,14 @@ grep -q 'draftsman' "$tmp/out" \
 
 "$BIN" --json version > "$tmp/env" 2>&1 \
     || fail "draftsman --json version failed"
-grep -q '"command": "version"' "$tmp/env" \
+grep -q '"command":"version"' "$tmp/env" \
     || fail "--json version is not a version envelope"
 grep -q '"schema_version"' "$tmp/env" \
     || fail "version envelope lacks schema_version"
 
-"$BIN" --json version --contract-range 1..1 > "$tmp/hs" 2>&1 \
-    || fail "draftsman --json version --contract-range 1..1 failed"
-grep -q '"compatible": true' "$tmp/hs" \
+"$BIN" --json version --contract-range 2..2 > "$tmp/hs" 2>&1 \
+    || fail "draftsman --json version --contract-range 2..2 failed"
+grep -q '"compatible":true' "$tmp/hs" \
     || fail "compatibility handshake does not report compatible: true"
 
 if command -v file > /dev/null 2>&1; then

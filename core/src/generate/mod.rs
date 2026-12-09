@@ -4,8 +4,8 @@
 //! writes with best-effort rollback, and the §12.5 staging convention.
 //!
 //! Rule *content* is owned by the rule generator behind the
-//! [`provider::RuleContentProvider`] seam; this module owns everything on
-//! the state-machine side.
+//! [`provider::PlannedArtefact`] split point; this module owns everything
+//! on the state-machine side.
 
 pub mod classify;
 pub mod engine;

@@ -59,19 +59,6 @@ pub const GOVERNANCE_MARKER_MISSING: &str = "GOVERNANCE_MARKER_MISSING";
 pub const EMPTY_GOVERNANCE_STREAM: &str = "EMPTY_GOVERNANCE_STREAM";
 pub const STAGING_CLEANUP_INCOMPLETE: &str = "STAGING_CLEANUP_INCOMPLETE";
 
-// Approved migration (§15.3): the refusal matrix, the positional-input
-// contract and the applied-step note. The version-state refusals reuse
-// `SCHEMA_VERSION_NEWER` and `UNKNOWN_SCHEMA_VERSION`; manifest
-// invalidity, filesystem conditions and staging reuse the spellings above
-// and the manifest codes.
-pub const MIGRATION_NOT_NEEDED: &str = "MIGRATION_NOT_NEEDED";
-pub const MIGRATION_INPUT_MISSING: &str = "MIGRATION_INPUT_MISSING";
-pub const MIGRATION_INPUT_NOT_CANONICAL: &str = "MIGRATION_INPUT_NOT_CANONICAL";
-pub const MIGRATION_INPUT_SCOPE: &str = "MIGRATION_INPUT_SCOPE";
-pub const MIGRATION_TRANSFORM_FAILED: &str = "MIGRATION_TRANSFORM_FAILED";
-pub const MIGRATION_APPLIED: &str = "MIGRATION_APPLIED";
-pub const MIGRATION_TABLE_MALFORMED: &str = "MIGRATION_TABLE_MALFORMED";
-
 #[cfg(test)]
 mod tests {
     use super::*;

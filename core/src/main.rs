@@ -47,16 +47,6 @@ fn main() -> ExitCode {
             scope.override_,
             scope.retain_governance,
         ),
-        Command::Migrate(scope) => commands::internal::run_migrate(
-            &scope.paths,
-            scope.scope.project_root.as_os_str(),
-            scope.scope.contract_range,
-        ),
-        Command::Verify(scope) => commands::verify::run(
-            &scope.staged_copy,
-            scope.scope.project_root.as_os_str(),
-            scope.scope.contract_range,
-        ),
     };
 
     write_output(&run, cli.json);
@@ -67,7 +57,7 @@ fn main() -> ExitCode {
 /// to stdout on success and stderr on failure.
 fn write_output(run: &commands::Run, json: bool) {
     if json {
-        write_stdout(&run.envelope.to_pretty());
+        write_stdout(&run.envelope.to_json());
     } else if run.envelope.outcome().as_str() == "success" {
         write_stdout(&run.human);
     } else {

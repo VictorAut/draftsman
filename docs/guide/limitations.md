@@ -29,7 +29,7 @@ What to do: when the agent surfaces the term at proposal time, either choose a r
 
 ## 4. `.draftsman-staging/` Is Transient Scratch
 
-Draftsman stages temporary copies of files under `.draftsman-staging/` while it works: pre-edit copies, staged written content and the transport staging used during seeding. Each operation cleans up the entries it created, and a leftover is reported rather than hidden.
+Draftsman stages temporary copies of files under `.draftsman-staging/` while it works: the transport staging used during seeding. Each operation cleans up the entries it created, and a leftover is reported rather than hidden.
 
 What you may observe: a populated `.draftsman-staging/` directory while an operation runs, or left behind after an interruption. It is scratch state, not project content, and it is never committed by Draftsman.
 
@@ -57,7 +57,7 @@ Term identity (normalisation, whitespace folding and case-insensitive comparison
 
 What you may observe: the reported Unicode version stays fixed across releases until a deliberate change. A future Unicode change that affects term identity would be a deliberate, announced breaking change, never a silent one; the version number is how you would see it.
 
-What to do: nothing is required of you. If identity semantics ever change, the change rides the project's breaking-change process and is announced, and the migration workflow handles affected projects.
+What to do: nothing is required of you. If identity semantics ever change, the change rides the project's breaking-change process and is announced.
 
 ## 8. Formatting-Only Changes Re-Fire Staleness and Conflicts
 
@@ -91,15 +91,7 @@ What you may observe: governance continues to apply after an accidental truncati
 
 What to do: the detection path is the `status` command's inputs-changed signal plus the agent's attention: after an unexpected change to the glossary, run `status` and let the agent compare against what it last knew. If you edit the glossary yourself outside an agent session, mention it at the start of the next session so the change is checked rather than assumed.
 
-## 12. Do Not Hardlink Staging Copies to Canonical Files
-
-The verify operation compares a staged pre-edit copy against the authoritative glossary by path. Path resolution cannot see through a hardlink: a staged copy hardlinked to the canonical glossary file is the same file under another name, and the comparison has nothing real to compare.
-
-What you may observe: nothing, if you follow the normal workflows. The limitation only becomes reachable if a staging copy is created as a hardlink to a canonical file outside the shipped flows.
-
-What to do: do not hardlink staging copies to canonical files. The agent's byte-comparison pre-checks before any revert are the defence against indistinguishable staged content, and they work on ordinary copies.
-
-## 13. Skill Replacement and Delivery Are Platform-Conditional
+## 12. Skill Replacement and Delivery Are Platform-Conditional
 
 Skill replacement (a selected specialist superseding the Draftsman defaults) is logical, decided by the host platform's native selection mechanism; Draftsman does not disable anything. Governance delivery uses a single channel: the platform's project rule file, or its closest native equivalent where the platform offers an always-loaded instruction slot or session-start hook. Delivery is platform-conditional.
 
@@ -107,10 +99,8 @@ What you may observe: a session in which no rule file was delivered (deleted, no
 
 What to do: keep the platform rule file in place. If you suspect a session ran ungoverned, compare its output against the glossary afterwards. The per-platform notes are in the [Claude Code](installation-claude-code.md#platform-notes) and [OpenCode](installation-opencode.md#platform-notes) installation guides.
 
-## 14. Skipping More than One Release Routes to Recovery
+## 13. An Older Manifest Schema Routes to Recovery
 
-Each release carries a migration path from the schema versions its predecessor wrote. A project skipped forward across releases may therefore find that no direct migration exists for the gap it crossed.
+A manifest whose schema version is older than the core's supported version has no in-core migration path and is treated exactly like an unknown schema version.
 
-What you may observe: an untouched project updated across more than one integration release, whose manifest schema is older than the current core's predecessor version, is refused by the migration operation with a report naming the gap.
-
-What to do: follow the recovery routing the report points to: restore the manifest from Git history or a backup if one exists, or use the agent-assisted recovery workflow, which inventories what is present and asks your approval before each destructive or re-initialising step. Updating one release at a time avoids the situation entirely.
+What to do: follow the recovery routing the report points to: restore the manifest from Git history or a backup if one exists, or use the agent-assisted recovery workflow, which inventories what is present and asks your approval before each destructive or re-initialising step.

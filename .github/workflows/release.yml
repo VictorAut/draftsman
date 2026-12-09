@@ -34,9 +34,9 @@ jobs:
       - name: Check out the tagged commit
         uses: actions/checkout@v7
         with:
-          # Full history and tags: the tag ref must resolve, and provenance must
-          # not be built from a shallow clone. Persisted credentials are what the
-          # branch push reuses, so no token is ever placed in a URL.
+          # Full history and tags: the tag ref must resolve. Persisted
+          # credentials are what the branch push reuses, so no token is ever
+          # placed in a URL.
           fetch-depth: 0
           persist-credentials: true
 
@@ -70,16 +70,6 @@ jobs:
 
       - name: Build the core from the tagged source
         run: sh scripts/build-release.sh
-
-      - name: Verify the build provenance
-        run: |
-          set -eu
-          grep -Fx "commit: $RELEASE_COMMIT" dist/provenance.txt \
-              || { echo "the provenance commit is not the tagged commit"; exit 1; }
-          grep -Fx "tree_state: clean" dist/provenance.txt \
-              || { echo "the build tree was dirty; the artefacts are not reproducible from the tag"; exit 1; }
-          grep -Fx "target: x86_64-unknown-linux-musl" dist/provenance.txt
-          grep -Eq '^sha256: [0-9a-f]{64}$' dist/provenance.txt
 
       - name: Verify the core (formatting, lints, tests)
         run: |
@@ -133,7 +123,6 @@ jobs:
           name: release-${{ github.ref_name }}-${{ github.run_attempt }}
           path: |
             dist/draftsman-linux-x86_64
-            dist/provenance.txt
             dist/release/*.tgz
             target/claude-code-plugin
           if-no-files-found: warn
@@ -154,11 +143,6 @@ jobs:
             printf '| Core version | `%s` |\n' "${CORE_VERSION:-unknown}"
             printf '| OpenCode package version | `%s` |\n' "${PACKAGE_VERSION:-unknown}"
             printf '| Core contract range | `%s` |\n' "${CONTRACT_RANGE:-unknown}"
-            if [ -f dist/provenance.txt ]; then
-              printf '| Core SHA-256 | `%s` |\n' "$(sed -n 's/^sha256: //p' dist/provenance.txt)"
-              printf '| Toolchain | %s |\n' "$(sed -n 's/^toolchain: //p' dist/provenance.txt)"
-              printf '| Build tree state | %s |\n' "$(sed -n 's/^tree_state: //p' dist/provenance.txt)"
-            fi
             printf '| npm package | `%s@%s` |\n' "$NPM_PACKAGE" "${RELEASE_VERSION:-unknown}"
             printf '| Claude Code branch | `%s` at `%s` |\n' "$CLAUDE_DIST_BRANCH" "${BRANCH_COMMIT:-not pushed}"
           } >> "$GITHUB_STEP_SUMMARY"

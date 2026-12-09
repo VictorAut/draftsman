@@ -1,8 +1,7 @@
 //! Safe writes (§12.5, §16.1): a best-effort in-memory rollback journal
-//! and injectable failure points that make the safe-write behaviour
-//! mechanically testable. The atomic single-file replacement primitive
-//! itself is library code (`draftsman_core::atomic`), re-exported here
-//! under its established path.
+//! that makes the safe-write behaviour mechanically testable. The atomic
+//! single-file replacement primitive itself is library code
+//! (`draftsman_core::atomic`), re-exported here under its established path.
 
 use std::path::{Path, PathBuf};
 
@@ -112,53 +111,6 @@ fn remaining_state(prior: &PriorContent) -> String {
     }
 }
 
-/// The write-phase failure points (§12.5, §16.1): injection seams that make
-/// "manifest not updated on artefact failure", "temp files in the target
-/// directory" and "rollback reported honestly when forced" mechanical.
-/// Production runs always use [`FailurePoint::None`]; the other variants
-/// are constructed by the engine's own verification only (declared
-/// complete now, as the envelope's domain constants are).
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum FailurePoint {
-    /// No injected failure.
-    #[default]
-    None,
-    /// Fail immediately before the k-th artefact write (0-based, in write
-    /// order).
-    BeforeWrite(usize),
-    /// Fail immediately after the k-th artefact write completed.
-    AfterWrite(usize),
-    /// Fail after all artefact writes and removals, immediately before the
-    /// manifest write.
-    BeforeManifest,
-    /// Fail after the first artefact write completes, then make the
-    /// k-th rollback step (in application order, 0-based) fail during the
-    /// forced rollback.
-    RollbackStep(usize),
-}
-
-impl FailurePoint {
-    /// Whether the failure fires after the artefact write at `index`
-    /// completed (the rollback-step variant triggers after the first
-    /// write, so a rollback actually runs).
-    pub fn fires_after_write(&self, index: usize) -> bool {
-        match self {
-            FailurePoint::AfterWrite(k) => *k == index,
-            FailurePoint::RollbackStep(_) => index == 0,
-            _ => false,
-        }
-    }
-
-    /// The rollback step the failure makes fail, when any.
-    pub fn rollback_step(&self) -> Option<usize> {
-        match self {
-            FailurePoint::RollbackStep(k) => Some(*k),
-            _ => None,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,12 +201,10 @@ mod tests {
         let second = fixture.join("second.yml");
         fs::write(&first, b"old-one").unwrap();
 
-        // Simulate the engine's write phase with an AfterWrite(0) failure:
-        // the first write completes, then the phase fails and rolls back.
+        // The first write completes, then the phase fails and rolls back.
         let mut journal = RollbackJournal::new();
         journal.record_write(&first, Some(b"old-one".to_vec()));
         atomic_write(&first, b"new-one").unwrap();
-        // FailurePoint::AfterWrite(0) fires here in the engine.
         let failures = journal.rollback(None);
         assert!(failures.is_empty());
         assert_eq!(fs::read(&first).unwrap(), b"old-one");

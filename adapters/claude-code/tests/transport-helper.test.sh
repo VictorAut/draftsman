@@ -223,10 +223,10 @@ else
     cp "$REPO/packaged/templates/governance.md" "$proj/.draftsman-staging/agent/e2e/governance.md"
     if sh "$HELPER" "$proj/.draftsman-staging/agent/e2e/glossary.md" \
         "$proj/.draftsman-staging/agent/e2e/governance.md" \
-        | "$CORE" --json init --project-root "$proj" --contract-range 1..1 \
+        | "$CORE" --json init --project-root "$proj" --contract-range 2..2 \
         > "$tmp/c12-envelope" 2> "$tmp/c12-err" \
-        && grep -q '"command": "init"' "$tmp/c12-envelope" \
-        && grep -q '"exit_category": "success"' "$tmp/c12-envelope" \
+        && grep -q '"command":"init"' "$tmp/c12-envelope" \
+        && grep -q '"exit_category":"success"' "$tmp/c12-envelope" \
         && [ -f "$proj/.draftsman/manifest.json" ]; then
         ok "12a helper | core init yields a success envelope"
     else
@@ -238,10 +238,10 @@ else
     proj2="$tmp/c12-project-b"
     mkdir -p "$proj2"
     sh "$HELPER" "$tmp/does-not-exist" "$tmp/c1-governance" 2> /dev/null \
-        | "$CORE" --json init --project-root "$proj2" --contract-range 1..1 \
+        | "$CORE" --json init --project-root "$proj2" --contract-range 2..2 \
         > "$tmp/c12b-envelope" 2> /dev/null
     if grep -q 'MALFORMED_FRAME' "$tmp/c12b-envelope" \
-        && grep -q '"exit_category": "validation_failure"' "$tmp/c12b-envelope" \
+        && grep -q '"exit_category":"validation_failure"' "$tmp/c12b-envelope" \
         && [ ! -e "$proj2/.draftsman" ]; then
         ok "12b helper failure before output yields MALFORMED_FRAME and nothing written"
     else

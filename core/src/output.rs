@@ -7,7 +7,6 @@
 use crate::envelope::{Compatibility, Envelope, Finding, Outcome};
 use crate::handshake::ContractRange;
 
-#[allow(dead_code)] // owned now and reused by future artefact-reporting commands
 /// Renders a machine state/action token in plain words (§11.4). The table
 /// is exhaustive over the vocabulary the envelope can carry; unknown tokens
 /// cannot arise from this core but render defensively.
@@ -253,7 +252,7 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 5);
         assert_eq!(lines[0], "draftsman 0.1.0");
-        assert_eq!(lines[1], "core contract version: 1");
+        assert_eq!(lines[1], "core contract version: 2");
         assert_eq!(lines[2], "manifest schema version: 1");
         assert_eq!(lines[3], "unicode version: 15.0.0");
         assert_eq!(lines[4], "compatible: yes");
@@ -268,14 +267,14 @@ mod tests {
             false,
             crate::handshake::unicode_version(),
         );
-        let range = ContractRange { min: 2, max: 3 };
+        let range = ContractRange { min: 3, max: 4 };
         let text = render_version(&compatibility, Some(range));
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 6);
         assert_eq!(lines[4], "compatible: no");
         assert_eq!(
             lines[5],
-            "this core supports contract version 1; the declared range is 2..3"
+            "this core supports contract version 2; the declared range is 3..4"
         );
     }
 

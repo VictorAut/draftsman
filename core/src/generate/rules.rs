@@ -37,7 +37,7 @@ use draftsman_core::glossary::{
     DeprecatedDeclaration, GlossaryDocument, IdentityKey, extract, identity_key,
 };
 
-use crate::generate::provider::{PlannedArtefact, RuleContentProvider};
+use crate::generate::provider::PlannedArtefact;
 
 /// The fixed rule-file names inside the `Draftsman` style directory
 /// (§13.4): the rule's identity is the file name, and the fixed identifiers
@@ -97,8 +97,12 @@ impl RuleEntry {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ValeRuleProvider;
 
-impl RuleContentProvider for ValeRuleProvider {
-    fn plan(&self, glossary: &GlossaryDocument) -> Vec<PlannedArtefact> {
+impl ValeRuleProvider {
+    /// The rule-content plan: a pure, deterministic function of the parsed
+    /// glossary document returning the intended artefact set (possibly
+    /// empty). The returned artefacts are all of manifest kind `vale-rule`;
+    /// the `kind` field is carried by the engine, not the provider.
+    pub fn plan(&self, glossary: &GlossaryDocument) -> Vec<PlannedArtefact> {
         let entries = ordered_unique_entries(derive_entries(glossary));
         let mut substitution = Vec::new();
         let mut existence = Vec::new();

@@ -18,7 +18,6 @@ This document ships inside the Draftsman __PLATFORM_NAME__ plugin. The facts bel
 - Status: `__CORE_EXECUTABLE__ --json status --project-root __PROJECT_ROOT_FLAG__ --contract-range __CONTRACT_RANGE__`
 - Validate: `__CORE_EXECUTABLE__ --json validate --project-root __PROJECT_ROOT_FLAG__ --contract-range __CONTRACT_RANGE__`
 - Generate: `__CORE_EXECUTABLE__ --json generate --project-root __PROJECT_ROOT_FLAG__ --contract-range __CONTRACT_RANGE__`
-- Verify the staged pre-edit copy (positional staged path; relative paths resolve against the project root): `__CORE_EXECUTABLE__ --json verify <staged-copy> --project-root __PROJECT_ROOT_FLAG__ --contract-range __CONTRACT_RANGE__`
 - Version: `__CORE_EXECUTABLE__ --json version --contract-range __CONTRACT_RANGE__`
 - There is no second implementation of core logic anywhere in this integration, and no project-specific semantic reasoning belongs in its invocation steps.
 

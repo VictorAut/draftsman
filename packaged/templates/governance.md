@@ -1,4 +1,4 @@
-<!-- draftsman:governance-template v1 -->
+<!-- draftsman:governance-template v2 -->
 
 This file is the project's governance contract: it defines how the glossary is interpreted, applied and maintained. It is user-owned. You may edit and extend it directly at any time; an agent edits it only with your explicit approval of the edit, and no software update rewrites, merges or replaces it. The project's terminology itself lives in `.draftsman/glossary.md`, which this contract governs.
 
@@ -61,7 +61,7 @@ Fail-closed conduct: do not claim governance is being applied; suspend governed 
 
 ### Maintenance Repair for an Unloadable Glossary
 
-One repair path stays open inside a suspension: glossary-maintenance edits whose purpose is to reduce, split or restructure a glossary that fails complete load. Targeted inspection of the glossary's content to construct such a maintenance proposal is permitted and is not a partial load, because it produces no governed output. The maintenance edit is proposed, approved, and follows the standard approved-edit protocol below. The verify identity check is not part of this path: a maintenance edit's whole purpose is to change the parsed terms. The re-read before glossary edits does not apply on this path either, since a glossary that fails complete load cannot be completely re-read.
+One repair path stays open inside a suspension: glossary-maintenance edits whose purpose is to reduce, split or restructure a glossary that fails complete load. Targeted inspection of the glossary's content to construct such a maintenance proposal is permitted and is not a partial load, because it produces no governed output. The maintenance edit is proposed, approved, and follows the standard approved-edit protocol below. The re-read before glossary edits does not apply on this path either, since a glossary that fails complete load cannot be completely re-read.
 
 ### Core Operations
 
@@ -97,17 +97,9 @@ Provisional interpretations formed while working are never silently promoted int
 
 Explicit user approval is required for substantive changes: adding a new concept; changing a definition or meaning; changing the canonical term; changing a meaningful semantic relationship; changing a term's established lifecycle status where the change affects meaning or use; adding an alias, because recognising synonymy asserts a term is an acceptable alternative; and wholesale replacement of the glossary's content (re-seeding).
 
-### Autonomous Edits
-
-Autonomous glossary writes are limited to whitespace, punctuation and list-item formatting inside existing sections and the entry preamble. Never touch heading levels, entry boundaries or section names: they are the glossary's data grammar. Autonomous writes are permitted only when no parsed term's identity changes, and alias additions always require approval instead. When there is a reasonable possibility that a change alters meaning, approval is required. Every autonomous edit is reported in the interaction and follows the full approved-edit protocol: `validate` after the edit, `generate` on success, and revert on glossary-domain validation failure. Like approved edits, autonomous edits are deferred when the core is absent.
-
 ### Batching
 
 Multiple user-approved glossary edits made in one interaction may share a single `validate` and `generate` cycle instead of one cycle per edit. On a glossary-domain validation failure the whole batch is reverted to its pre-batch content and the failure is reported. Safety is unchanged: validation still gates generation, and every edit in the batch was individually approved.
-
-### The Verify Operation
-
-The identity invariant is mechanically enforced. Stage both the pre-edit and the written content under the staging convention (outside `.draftsman/`, under `.draftsman-staging/`): the written copy is mandatory and is staged before the write is performed, so a crash between staging and the write leaves an unchanged authoritative file. After the write, run the Draftsman core's verify operation, which compares the staged pre-edit copy against the authoritative glossary. A reported delta reverts the edit with the staged pre-edit copy, after the byte-comparison pre-check, and the change is then proposed for approval. Reordering items within a single list passes the check. Moving an item between positions or between entries, and removing duplicate items, are deltas and require approval.
 
 ### Session-Entry Staging Leftovers
 
@@ -115,9 +107,7 @@ Look at `.draftsman-staging/` in the project root. If it does not exist, move on
 
 Handle the roles as follows:
 
-- `written`, where the sidecar records the autonomous edit flow: the session-entry verify is mandatory. Run the Draftsman core's verify operation with the staged pre-edit copy and the explicit project root. If verify reports a delta, surface it to the user and let them decide; never mechanically revert it. If the staged pre-edit copy is missing, the entry is unattributable scratch and needs an explicit disposition. When the authoritative glossary byte-equals the staged written content, run verify once: on a pass, clean the paired entries as writer cleanup without surfacing a delta; if verify reports a delta, keep the surface-and-decide behaviour. A leftover whose content does not byte-equal the staged written copy likewise keeps the surface-and-decide behaviour.
-- `restore`, `adoption`, `migration-restore`, `transport`, or a bare `pre-edit` with no paired flow: report the entry for disposition.
-- When the core cannot run, the session-entry verify defers: surface the pending check instead of skipping it silently.
+- `restore`, `adoption` or `transport`: report the entry for disposition.
 
 ### The Approved-Edit Protocol
 
@@ -128,10 +118,6 @@ Core unavailable at edit time: defer the write. Do not write an edit you cannot 
 Immediate validation: write the approved edit and immediately run `validate`; on success run `generate`, so derived artefacts are current.
 
 Reversion on validation failure: if validation fails with glossary-domain findings, revert the glossary to the pre-edit content, re-run `validate` to confirm restoration, and report the failure. Never claim derived outputs are current after a failed edit.
-
-Staging: stage the written content and the pre-edit content under the staging convention to protect reversion fidelity against session degradation.
-
-Revert pre-check: before reverting, compare the current file byte-for-byte against the staged written copy; on divergence, stop and ask the user instead of reverting.
 
 Scope: reversion triggers on glossary-domain validation failure. If generation fails for operational reasons, the validated edit is kept and the failure is reported for retry.
 

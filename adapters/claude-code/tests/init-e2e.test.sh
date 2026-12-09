@@ -71,12 +71,12 @@ cp "$proj/.claude/rules/draftsman.md" "$tmp/s1-rule-before"
 
 sh "$HELPER" "$proj/.draftsman-staging/agent/seed-success/glossary.md" \
     "$proj/.draftsman-staging/agent/seed-success/governance.md" \
-    | "$CORE" --json init --project-root "$proj" --contract-range 1..1 \
+    | "$CORE" --json init --project-root "$proj" --contract-range 2..2 \
     > "$tmp/s1-envelope" 2> /dev/null
 
-if grep -q '"command": "init"' "$tmp/s1-envelope" \
-    && grep -q '"outcome": "success"' "$tmp/s1-envelope" \
-    && grep -q '"exit_category": "success"' "$tmp/s1-envelope"; then
+if grep -q '"command":"init"' "$tmp/s1-envelope" \
+    && grep -q '"outcome":"success"' "$tmp/s1-envelope" \
+    && grep -q '"exit_category":"success"' "$tmp/s1-envelope"; then
     ok "1 envelope reports command init / outcome success / exit_category success"
 else
     bad "1 envelope reports command init / outcome success / exit_category success"
@@ -125,10 +125,10 @@ else
 fi
 
 sh "$HELPER" "$tmp/does-not-exist" "$PACKAGED/templates/governance.md" 2> /dev/null \
-    | "$CORE" --json init --project-root "$proj" --contract-range 1..1 \
+    | "$CORE" --json init --project-root "$proj" --contract-range 2..2 \
     > "$tmp/s2-envelope" 2> /dev/null
 if grep -q 'MALFORMED_FRAME' "$tmp/s2-envelope" \
-    && grep -q '"exit_category": "validation_failure"' "$tmp/s2-envelope"; then
+    && grep -q '"exit_category":"validation_failure"' "$tmp/s2-envelope"; then
     ok "2 core reports MALFORMED_FRAME with validation_failure"
 else
     bad "2 core reports MALFORMED_FRAME with validation_failure"
@@ -149,10 +149,10 @@ cp "$proj/.claude/rules/draftsman.md" "$tmp/s3-rule-before"
 
 sh "$HELPER" "$proj/.draftsman-staging/agent/seed-prior/glossary.md" \
     "$proj/.draftsman-staging/agent/seed-prior/governance.md" \
-    | "$CORE" --json init --project-root "$proj" --contract-range 1..1 \
+    | "$CORE" --json init --project-root "$proj" --contract-range 2..2 \
     > "$tmp/s3-envelope" 2> /dev/null
 
-if grep -q '"exit_category": "success"' "$tmp/s3-envelope" \
+if grep -q '"exit_category":"success"' "$tmp/s3-envelope" \
     && cmp -s "$tmp/s3-rule-before" "$proj/.claude/rules/draftsman.md"; then
     ok "3 pre-existing rule file unchanged after a successful init"
 else

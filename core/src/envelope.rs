@@ -15,12 +15,9 @@ fn serialize_exit_category<S: serde::Serializer>(
 /// The Appendix B contract counter. Bumped only on Appendix B breaking
 /// changes; never a hardcoded literal in output paths (this constant is the
 /// single source).
-pub const ENVELOPE_SCHEMA_VERSION: u64 = 1;
+pub const ENVELOPE_SCHEMA_VERSION: u64 = 2;
 
-/// Finding domains (Appendix B.2, stable set of seven). Declared complete
-/// complete now; the domain constants this build does not use yet are
-/// consumed by future commands.
-#[allow(dead_code)]
+/// Finding domains (Appendix B.2, stable set of seven).
 pub mod domain {
     pub const GLOSSARY: &str = "glossary";
     pub const MANIFEST: &str = "manifest";
@@ -31,9 +28,7 @@ pub mod domain {
     pub const INTERNAL: &str = "internal";
 }
 
-/// Finding severities (Appendix B.2). Declared complete now; later work
-/// items consume the severity constants this build does not use yet.
-#[allow(dead_code)]
+/// Finding severities (Appendix B.2).
 pub mod severity {
     pub const ERROR: &str = "error";
     pub const WARNING: &str = "warning";
@@ -330,11 +325,11 @@ impl Envelope {
         &self.command
     }
 
-    /// Serialises the envelope as pretty JSON (2-space indent) with exactly
-    /// one trailing newline. Whitespace is not part of the contract.
-    pub fn to_pretty(&self) -> String {
-        let mut json =
-            serde_json::to_string_pretty(self).expect("envelope serialisation cannot fail");
+    /// Serialises the envelope as compact JSON with exactly one trailing
+    /// newline. Whitespace is not part of the contract; the newline is
+    /// stream discipline.
+    pub fn to_json(&self) -> String {
+        let mut json = serde_json::to_string(self).expect("envelope serialisation cannot fail");
         json.push('\n');
         json
     }
@@ -362,7 +357,7 @@ mod tests {
     fn version_envelope_has_the_appendix_b_shape() {
         let envelope = Envelope::success("version", None, Vec::new())
             .with_compatibility(version_compatibility(true));
-        let text = envelope.to_pretty();
+        let text = envelope.to_json();
         // Field declaration order follows Appendix B's example; check the
         // order in the serialised text (to_value's map is sorted).
         let positions = [
@@ -385,7 +380,7 @@ mod tests {
             .with_compatibility(version_compatibility(true));
         let value: Value = serde_json::to_value(&envelope).unwrap();
 
-        assert_eq!(value["schema_version"], 1);
+        assert_eq!(value["schema_version"], 2);
         assert_eq!(value["command"], "version");
         assert_eq!(value["outcome"], "success");
         assert_eq!(value["exit_category"], "success");
@@ -397,7 +392,7 @@ mod tests {
 
         let compatibility = &value["compatibility"];
         assert_eq!(compatibility["core_version"], CORE_VERSION);
-        assert_eq!(compatibility["core_contract_version"], 1);
+        assert_eq!(compatibility["core_contract_version"], 2);
         assert_eq!(compatibility["manifest_schema_version"], 1);
         assert_eq!(compatibility["compatible"], true);
         assert_eq!(compatibility["unicode_version"], "15.0.0");
@@ -465,12 +460,12 @@ mod tests {
     }
 
     #[test]
-    fn pretty_output_has_two_space_indent_and_one_trailing_newline() {
+    fn compact_output_has_no_indent_and_one_trailing_newline() {
         let envelope = Envelope::success("version", None, Vec::new());
-        let text = envelope.to_pretty();
+        let text = envelope.to_json();
         assert!(text.ends_with("}\n"));
         assert!(!text.ends_with("\n\n"));
-        assert!(text.contains("\n  \"command\""));
+        assert!(!text.contains("\n  \"command\""));
     }
 
     #[test]

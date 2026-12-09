@@ -5,7 +5,6 @@
 //! findings; it contains no CLI types. The `validate` command wiring converts
 //! its findings into the Appendix B envelope.
 
-pub mod compare;
 pub mod findings;
 mod identity;
 mod items;
@@ -18,7 +17,6 @@ pub mod unicode15;
 pub use findings::{GLOSSARY_PATH, Location};
 pub use model::Vocabulary;
 
-pub use compare::{IdentityChange, TermDelta, compare_term_multisets, entry_heading_lines};
 pub use findings::{GlossaryFinding, GlossarySeverity, codes};
 pub use identity::{IdentityKey, identity_key};
 pub use items::{DeprecatedDeclaration, Extracted, extract};

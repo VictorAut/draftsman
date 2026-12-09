@@ -31,18 +31,10 @@ pub const SIDECAR_VERSION: u64 = 1;
 /// entry itself.
 pub const SIDECAR_SUFFIX: &str = ".sidecar.json";
 
-/// The sidecar roles named by §12.5: the full architecture vocabulary,
-/// declared complete now; the flows that consume the remaining roles use
-/// them as they land.
-#[allow(dead_code)]
+/// The staging role the core itself stages (§12.5): the `restore` role of
+/// the init override path.
 pub mod role {
-    pub const PRE_EDIT: &str = "pre-edit";
-    pub const WRITTEN: &str = "written";
     pub const RESTORE: &str = "restore";
-    pub const ADOPTION: &str = "adoption";
-    pub const MIGRATION_RESTORE: &str = "migration-restore";
-    pub const REWRITE_BEFORE: &str = "rewrite-before";
-    pub const TRANSPORT: &str = "transport";
 }
 
 /// A staging refusal: a `filesystem`-domain error condition (§12.5) that
@@ -176,23 +168,6 @@ impl StagingHandle {
         std::fs::read(entry).map_err(|error| StagingError {
             code: codes::FILESYSTEM_ERROR,
             message: format!("the staging entry cannot be read: {error}"),
-        })
-    }
-
-    /// Reads and schema-validates a staged entry's sidecar. Part of the
-    /// shared reading API; the flows that attribute leftovers by role use
-    /// it as they land.
-    #[allow(dead_code)]
-    pub fn read_sidecar(&self, entry: &Path) -> Result<Sidecar, StagingError> {
-        let bytes = std::fs::read(sidecar_path(entry)).map_err(|error| StagingError {
-            code: codes::FILESYSTEM_ERROR,
-            message: format!("the staging sidecar cannot be read: {error}"),
-        })?;
-        Sidecar::from_json(&bytes).ok_or_else(|| {
-            StagingError::unrecognisable(format!(
-                "the staging sidecar does not conform to the schema: {}",
-                sidecar_path(entry).display()
-            ))
         })
     }
 
@@ -589,7 +564,8 @@ mod tests {
                 b"content",
             )
             .expect("staged");
-        let sidecar = staging.read_sidecar(&entry).expect("sidecar reads");
+        let sidecar_bytes = std::fs::read(sidecar_path(&entry)).expect("sidecar reads");
+        let sidecar = Sidecar::from_json(&sidecar_bytes).expect("sidecar parses");
         assert_eq!(sidecar.sidecar_version, 1);
         assert_eq!(sidecar.flow, "generate");
         assert_eq!(sidecar.role, "adoption");

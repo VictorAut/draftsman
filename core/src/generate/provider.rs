@@ -1,7 +1,7 @@
-//! The rule-content provider seam (§11.8 step 4, §13.4): the split point
+//! The rule-content provider (§11.8 step 4, §13.4): the split point
 //! where glossary knowledge becomes file content. The generation engine
 //! owns everything on the state-machine side; the rule generator owns the
-//! content side and implements this trait.
+//! content side.
 //!
 //! Contract pinned here, consumed by the rule generator:
 //!
@@ -18,8 +18,6 @@
 //!   bytes. The engine verifies only the properties it depends on
 //!   (determinism, path safety) and passes the bytes through untouched.
 
-use draftsman_core::glossary::GlossaryDocument;
-
 /// One artefact the generation run intends to exist.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedArtefact {
@@ -30,14 +28,6 @@ pub struct PlannedArtefact {
     /// The exact bytes to write (canonical serialisation per §11.8). Owned
     /// by the rule generator's rules.
     pub content: Vec<u8>,
-}
-
-/// The rule-content provider: a pure, deterministic function of the parsed
-/// glossary document returning the intended artefact set (possibly empty).
-/// The returned artefacts are all of manifest kind `vale-rule`; the `kind`
-/// field is carried by the engine, not the provider.
-pub trait RuleContentProvider {
-    fn plan(&self, glossary: &GlossaryDocument) -> Vec<PlannedArtefact>;
 }
 
 /// Defensive validation of a provider's returned paths (§11.8): no

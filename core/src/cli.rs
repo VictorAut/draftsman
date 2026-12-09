@@ -75,35 +75,6 @@ pub struct InitScope {
     pub retain_governance: bool,
 }
 
-/// The `migrate` arguments (§15.3): the positional canonical paths naming
-/// the canonical files in place — the operation's file scope handed over
-/// explicitly — plus the shared project scope. The subcommand is hidden;
-/// these arguments never appear in help output.
-#[derive(Debug, Args)]
-pub struct MigrateScope {
-    /// The canonical files in place, each resolving to one of the three
-    /// canonical paths under the project root; never staged copies, never
-    /// standard input.
-    #[arg(value_name = "canonical-path", required = true, num_args(1..))]
-    pub paths: Vec<PathBuf>,
-
-    #[command(flatten)]
-    pub scope: ProjectScope,
-}
-
-/// The `verify` arguments (§9.3): the staged pre-edit copy — verify's single
-/// primary operand — plus the shared project scope.
-#[derive(Debug, Args)]
-pub struct VerifyScope {
-    /// The staged pre-edit copy to compare against the authoritative
-    /// glossary. Relative paths resolve against the project root.
-    #[arg(value_name = "staged-copy")]
-    pub staged_copy: PathBuf,
-
-    #[command(flatten)]
-    pub scope: ProjectScope,
-}
-
 #[derive(Debug, Parser)]
 #[command(
     name = "draftsman",
@@ -140,14 +111,6 @@ pub enum Command {
     /// Internal initialisation operation (not part of the public surface).
     #[command(name = "init", hide = true)]
     Init(InitScope),
-
-    /// Internal approved-migration operation (not part of the public surface).
-    #[command(name = "migrate", hide = true)]
-    Migrate(MigrateScope),
-
-    /// Internal glossary-verification operation (not part of the public surface).
-    #[command(name = "verify", hide = true)]
-    Verify(VerifyScope),
 }
 
 #[cfg(test)]
@@ -157,7 +120,7 @@ mod tests {
     use clap::error::ErrorKind;
 
     const PUBLIC_COMMANDS: [&str; 4] = ["validate", "generate", "status", "version"];
-    const HIDDEN_COMMANDS: [&str; 3] = ["init", "migrate", "verify"];
+    const HIDDEN_COMMANDS: [&str; 1] = ["init"];
 
     /// The command names listed in the `Commands:` section of the rendered
     /// top-level help.
@@ -313,29 +276,6 @@ mod tests {
     }
 
     #[test]
-    fn verify_parses_the_staged_copy_positionally_with_the_project_scope() {
-        let cli = Cli::try_parse_from([
-            "draftsman",
-            "verify",
-            ".draftsman-staging/agent/pre-edit",
-            "--project-root",
-            "/p",
-        ])
-        .expect("valid verify invocation");
-        match cli.command {
-            Command::Verify(scope) => {
-                assert_eq!(
-                    scope.staged_copy.to_str(),
-                    Some(".draftsman-staging/agent/pre-edit")
-                );
-                assert_eq!(scope.scope.project_root.to_str(), Some("/p"));
-                assert_eq!(scope.scope.contract_range, None);
-            }
-            _ => panic!("wrong command parsed"),
-        }
-    }
-
-    #[test]
     fn generate_parses_vale_styles_path() {
         let cli = Cli::try_parse_from([
             "draftsman",
@@ -438,7 +378,7 @@ mod tests {
 
     #[test]
     fn the_init_flags_belong_to_init_only() {
-        for command in ["validate", "generate", "status", "migrate"] {
+        for command in ["validate", "generate", "status"] {
             let error =
                 Cli::try_parse_from(["draftsman", command, "--project-root", "/p", "--override"])
                     .unwrap_err();
@@ -464,43 +404,6 @@ mod tests {
                 .unwrap_err();
             assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{bad}");
         }
-    }
-
-    #[test]
-    fn migrate_parses_the_positional_canonical_paths() {
-        let cli = Cli::try_parse_from([
-            "draftsman",
-            "migrate",
-            ".draftsman/manifest.json",
-            ".draftsman/glossary.md",
-            "--project-root",
-            "/p",
-        ])
-        .expect("valid invocation");
-        match cli.command {
-            Command::Migrate(scope) => {
-                assert_eq!(scope.paths.len(), 2);
-                assert_eq!(scope.paths[0].to_str(), Some(".draftsman/manifest.json"));
-                assert_eq!(scope.paths[1].to_str(), Some(".draftsman/glossary.md"));
-                assert_eq!(scope.scope.project_root.to_str(), Some("/p"));
-                assert_eq!(scope.scope.contract_range, None);
-            }
-            _ => panic!("wrong command parsed"),
-        }
-    }
-
-    #[test]
-    fn migrate_requires_at_least_one_canonical_path() {
-        let error =
-            Cli::try_parse_from(["draftsman", "migrate", "--project-root", "/p"]).unwrap_err();
-        assert_eq!(error.kind(), ErrorKind::MissingRequiredArgument);
-    }
-
-    #[test]
-    fn verify_requires_the_staged_copy_positional() {
-        let error =
-            Cli::try_parse_from(["draftsman", "verify", "--project-root", "/p"]).unwrap_err();
-        assert_eq!(error.kind(), ErrorKind::MissingRequiredArgument);
     }
 
     #[test]

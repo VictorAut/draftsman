@@ -240,7 +240,7 @@ grep -q 'draftsman' "$PLUGIN/.package-test-version" \
 rm -f "$PLUGIN/.package-test-version"
 "$PLUGIN/core/draftsman" --json version > "$PLUGIN/.package-test-envelope" 2>&1 \
     || fail "executable: core/draftsman --json version failed"
-grep -q '"command": "version"' "$PLUGIN/.package-test-envelope" \
+grep -q '"command":"version"' "$PLUGIN/.package-test-envelope" \
     || fail "executable: --json version is not a version envelope"
 grep -q '"schema_version"' "$PLUGIN/.package-test-envelope" \
     || fail "executable: --json version envelope lacks schema_version"

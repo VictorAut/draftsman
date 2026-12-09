@@ -56,12 +56,12 @@ cp "$proj/.opencode/rules/draftsman.md" "$tmp/s1-rule-before"
 
 sh "$HELPER" "$proj/.draftsman-staging/agent/seed-success/glossary.md" \
     "$proj/.draftsman-staging/agent/seed-success/governance.md" \
-    | "$CORE" --json init --project-root "$proj" --contract-range 1..1 \
+    | "$CORE" --json init --project-root "$proj" --contract-range 2..2 \
     > "$tmp/s1-envelope" 2> /dev/null
 
-if grep -q '"command": "init"' "$tmp/s1-envelope" \
-    && grep -q '"outcome": "success"' "$tmp/s1-envelope" \
-    && grep -q '"exit_category": "success"' "$tmp/s1-envelope"; then
+if grep -q '"command":"init"' "$tmp/s1-envelope" \
+    && grep -q '"outcome":"success"' "$tmp/s1-envelope" \
+    && grep -q '"exit_category":"success"' "$tmp/s1-envelope"; then
     ok "1 envelope reports command init / outcome success / exit_category success"
 else
     bad "1 envelope reports command init / outcome success / exit_category success"
@@ -107,10 +107,10 @@ cp "$PACKAGED/templates/glossary.md" "$proj/.draftsman-staging/agent/seed-reinit
 cp "$PACKAGED/templates/governance.md" "$proj/.draftsman-staging/agent/seed-reinit/governance.md"
 sh "$HELPER" "$proj/.draftsman-staging/agent/seed-reinit/glossary.md" \
     "$proj/.draftsman-staging/agent/seed-reinit/governance.md" 2> /dev/null \
-    | "$CORE" --json init --project-root "$proj" --contract-range 1..1 \
+    | "$CORE" --json init --project-root "$proj" --contract-range 2..2 \
     > "$tmp/s2-envelope" 2> /dev/null
 if grep -q 'ALREADY_INITIALISED' "$tmp/s2-envelope" \
-    && grep -q '"exit_category": "invocation_failure"' "$tmp/s2-envelope"; then
+    && grep -q '"exit_category":"invocation_failure"' "$tmp/s2-envelope"; then
     ok "2 a second initialisation refuses with ALREADY_INITIALISED"
 else
     bad "2 a second initialisation refuses with ALREADY_INITIALISED"
@@ -120,10 +120,10 @@ fi
 proj3="$tmp/s3"
 mkdir -p "$proj3"
 sh "$HELPER" "$tmp/does-not-exist" "$PACKAGED/templates/governance.md" 2> /dev/null \
-    | "$CORE" --json init --project-root "$proj3" --contract-range 1..1 \
+    | "$CORE" --json init --project-root "$proj3" --contract-range 2..2 \
     > "$tmp/s3-envelope" 2> /dev/null
 if grep -q 'MALFORMED_FRAME' "$tmp/s3-envelope" \
-    && grep -q '"exit_category": "validation_failure"' "$tmp/s3-envelope" \
+    && grep -q '"exit_category":"validation_failure"' "$tmp/s3-envelope" \
     && [ ! -e "$proj3/.draftsman" ]; then
     ok "3 helper failure before output yields MALFORMED_FRAME and nothing written"
 else

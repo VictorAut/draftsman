@@ -98,7 +98,7 @@ fn a_valid_glossary_exits_success_with_an_empty_findings_array() {
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["exit_category"], "success");
     assert_eq!(envelope["command"], "validate");
-    assert_eq!(envelope["schema_version"], 1);
+    assert_eq!(envelope["schema_version"], 2);
     assert_eq!(envelope["project_root"], dir.to_str().unwrap());
     assert_eq!(envelope["findings"], serde_json::json!([]));
     cleanup(&dir);

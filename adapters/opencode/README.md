@@ -64,7 +64,7 @@ assembly.
 With an explicit contract range the command also reports compatibility:
 
 ```sh
-<package root>/bin/draftsman --json version --contract-range 1..1
+<package root>/bin/draftsman --json version --contract-range 2..2
 ```
 
 ## What Installation Does and Does Not Do

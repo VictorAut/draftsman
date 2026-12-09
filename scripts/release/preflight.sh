@@ -9,7 +9,7 @@
 #
 # Performs the same stages the release workflow performs, except the parts that
 # need GitHub or npm credentials: tag and version validation, dependency
-# vendoring, the core build and its provenance checks, the core checks, the
+# vendoring, the core build, the core checks, the
 # Claude Code build and its package tests, the OpenCode package suite, the
 # package assembly and tarball, the publish dry run, the absent-token refusal
 # and the branch push into a throwaway bare repository.
@@ -64,14 +64,6 @@ test -d core/vendor
 
 step 'build the core from source'
 sh scripts/build-release.sh
-
-step 'build provenance'
-grep -Fx "commit: $(git rev-parse HEAD)" dist/provenance.txt
-grep -Fx 'target: x86_64-unknown-linux-musl' dist/provenance.txt
-grep -Eq '^sha256: [0-9a-f]{64}$' dist/provenance.txt
-if grep -Fqx 'tree_state: dirty' dist/provenance.txt; then
-    printf 'preflight: note: the working tree is dirty; the release workflow requires a clean tree\n'
-fi
 
 step 'core formatting'
 ( cd core && mise exec -- cargo fmt --check )

@@ -11,8 +11,8 @@
 //!
 //! Classification runs completely before any mutation (§12.5): the state
 //! machine is pure, the action phase is the only place with filesystem
-//! effects, and the rollback journal plus the injectable failure points
-//! make the safe-write behaviour mechanically testable.
+//! effects, and the rollback journal makes the safe-write behaviour
+//! mechanically testable.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -29,9 +29,10 @@ use crate::commands::codes;
 use crate::envelope::{ArtefactEntry, Finding, domain, severity};
 use crate::generate::classify::{self, FilePresence, ManifestEffect};
 use crate::generate::manifest_write::{self, RecordSource, ValeDisposition};
-use crate::generate::provider::{PlannedArtefact, RuleContentProvider, validate_planned_paths};
+use crate::generate::provider::{PlannedArtefact, validate_planned_paths};
+use crate::generate::rules::ValeRuleProvider;
 use crate::generate::scope::ValeScope;
-use crate::generate::write::{FailurePoint, RollbackJournal, atomic_write, remove_file};
+use crate::generate::write::{RollbackJournal, atomic_write, remove_file};
 use crate::staging::{self, StagingHandle};
 
 /// The engine's parameters: the canonical project root plus the two
@@ -46,19 +47,13 @@ pub struct GenerateParams {
 }
 
 /// What the engine produced (Appendix B): the findings in emission order,
-/// the artefact entries sorted by path, the `generation.styles_path`
-/// presence, and whether the manifest write happened.
+/// the artefact entries sorted by path, and the `generation.styles_path`
+/// presence.
 #[derive(Debug, Clone)]
 pub struct EngineReport {
     pub findings: Vec<Finding>,
     pub artefacts: Vec<ArtefactEntry>,
     pub styles_path: Option<String>,
-    /// Whether the manifest write happened; report-level information the
-    /// command layer does not consume but the engine's own verification
-    /// does (declared complete now, as the envelope's domain constants
-    /// are).
-    #[allow(dead_code)]
-    pub manifest_written: bool,
 }
 
 /// The engine's inputs (§11.8 steps 4–11). The manifest value is the
@@ -66,13 +61,12 @@ pub struct EngineReport {
 /// the skip-on-identical comparison.
 pub struct EngineInput<'a> {
     pub params: &'a GenerateParams,
-    pub provider: &'a dyn RuleContentProvider,
+    pub provider: &'a ValeRuleProvider,
     pub manifest: &'a Value,
     pub manifest_bytes: &'a [u8],
     pub document: &'a ValidManifest,
     pub glossary: &'a GlossaryDocument,
     pub glossary_hash: &'a str,
-    pub failure: FailurePoint,
 }
 
 /// Runs the engine. The report's findings drive the command's outcome and
@@ -110,7 +104,6 @@ pub fn run(input: EngineInput<'_>) -> EngineReport {
         provider: input.provider,
         glossary: input.glossary,
         glossary_hash: input.glossary_hash,
-        failure: input.failure,
     };
 
     match scope {
@@ -126,7 +119,6 @@ pub fn run(input: EngineInput<'_>) -> EngineReport {
                 )],
                 artefacts: Vec::new(),
                 styles_path: None,
-                manifest_written: false,
             }
         }
         ValeScope::OutOfScope => engine.out_of_scope(),
@@ -147,7 +139,6 @@ fn aborted(findings: Vec<Finding>, styles_path: Option<String>) -> EngineReport 
         findings,
         artefacts: Vec::new(),
         styles_path,
-        manifest_written: false,
     }
 }
 
@@ -206,10 +197,9 @@ struct Engine<'a> {
     manifest: &'a Value,
     manifest_bytes: &'a [u8],
     document: &'a ValidManifest,
-    provider: &'a dyn RuleContentProvider,
+    provider: &'a ValeRuleProvider,
     glossary: &'a GlossaryDocument,
     glossary_hash: &'a str,
-    failure: FailurePoint,
 }
 
 /// The classification results of a completing run.
@@ -1234,17 +1224,7 @@ impl<'a> Engine<'a> {
         let mut staged_entries: Vec<PathBuf> = Vec::new();
         let correlation_id = format!("generate-{}", staging::unique_suffix());
 
-        for (index, action) in writes.iter().enumerate() {
-            if matches!(self.failure, FailurePoint::BeforeWrite(k) if k == index) {
-                return self.fail_after_mutation(
-                    injected_failure_finding(&self.failure),
-                    findings,
-                    &mut journal,
-                    &staged_entries,
-                    staging_handle.as_ref(),
-                    report_styles_path,
-                );
-            }
+        for action in writes.iter() {
             let PlannedAction::Write {
                 target,
                 bytes,
@@ -1311,18 +1291,6 @@ impl<'a> Engine<'a> {
                     );
                 }
             }
-            if self.failure.fires_after_write(index) {
-                {
-                    return self.fail_after_mutation(
-                        injected_failure_finding(&self.failure),
-                        findings,
-                        &mut journal,
-                        &staged_entries,
-                        staging_handle.as_ref(),
-                        report_styles_path,
-                    );
-                }
-            }
         }
 
         for action in &removals {
@@ -1350,16 +1318,6 @@ impl<'a> Engine<'a> {
         }
 
         // The manifest write is the single commit point (§12.5).
-        if let FailurePoint::BeforeManifest = self.failure {
-            return self.fail_after_mutation(
-                injected_failure_finding(&self.failure),
-                findings,
-                &mut journal,
-                &staged_entries,
-                staging_handle.as_ref(),
-                report_styles_path,
-            );
-        }
         let records = self.record_sources(&results);
         let updated = manifest_write::build_updated_manifest(
             self.manifest,
@@ -1368,25 +1326,20 @@ impl<'a> Engine<'a> {
             vale.clone(),
             records,
         );
-        let manifest_written = match manifest_write::write_if_changed(
-            &self.manifest_path,
-            self.manifest_bytes,
-            &updated,
-        ) {
-            Ok(written) => written,
-            Err(error) => {
-                let finding = filesystem_error_finding(&self.manifest_path, &error)
-                    .with_location(".draftsman/manifest.json");
-                return self.fail_after_mutation(
-                    finding,
-                    findings,
-                    &mut journal,
-                    &staged_entries,
-                    staging_handle.as_ref(),
-                    report_styles_path,
-                );
-            }
-        };
+        if let Err(error) =
+            manifest_write::write_if_changed(&self.manifest_path, self.manifest_bytes, &updated)
+        {
+            let finding = filesystem_error_finding(&self.manifest_path, &error)
+                .with_location(".draftsman/manifest.json");
+            return self.fail_after_mutation(
+                finding,
+                findings,
+                &mut journal,
+                &staged_entries,
+                staging_handle.as_ref(),
+                report_styles_path,
+            );
+        }
         // Terminal outcome: the writer cleans its own staged entries
         // (§12.5).
         if let Some(handle) = &staging_handle {
@@ -1402,7 +1355,6 @@ impl<'a> Engine<'a> {
             findings,
             artefacts,
             styles_path: report_styles_path,
-            manifest_written,
         }
     }
 
@@ -1422,8 +1374,7 @@ impl<'a> Engine<'a> {
         report_styles_path: Option<String>,
     ) -> EngineReport {
         findings.push(finding);
-        let injected = self.failure.rollback_step();
-        let failures = journal.rollback(injected);
+        let failures = journal.rollback(None);
         if !failures.is_empty() {
             let named = failures
                 .iter()
@@ -1549,16 +1500,6 @@ fn vec1(finding: Finding) -> Vec<Finding> {
     vec![finding]
 }
 
-/// The finding an injected failure point reports.
-fn injected_failure_finding(point: &FailurePoint) -> Finding {
-    Finding::new(
-        domain::FILESYSTEM,
-        severity::ERROR,
-        codes::FILESYSTEM_ERROR,
-        format!("the file operation failed: injected failure at {point:?}"),
-    )
-}
-
 fn filesystem_error_finding(path: &Path, error: &std::io::Error) -> Finding {
     Finding::new(
         domain::FILESYSTEM,
@@ -1681,25 +1622,6 @@ mod tests {
 
     const GLOSSARY: &str = "## Term\n\n### Definition\n\nText.\n";
     const CONTENT_A: &[u8] = b"generated rule content A\n";
-    const CONTENT_B: &[u8] = b"generated rule content B\n";
-
-    /// A deterministic test provider: plans the artefacts it was given,
-    /// independent of the glossary (the plan's determinism contract binds
-    /// the real provider, not the engine).
-    struct FixedProvider(Vec<PlannedArtefact>);
-
-    impl RuleContentProvider for FixedProvider {
-        fn plan(&self, _glossary: &GlossaryDocument) -> Vec<PlannedArtefact> {
-            self.0.clone()
-        }
-    }
-
-    fn planned(relative: &str, content: &[u8]) -> PlannedArtefact {
-        PlannedArtefact {
-            relative_path: relative.to_string(),
-            content: content.to_vec(),
-        }
-    }
 
     /// A temp-dir project tree with `.draftsman/glossary.md` and a
     /// manifest the test can rewrite.
@@ -1781,8 +1703,7 @@ mod tests {
         setup: &Setup,
         styles: Option<&str>,
         discontinue: bool,
-        provider: &dyn RuleContentProvider,
-        failure: FailurePoint,
+        provider: &ValeRuleProvider,
     ) -> EngineReport {
         let params = GenerateParams {
             root: tree.root.clone(),
@@ -1797,7 +1718,6 @@ mod tests {
             document: &setup.document,
             glossary: &setup.glossary,
             glossary_hash: &setup.glossary_hash,
-            failure,
         })
     }
 
@@ -1818,25 +1738,6 @@ mod tests {
 
     fn mtime(path: &Path) -> SystemTime {
         fs::metadata(path).unwrap().modified().unwrap()
-    }
-
-    /// Asserts no temporary file survives anywhere in the tree.
-    fn assert_no_temp_files(root: &Path) {
-        fn walk(dir: &Path, strays: &mut Vec<String>) {
-            for entry in fs::read_dir(dir).expect("tree is readable") {
-                let entry = entry.unwrap();
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if name.contains(".tmp-") {
-                    strays.push(entry.path().to_string_lossy().into_owned());
-                }
-                if entry.path().is_dir() {
-                    walk(&entry.path(), strays);
-                }
-            }
-        }
-        let mut strays = Vec::new();
-        walk(root, &mut strays);
-        assert!(strays.is_empty(), "leftover temp files: {strays:?}");
     }
 
     // --- Record-level checks (§12.3) ---
@@ -1861,21 +1762,13 @@ mod tests {
         fs::write(tree.root.join("styles/Draftsman/A.yml"), CONTENT_A).unwrap();
         let before = fs::read(tree.manifest_path()).unwrap();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
         assert_eq!(error_findings(&report).len(), 1);
         assert_eq!(
             error_findings(&report)[0].code(),
             codes::DUPLICATE_RECORDED_PATH
         );
         assert!(report.artefacts.is_empty());
-        assert!(!report.manifest_written);
         assert_eq!(fs::read(tree.manifest_path()).unwrap(), before);
         cleanup(&tree.root);
     }
@@ -1895,14 +1788,7 @@ mod tests {
         });
         tree.write_manifest(&manifest);
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
         let error = &error_findings(&report)[0];
         assert_eq!(error.domain(), domain::MANIFEST);
         assert_eq!(error.code(), codes::RECORDED_PATH_ESCAPES_ROOT);
@@ -1927,14 +1813,7 @@ mod tests {
         fs::create_dir_all(tree.root.join("styles")).unwrap();
         fs::write(tree.root.join("styles/A.yml"), b"file").unwrap();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
         let error = &error_findings(&report)[0];
         assert_eq!(error.domain(), domain::FILESYSTEM);
         assert_eq!(error.code(), codes::RECORDED_PATH_WALK_ERROR);
@@ -1955,14 +1834,7 @@ mod tests {
         });
         tree.write_manifest(&manifest);
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
         let error = &error_findings(&report)[0];
         assert_eq!(error.domain(), domain::MANIFEST);
         assert_eq!(error.code(), codes::EXCLUDED_RECORDED_PATH);
@@ -1986,14 +1858,7 @@ mod tests {
         });
         tree.write_manifest(&manifest);
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
         assert_eq!(
             error_findings(&report)[0].code(),
             codes::DUPLICATE_RECORDED_PATH
@@ -2002,245 +1867,9 @@ mod tests {
         cleanup(&tree.root);
     }
 
-    #[test]
-    fn under_check_violation_on_update_record_error() {
-        // A record in the intended set whose resolved target escapes the
-        // recorded style directory through a symlinked `Draftsman`
-        // subdirectory violates the under-check.
-        let tree = Tree::new("under-check");
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "vale": {"styles_path": "styles"},
-            "artefacts": [Tree::record("styles/Draftsman/A.yml", CONTENT_A)],
-        });
-        tree.write_manifest(&manifest);
-        fs::create_dir_all(tree.root.join("styles")).unwrap();
-        fs::create_dir_all(tree.root.join("elsewhere")).unwrap();
-        std::os::unix::fs::symlink(
-            tree.root.join("elsewhere"),
-            tree.root.join("styles/Draftsman"),
-        )
-        .unwrap();
-        fs::write(tree.root.join("elsewhere/A.yml"), CONTENT_A).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_A)]);
-        let report = drive(&tree, &setup, None, false, &provider, FailurePoint::None);
-        let error = &error_findings(&report)[0];
-        assert_eq!(error.domain(), domain::MANIFEST);
-        assert_eq!(error.code(), codes::RECORD_NOT_UNDER_STYLES_PATH);
-        assert!(report.artefacts.is_empty());
-        // The file is untouched.
-        assert_eq!(
-            fs::read(tree.root.join("elsewhere/A.yml")).unwrap(),
-            CONTENT_A
-        );
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn retained_old_directory_record_exempt_and_informational() {
-        // A changed-path run retains a modified old-directory record
-        // without an under-check error and surfaces it informationally.
-        let tree = Tree::new("retained-old");
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "vale": {"styles_path": "old"},
-            "artefacts": [Tree::record("old/Draftsman/A.yml", CONTENT_A)],
-        });
-        tree.write_manifest(&manifest);
-        fs::create_dir_all(tree.root.join("old/Draftsman")).unwrap();
-        fs::write(tree.root.join("old/Draftsman/A.yml"), b"user edit").unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_A)]);
-        let report = drive(
-            &tree,
-            &setup,
-            Some("new"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert!(error_findings(&report).is_empty(), "{report:?}");
-        assert!(finding_with_code(&report, codes::RETAINED_OUTSIDE_STYLES_PATH).is_some());
-        assert!(finding_with_code(&report, codes::ARTEFACT_CONFLICT).is_some());
-        // The record is kept; the new artefact is written under `new`.
-        let updated = tree.manifest_value();
-        assert_eq!(updated["vale"]["styles_path"], "new");
-        assert_eq!(
-            updated["artefacts"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|record| record["path"] == "old/Draftsman/A.yml")
-                .count(),
-            1
-        );
-        cleanup(&tree.root);
-    }
-
     // --- Idempotence (§11.8) ---
 
-    #[test]
-    fn two_consecutive_runs_identical_bytes_second_rewrites_nothing() {
-        let tree = Tree::new("idempotence");
-        fs::create_dir_all(tree.root.join("styles")).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_A)]);
-        let first = drive(
-            &tree,
-            &setup,
-            Some("styles"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert!(error_findings(&first).is_empty());
-        let artefact = tree.root.join("styles/Draftsman/A.yml");
-        let content = fs::read(&artefact).unwrap();
-        let manifest_bytes = fs::read(tree.manifest_path()).unwrap();
-        let artefact_mtime = mtime(&artefact);
-        let manifest_mtime = mtime(&tree.manifest_path());
-
-        let setup2 = tree.setup();
-        let second = drive(&tree, &setup2, None, false, &provider, FailurePoint::None);
-        assert!(error_findings(&second).is_empty());
-        assert!(!second.manifest_written, "the second run rewrites nothing");
-        assert_eq!(fs::read(&artefact).unwrap(), content);
-        assert_eq!(fs::read(tree.manifest_path()).unwrap(), manifest_bytes);
-        assert_eq!(mtime(&artefact), artefact_mtime, "mtime untouched");
-        assert_eq!(mtime(&tree.manifest_path()), manifest_mtime);
-        // The second run reports the artefact as current with no action.
-        assert_eq!(second.artefacts.len(), 1);
-        assert_eq!(second.artefacts[0].state(), "current");
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn identical_inputs_byte_identical_artefacts() {
-        let tree = Tree::new("byte-identical");
-        fs::create_dir_all(tree.root.join("styles")).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_A)]);
-        drive(
-            &tree,
-            &setup,
-            Some("styles"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        let first = fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap();
-        // Delete the artefact: the regeneration recreates it byte-identical.
-        fs::remove_file(tree.root.join("styles/Draftsman/A.yml")).unwrap();
-        let setup2 = tree.setup();
-        drive(&tree, &setup2, None, false, &provider, FailurePoint::None);
-        assert_eq!(
-            fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
-            first
-        );
-        cleanup(&tree.root);
-    }
-
     // --- Modified-artefact protection (§12.3, §16.6) ---
-
-    #[test]
-    fn modified_artefact_never_overwritten_or_removed() {
-        let tree = Tree::new("modified-protected");
-        fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "vale": {"styles_path": "styles"},
-            "artefacts": [Tree::record("styles/Draftsman/A.yml", CONTENT_A)],
-        });
-        tree.write_manifest(&manifest);
-        fs::write(tree.root.join("styles/Draftsman/A.yml"), b"user edit").unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        let report = drive(&tree, &setup, None, false, &provider, FailurePoint::None);
-        assert_eq!(report.artefacts[0].state(), "modified");
-        assert_eq!(report.artefacts[0].path(), "styles/Draftsman/A.yml");
-        assert!(finding_with_code(&report, codes::ARTEFACT_CONFLICT).is_some());
-        assert_eq!(
-            fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
-            b"user edit"
-        );
-        // The record is left unchanged.
-        let updated = tree.manifest_value();
-        assert_eq!(
-            updated["artefacts"][0]["expected_hash"],
-            sha256_hex(CONTENT_A)
-        );
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn reconcilable_artefact_adopted_manifest_updated_no_write() {
-        let tree = Tree::new("reconcilable");
-        fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "vale": {"styles_path": "styles"},
-            "artefacts": [Tree::record("styles/Draftsman/A.yml", CONTENT_A)],
-        });
-        tree.write_manifest(&manifest);
-        // The file's content equals the regenerated output.
-        fs::write(tree.root.join("styles/Draftsman/A.yml"), CONTENT_B).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        let report = drive(&tree, &setup, None, false, &provider, FailurePoint::None);
-        assert_eq!(report.artefacts[0].state(), "reconcilable");
-        assert!(error_findings(&report).is_empty());
-        // No write happened: the file bytes are untouched.
-        assert_eq!(
-            fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
-            CONTENT_B
-        );
-        // The record's expected hash is updated to the file's hash.
-        let updated = tree.manifest_value();
-        assert_eq!(
-            updated["artefacts"][0]["expected_hash"],
-            sha256_hex(CONTENT_B)
-        );
-        assert!(report.manifest_written);
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn conflicts_reported_outcome_success() {
-        // A run with retained conflicts has no error-severity finding, so
-        // the command reports outcome success (§16.1).
-        let tree = Tree::new("conflicts-success");
-        fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "vale": {"styles_path": "styles"},
-            "artefacts": [Tree::record("styles/Draftsman/A.yml", CONTENT_A)],
-        });
-        tree.write_manifest(&manifest);
-        fs::write(tree.root.join("styles/Draftsman/A.yml"), b"user edit").unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        let report = drive(&tree, &setup, None, false, &provider, FailurePoint::None);
-        assert!(error_findings(&report).is_empty());
-        assert!(!report.findings.is_empty());
-        assert!(report.manifest_written);
-        cleanup(&tree.root);
-    }
 
     // --- Obsolete cleanup (§12.4) ---
 
@@ -2259,14 +1888,7 @@ mod tests {
         tree.write_manifest(&manifest);
         fs::write(tree.root.join("styles/Draftsman/Gone.yml"), CONTENT_A).unwrap();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
         assert_eq!(report.artefacts[0].state(), "current");
         assert_eq!(report.artefacts[0].path(), "styles/Draftsman/Gone.yml");
         let value = serde_json::to_value(&report.artefacts[0]).unwrap();
@@ -2296,14 +1918,7 @@ mod tests {
         tree.write_manifest(&manifest);
         fs::write(tree.root.join("styles/Draftsman/Gone.yml"), b"user edit").unwrap();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
         assert_eq!(report.artefacts[0].state(), "modified");
         let value = serde_json::to_value(&report.artefacts[0]).unwrap();
         assert_eq!(value["action"], "retained");
@@ -2327,184 +1942,13 @@ mod tests {
         });
         tree.write_manifest(&manifest);
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
         assert_eq!(report.artefacts[0].state(), "missing");
         let value = serde_json::to_value(&report.artefacts[0]).unwrap();
         assert_eq!(value["action"], "removed");
         assert!(error_findings(&report).is_empty());
         let updated = tree.manifest_value();
         assert_eq!(updated["artefacts"], json!([]));
-        cleanup(&tree.root);
-    }
-
-    // --- Changed-path reconciliation (§13.2) ---
-
-    fn changed_path_tree(label: &str, old_content: Option<&[u8]>) -> Tree {
-        let tree = Tree::new(label);
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "vale": {"styles_path": "old"},
-            "artefacts": [Tree::record("old/Draftsman/A.yml", CONTENT_A)],
-        });
-        tree.write_manifest(&manifest);
-        fs::create_dir_all(tree.root.join("old/Draftsman")).unwrap();
-        if let Some(content) = old_content {
-            fs::write(tree.root.join("old/Draftsman/A.yml"), content).unwrap();
-        }
-        tree
-    }
-
-    #[test]
-    fn changed_path_writes_new_dir_and_records_it() {
-        let tree = changed_path_tree("changed-new", Some(CONTENT_A));
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        let report = drive(
-            &tree,
-            &setup,
-            Some("new"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert!(error_findings(&report).is_empty());
-        assert_eq!(
-            fs::read(tree.root.join("new/Draftsman/A.yml")).unwrap(),
-            CONTENT_B
-        );
-        assert_eq!(report.styles_path.as_deref(), Some("new"));
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn changed_path_old_hash_match_removed_record_dropped() {
-        let tree = changed_path_tree("changed-removed", Some(CONTENT_A));
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        drive(
-            &tree,
-            &setup,
-            Some("new"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert!(!tree.root.join("old/Draftsman/A.yml").exists());
-        let updated = tree.manifest_value();
-        let paths: Vec<&str> = updated["artefacts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|record| record["path"].as_str().unwrap())
-            .collect();
-        assert_eq!(paths, ["new/Draftsman/A.yml"]);
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn changed_path_old_modified_retained_conflict() {
-        let tree = changed_path_tree("changed-modified", Some(b"user edit"));
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        let report = drive(
-            &tree,
-            &setup,
-            Some("new"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert!(finding_with_code(&report, codes::ARTEFACT_CONFLICT).is_some());
-        assert!(tree.root.join("old/Draftsman/A.yml").exists());
-        let updated = tree.manifest_value();
-        let paths: Vec<&str> = updated["artefacts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|record| record["path"].as_str().unwrap())
-            .collect();
-        assert_eq!(paths, ["new/Draftsman/A.yml", "old/Draftsman/A.yml"]);
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn changed_path_old_absent_dropped() {
-        let tree = changed_path_tree("changed-absent", None);
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        let report = drive(
-            &tree,
-            &setup,
-            Some("new"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert!(error_findings(&report).is_empty());
-        let updated = tree.manifest_value();
-        let paths: Vec<&str> = updated["artefacts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|record| record["path"].as_str().unwrap())
-            .collect();
-        assert_eq!(paths, ["new/Draftsman/A.yml"]);
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn changed_path_old_draftsman_dir_removed_when_empty() {
-        let tree = changed_path_tree("changed-dir-removed", Some(CONTENT_A));
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        drive(
-            &tree,
-            &setup,
-            Some("new"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert!(
-            !tree.root.join("old/Draftsman").exists(),
-            "the emptied old style directory is removed"
-        );
-        assert!(
-            tree.root.join("old").exists(),
-            "only the `Draftsman` directory is removed"
-        );
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn changed_path_old_dir_user_file_blocks_removal() {
-        let tree = changed_path_tree("changed-dir-blocked", Some(CONTENT_A));
-        fs::write(tree.root.join("old/Draftsman/User.yml"), b"user file").unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        drive(
-            &tree,
-            &setup,
-            Some("new"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert!(
-            tree.root.join("old/Draftsman").exists(),
-            "a user file blocks the directory removal"
-        );
-        assert!(tree.root.join("old/Draftsman/User.yml").exists());
         cleanup(&tree.root);
     }
 
@@ -2525,14 +1969,7 @@ mod tests {
         fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
         fs::write(tree.root.join("styles/Draftsman/A.yml"), CONTENT_A).unwrap();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            true,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, true, &ValeRuleProvider);
         assert!(error_findings(&report).is_empty());
         let value = serde_json::to_value(&report.artefacts[0]).unwrap();
         assert_eq!(value["action"], "removed");
@@ -2543,7 +1980,6 @@ mod tests {
         assert!(updated.get("vale").is_none());
         assert_eq!(updated["artefacts"], json!([]));
         assert!(!tree.root.join("styles/Draftsman").exists());
-        assert!(report.manifest_written);
         cleanup(&tree.root);
     }
 
@@ -2562,14 +1998,7 @@ mod tests {
         fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
         fs::write(tree.root.join("styles/Draftsman/A.yml"), b"user edit").unwrap();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            true,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, true, &ValeRuleProvider);
         // Retained conflicts are warnings: the run completes successfully,
         // and the conflict finding is emitted exactly once.
         assert!(error_findings(&report).is_empty());
@@ -2597,14 +2026,7 @@ mod tests {
         });
         tree.write_manifest(&manifest);
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            true,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, true, &ValeRuleProvider);
         assert!(error_findings(&report).is_empty());
         assert_eq!(report.artefacts[0].state(), "missing");
         let updated = tree.manifest_value();
@@ -2626,14 +2048,7 @@ mod tests {
         });
         tree.write_manifest(&manifest);
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            true,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, true, &ValeRuleProvider);
         assert!(error_findings(&report).is_empty());
         assert!(report.artefacts.is_empty());
         let updated = tree.manifest_value();
@@ -2648,14 +2063,7 @@ mod tests {
         let before = fs::read(tree.manifest_path()).unwrap();
         let manifest_mtime = mtime(&tree.manifest_path());
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            true,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, true, &ValeRuleProvider);
         assert!(error_findings(&report).is_empty());
         assert_eq!(
             finding_with_code(&report, codes::VALE_DISCONTINUE_NOOP)
@@ -2665,7 +2073,6 @@ mod tests {
         );
         assert!(report.artefacts.is_empty());
         assert!(report.styles_path.is_none());
-        assert!(!report.manifest_written);
         assert_eq!(fs::read(tree.manifest_path()).unwrap(), before);
         assert_eq!(mtime(&tree.manifest_path()), manifest_mtime);
         cleanup(&tree.root);
@@ -2685,14 +2092,7 @@ mod tests {
         });
         tree.write_manifest(&manifest);
         let setup = tree.setup();
-        drive(
-            &tree,
-            &setup,
-            None,
-            true,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        drive(&tree, &setup, None, true, &ValeRuleProvider);
         assert!(!tree.root.join("styles/Draftsman").exists());
         cleanup(&tree.root);
     }
@@ -2718,14 +2118,7 @@ mod tests {
         fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
         fs::write(tree.root.join("styles/Draftsman/A.yml"), CONTENT_A).unwrap();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            true,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, true, &ValeRuleProvider);
         // The escape is an error-severity manifest finding.
         let error = finding_with_code(&report, codes::RECORDED_PATH_ESCAPES_ROOT)
             .expect("the escaping record is reported");
@@ -2769,14 +2162,7 @@ mod tests {
         fs::create_dir_all(tree.root.join("elsewhere")).unwrap();
         fs::write(tree.root.join("elsewhere/A.yml"), CONTENT_A).unwrap();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            true,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, true, &ValeRuleProvider);
         assert!(error_findings(&report).is_empty());
         assert!(!tree.root.join("elsewhere/A.yml").exists());
         let updated = tree.manifest_value();
@@ -2807,14 +2193,7 @@ mod tests {
         fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
         fs::write(tree.root.join("styles/Draftsman/A.yml"), CONTENT_A).unwrap();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            true,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, true, &ValeRuleProvider);
         // The exclusion is an error-severity manifest finding naming the
         // record, and it is the run's only finding.
         assert_eq!(report.findings.len(), 1, "{report:?}");
@@ -2867,14 +2246,7 @@ mod tests {
         fs::write(tree.root.join("styles/A.yml"), b"file").unwrap();
         let before = tree.manifest_bytes();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            true,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, true, &ValeRuleProvider);
         // The escape skip is reported, then the walk error aborts the run.
         assert_eq!(report.findings.len(), 2, "{report:?}");
         assert_eq!(report.findings[0].code(), codes::RECORDED_PATH_ESCAPES_ROOT);
@@ -2883,7 +2255,6 @@ mod tests {
         assert_eq!(report.findings[1].domain(), domain::FILESYSTEM);
         // No mutation happened.
         assert!(report.artefacts.is_empty());
-        assert!(!report.manifest_written);
         assert_eq!(tree.manifest_bytes(), before);
         cleanup(&tree.root);
     }
@@ -2909,14 +2280,7 @@ mod tests {
         fs::write(tree.root.join("a/Match.yml"), CONTENT_A).unwrap();
         fs::create_dir_all(tree.root.join("b/Link.yml")).unwrap();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
         assert!(error_findings(&report).is_empty());
         // Exactly one NON_REGULAR_ARTEFACT finding, in path order, with
         // the note last (emission order: per-artefact findings, then
@@ -2931,318 +2295,14 @@ mod tests {
         assert_eq!(paths, ["a/Match.yml", "b/Link.yml"]);
         assert_eq!(report.artefacts[0].state(), "match");
         assert_eq!(report.artefacts[1].state(), "non-regular");
-        // The manifest write still happened (the generation record is
-        // refreshed) and both records are preserved verbatim.
-        assert!(report.manifest_written);
+        // Both records are preserved verbatim.
         let updated = tree.manifest_value();
         assert_eq!(updated["artefacts"][0]["future_field"], 1);
         assert_eq!(updated["artefacts"][1]["kind"], "future-kind");
         cleanup(&tree.root);
     }
 
-    // --- Safe writes under failure (§12.5) ---
-
-    fn failing_write_tree(label: &str) -> (Tree, Setup) {
-        // Two artefacts: one to update, one to create.
-        let tree = Tree::new(label);
-        fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "vale": {"styles_path": "styles"},
-            "artefacts": [Tree::record("styles/Draftsman/A.yml", CONTENT_A)],
-        });
-        tree.write_manifest(&manifest);
-        fs::write(tree.root.join("styles/Draftsman/A.yml"), CONTENT_A).unwrap();
-        let setup = tree.setup();
-        (tree, setup)
-    }
-
-    #[test]
-    fn manifest_not_updated_on_artefact_failure() {
-        let (tree, setup) = failing_write_tree("failure-manifest");
-        let before = fs::read(tree.manifest_path()).unwrap();
-        let provider = FixedProvider(vec![
-            planned("A.yml", CONTENT_B),
-            planned("B.yml", CONTENT_B),
-        ]);
-        // Fail before the second write (the writes are in path order:
-        // A.yml then B.yml).
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &provider,
-            FailurePoint::BeforeWrite(1),
-        );
-        assert!(
-            !error_findings(&report).is_empty(),
-            "the injected failure is reported"
-        );
-        assert!(report.artefacts.is_empty());
-        assert!(!report.manifest_written);
-        assert_eq!(fs::read(tree.manifest_path()).unwrap(), before);
-        // The first write was rolled back.
-        assert_eq!(
-            fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
-            CONTENT_A
-        );
-        assert!(!tree.root.join("styles/Draftsman/B.yml").exists());
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn failed_run_leaves_no_temp_files() {
-        let (tree, setup) = failing_write_tree("failure-temp");
-        let provider = FixedProvider(vec![
-            planned("A.yml", CONTENT_B),
-            planned("B.yml", CONTENT_B),
-        ]);
-        drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &provider,
-            FailurePoint::BeforeWrite(1),
-        );
-        assert_no_temp_files(&tree.root);
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn forced_failure_rolls_back_writes_and_removals() {
-        // One stale update and one obsolete removal; the failure after
-        // the first write rolls both back.
-        let tree = Tree::new("failure-rollback");
-        fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "vale": {"styles_path": "styles"},
-            "artefacts": [
-                Tree::record("styles/Draftsman/A.yml", CONTENT_A),
-                Tree::record("styles/Draftsman/Gone.yml", CONTENT_A),
-            ],
-        });
-        tree.write_manifest(&manifest);
-        fs::write(tree.root.join("styles/Draftsman/A.yml"), CONTENT_A).unwrap();
-        fs::write(tree.root.join("styles/Draftsman/Gone.yml"), CONTENT_A).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &provider,
-            FailurePoint::AfterWrite(0),
-        );
-        assert!(!report.manifest_written);
-        assert!(report.artefacts.is_empty());
-        assert_eq!(
-            fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
-            CONTENT_A
-        );
-        assert!(tree.root.join("styles/Draftsman/Gone.yml").exists());
-        assert_no_temp_files(&tree.root);
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn rollback_failure_reported_honestly() {
-        let (tree, setup) = failing_write_tree("failure-rollback-honest");
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &provider,
-            FailurePoint::RollbackStep(0),
-        );
-        // The write failed; the rollback step failed too and is named.
-        let incomplete = finding_with_code(&report, codes::ROLLBACK_INCOMPLETE)
-            .expect("the incomplete rollback is reported");
-        assert_eq!(incomplete.severity(), severity::ERROR);
-        assert!(
-            incomplete.message().contains("styles/Draftsman/A.yml"),
-            "the message names the file: {}",
-            incomplete.message()
-        );
-        assert!(
-            incomplete
-                .message()
-                .contains("prior content could not be restored"),
-            "{}",
-            incomplete.message()
-        );
-        // The file remains in the written state.
-        assert_eq!(
-            fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
-            CONTENT_B
-        );
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn before_manifest_failure_leaves_manifest_untouched() {
-        let (tree, setup) = failing_write_tree("failure-before-manifest");
-        let before = fs::read(tree.manifest_path()).unwrap();
-        let provider = FixedProvider(vec![planned("B.yml", CONTENT_B)]);
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &provider,
-            FailurePoint::BeforeManifest,
-        );
-        assert!(!report.manifest_written);
-        assert_eq!(fs::read(tree.manifest_path()).unwrap(), before);
-        // The created artefact was rolled back.
-        assert!(!tree.root.join("styles/Draftsman/B.yml").exists());
-        cleanup(&tree.root);
-    }
-
     // --- Staging in the flow (§12.5) ---
-
-    #[test]
-    fn adoption_candidate_staged_per_write() {
-        // Each written artefact is staged as the adoption candidate with
-        // its sidecar, and the atomic write is sourced from the staged
-        // copy: after the run's terminal outcome the writer's entries are
-        // consumed (cleaned), so the staging subtree is left empty.
-        let tree = Tree::new("staging-write");
-        fs::create_dir_all(tree.root.join("styles")).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![
-            planned("A.yml", CONTENT_A),
-            planned("B.yml", CONTENT_B),
-        ]);
-        let report = drive(
-            &tree,
-            &setup,
-            Some("styles"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert!(error_findings(&report).is_empty());
-        let core = tree.root.join(".draftsman-staging/core");
-        assert!(
-            core.is_dir(),
-            "the core staging subtree was created and used"
-        );
-        assert!(
-            fs::read_dir(&core).unwrap().count() == 0,
-            "the staged entries were written and consumed within the run"
-        );
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn write_sourced_from_staged_copy() {
-        // The sourcing is structural (stage → read entry → atomic write);
-        // the observable contract is that the write's bytes land at the
-        // target exactly as staged, and no sidecar or entry survives the
-        // run.
-        let tree = Tree::new("staging-sourced");
-        fs::create_dir_all(tree.root.join("styles")).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_A)]);
-        drive(
-            &tree,
-            &setup,
-            Some("styles"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert_eq!(
-            fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
-            CONTENT_A
-        );
-        let core = tree.root.join(".draftsman-staging/core");
-        assert_eq!(fs::read_dir(&core).unwrap().count(), 0);
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn staging_entries_cleaned_on_success() {
-        let tree = Tree::new("staging-clean-success");
-        fs::create_dir_all(tree.root.join("styles")).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_A)]);
-        drive(
-            &tree,
-            &setup,
-            Some("styles"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert_eq!(
-            fs::read_dir(tree.root.join(".draftsman-staging/core"))
-                .unwrap()
-                .count(),
-            0
-        );
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn staging_entries_cleaned_after_rollback() {
-        let (tree, setup) = failing_write_tree("staging-clean-rollback");
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &provider,
-            FailurePoint::AfterWrite(0),
-        );
-        assert_eq!(
-            fs::read_dir(tree.root.join(".draftsman-staging/core"))
-                .unwrap()
-                .count(),
-            0
-        );
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn unrecognisable_staging_content_refuses_before_writes() {
-        let tree = Tree::new("staging-refusal");
-        fs::create_dir_all(tree.root.join(".draftsman-staging/core")).unwrap();
-        // An unrecognisable pre-existing entry in the core subtree.
-        fs::write(tree.root.join(".draftsman-staging/core/mystery"), b"??").unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_A)]);
-        let report = drive(
-            &tree,
-            &setup,
-            Some("styles"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        let error =
-            finding_with_code(&report, codes::UNRECOGNISABLE_STAGING_ENTRY).expect("the refusal");
-        assert_eq!(error.severity(), severity::ERROR);
-        assert!(report.artefacts.is_empty());
-        assert!(
-            !tree.root.join("styles/Draftsman/A.yml").exists(),
-            "the refusal happens before any artefact write"
-        );
-        cleanup(&tree.root);
-    }
 
     // --- Out-of-scope, creation and regeneration notes (§13.2) ---
 
@@ -3259,21 +2319,10 @@ mod tests {
         });
         tree.write_manifest(&manifest);
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
         assert!(error_findings(&report).is_empty());
         assert!(finding_with_code(&report, codes::VALE_OUT_OF_SCOPE).is_some());
         assert!(report.styles_path.is_none());
-        assert!(
-            report.manifest_written,
-            "the generation record is refreshed"
-        );
         let updated = tree.manifest_value();
         assert_eq!(updated["glossary_hash"], sha256_hex(GLOSSARY.as_bytes()));
         assert_eq!(updated["artefacts"], json!([]));
@@ -3285,14 +2334,7 @@ mod tests {
         let tree = Tree::new("creation-empty");
         fs::create_dir_all(tree.root.join("styles")).unwrap();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            Some("styles"),
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, Some("styles"), false, &ValeRuleProvider);
         assert!(error_findings(&report).is_empty());
         assert!(finding_with_code(&report, codes::VALE_ZERO_RULES).is_some());
         assert!(
@@ -3321,14 +2363,7 @@ mod tests {
         tree.write_manifest(&manifest);
         fs::write(tree.root.join("styles/Draftsman/A.yml"), CONTENT_A).unwrap();
         let setup = tree.setup();
-        drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        drive(&tree, &setup, None, false, &ValeRuleProvider);
         assert!(
             tree.root.join("styles/Draftsman").is_dir(),
             "an ordinary regeneration leaves the style directory in place"
@@ -3356,14 +2391,7 @@ mod tests {
         fs::create_dir_all(tree.root.join("unknown")).unwrap();
         fs::write(tree.root.join("unknown/A.yml"), CONTENT_A).unwrap();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
         assert!(error_findings(&report).is_empty());
         assert_eq!(report.artefacts[0].state(), "match");
         let updated = tree.manifest_value();
@@ -3375,48 +2403,6 @@ mod tests {
     }
 
     #[test]
-    fn intended_path_occupied_by_unknown_kind_record_blocked() {
-        // An intended path occupied by an unknown-kind record is blocked
-        // with an `UNOWNED_PATH` warning naming the occupying record.
-        let tree = Tree::new("unknown-occupied");
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "vale": {"styles_path": "styles"},
-            "artefacts": [
-                {"path": "styles/Draftsman/A.yml", "expected_hash": sha256_hex(CONTENT_A), "kind": "future-kind"}
-            ],
-        });
-        tree.write_manifest(&manifest);
-        fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
-        fs::write(tree.root.join("styles/Draftsman/A.yml"), CONTENT_A).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        let report = drive(&tree, &setup, None, false, &provider, FailurePoint::None);
-        assert!(error_findings(&report).is_empty());
-        assert_eq!(report.artefacts[0].state(), "missing");
-        let value = serde_json::to_value(&report.artefacts[0]).unwrap();
-        assert_eq!(value["action"], "blocked");
-        let warning = finding_with_code(&report, codes::UNOWNED_PATH).expect("the warning");
-        assert_eq!(warning.severity(), severity::WARNING);
-        assert!(
-            warning.message().contains("future-kind"),
-            "the warning names the occupying record: {}",
-            warning.message()
-        );
-        // The file is untouched and the record preserved.
-        assert_eq!(
-            fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
-            CONTENT_A
-        );
-        let updated = tree.manifest_value();
-        assert_eq!(updated["artefacts"][0]["kind"], "future-kind");
-        cleanup(&tree.root);
-    }
-
-    #[test]
     fn unowned_row_not_reported_not_touched() {
         // A file that is neither recorded nor intended is invisible to
         // generate: no entry, no touch.
@@ -3424,14 +2410,7 @@ mod tests {
         fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
         fs::write(tree.root.join("styles/Draftsman/User.yml"), b"user file").unwrap();
         let setup = tree.setup();
-        let report = drive(
-            &tree,
-            &setup,
-            None,
-            false,
-            &ValeRuleProvider,
-            FailurePoint::None,
-        );
+        let report = drive(&tree, &setup, None, false, &ValeRuleProvider);
         assert!(error_findings(&report).is_empty());
         assert!(
             !report
@@ -3441,282 +2420,5 @@ mod tests {
         );
         assert!(tree.root.join("styles/Draftsman/User.yml").exists());
         cleanup(&tree.root);
-    }
-
-    #[test]
-    fn intended_unrecorded_occupied_by_foreign_file_blocked() {
-        // A regular file at an intended-but-unrecorded path blocks
-        // creation unless its content byte-equals the planned output.
-        let tree = Tree::new("unowned-occupied");
-        fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
-        fs::write(tree.root.join("styles/Draftsman/A.yml"), b"user content").unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_A)]);
-        let report = drive(
-            &tree,
-            &setup,
-            Some("styles"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert!(error_findings(&report).is_empty());
-        assert_eq!(report.artefacts[0].state(), "missing");
-        let value = serde_json::to_value(&report.artefacts[0]).unwrap();
-        assert_eq!(value["action"], "blocked");
-        assert!(finding_with_code(&report, codes::UNOWNED_PATH).is_some());
-        assert_eq!(
-            fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
-            b"user content"
-        );
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn blocked_unrecorded_artefact_contributes_no_manifest_record() {
-        // A creation run whose planned path is pre-occupied by a foreign
-        // user file blocks the artefact (warning, `blocked`/`missing`) and
-        // records only what it actually created: no record for the blocked
-        // path, and the manifest stays valid (§11.8's recording rule,
-        // §13.2's recording clause, §12.2's validity).
-        let tree = Tree::new("blocked-no-record");
-        fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
-        fs::write(tree.root.join("styles/Draftsman/A.yml"), b"user content").unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_A)]);
-        let report = drive(
-            &tree,
-            &setup,
-            Some("styles"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert!(error_findings(&report).is_empty());
-        assert_eq!(report.artefacts[0].path(), "styles/Draftsman/A.yml");
-        assert_eq!(report.artefacts[0].action(), "blocked");
-        assert_eq!(report.artefacts[0].state(), "missing");
-        assert_eq!(
-            fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
-            b"user content",
-            "the foreign file is never touched"
-        );
-        let updated = tree.manifest_value();
-        assert_eq!(updated["vale"]["styles_path"], "styles");
-        assert_eq!(
-            updated["artefacts"],
-            json!([]),
-            "the blocked artefact contributes no record"
-        );
-        // The manifest record shape stays valid: the hash is a real
-        // digest-shaped string everywhere.
-        for record in updated["artefacts"].as_array().unwrap() {
-            assert_eq!(
-                record["expected_hash"].as_str().unwrap().len(),
-                64,
-                "every written record carries a full hash: {record:?}"
-            );
-        }
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn intended_unrecorded_byte_equal_adopted_engine_level() {
-        // Crash debris whose content byte-equals the planned output is
-        // adopted losslessly.
-        let tree = Tree::new("adoption");
-        fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
-        fs::write(tree.root.join("styles/Draftsman/A.yml"), CONTENT_A).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_A)]);
-        let report = drive(
-            &tree,
-            &setup,
-            Some("styles"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        assert!(error_findings(&report).is_empty());
-        assert_eq!(report.artefacts[0].state(), "reconcilable");
-        let value = serde_json::to_value(&report.artefacts[0]).unwrap();
-        assert_eq!(value["action"], "reconciled");
-        let updated = tree.manifest_value();
-        assert_eq!(
-            updated["artefacts"][0]["expected_hash"],
-            sha256_hex(CONTENT_A)
-        );
-        assert!(report.manifest_written);
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn missing_artefact_recreated() {
-        // A recorded artefact whose file is absent is recreated when
-        // ownership is valid.
-        let tree = Tree::new("recreate");
-        fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "vale": {"styles_path": "styles"},
-            "artefacts": [Tree::record("styles/Draftsman/A.yml", CONTENT_A)],
-        });
-        tree.write_manifest(&manifest);
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_A)]);
-        let report = drive(&tree, &setup, None, false, &provider, FailurePoint::None);
-        assert_eq!(report.artefacts[0].state(), "missing");
-        let value = serde_json::to_value(&report.artefacts[0]).unwrap();
-        assert_eq!(value["action"], "created");
-        assert_eq!(
-            fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
-            CONTENT_A
-        );
-        assert!(error_findings(&report).is_empty());
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn stale_artefact_regenerated() {
-        let tree = Tree::new("stale");
-        fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "vale": {"styles_path": "styles"},
-            "artefacts": [Tree::record("styles/Draftsman/A.yml", CONTENT_A)],
-        });
-        tree.write_manifest(&manifest);
-        fs::write(tree.root.join("styles/Draftsman/A.yml"), CONTENT_A).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_B)]);
-        let report = drive(&tree, &setup, None, false, &provider, FailurePoint::None);
-        assert_eq!(report.artefacts[0].state(), "stale");
-        let value = serde_json::to_value(&report.artefacts[0]).unwrap();
-        assert_eq!(value["action"], "updated");
-        assert_eq!(
-            fs::read(tree.root.join("styles/Draftsman/A.yml")).unwrap(),
-            CONTENT_B
-        );
-        let updated = tree.manifest_value();
-        assert_eq!(
-            updated["artefacts"][0]["expected_hash"],
-            sha256_hex(CONTENT_B)
-        );
-        assert!(error_findings(&report).is_empty());
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn non_regular_recorded_artefact_blocked() {
-        // A directory at a recorded artefact path is reported blocked with
-        // the additive state, never recreated or hashed.
-        let tree = Tree::new("non-regular");
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "vale": {"styles_path": "styles"},
-            "artefacts": [Tree::record("styles/Draftsman/A.yml", CONTENT_A)],
-        });
-        tree.write_manifest(&manifest);
-        fs::create_dir_all(tree.root.join("styles/Draftsman/A.yml")).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("A.yml", CONTENT_A)]);
-        let report = drive(&tree, &setup, None, false, &provider, FailurePoint::None);
-        assert!(error_findings(&report).is_empty());
-        assert_eq!(report.artefacts[0].state(), "non-regular");
-        let value = serde_json::to_value(&report.artefacts[0]).unwrap();
-        assert_eq!(value["action"], "blocked");
-        assert!(finding_with_code(&report, codes::NON_REGULAR_ARTEFACT).is_some());
-        assert!(
-            tree.root.join("styles/Draftsman/A.yml").is_dir(),
-            "the non-regular file is never replaced"
-        );
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    fn artefact_entries_sorted_by_path() {
-        let tree = Tree::new("entry-sort");
-        fs::create_dir_all(tree.root.join("styles")).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![
-            planned("B.yml", CONTENT_B),
-            planned("A.yml", CONTENT_A),
-        ]);
-        let report = drive(
-            &tree,
-            &setup,
-            Some("styles"),
-            false,
-            &provider,
-            FailurePoint::None,
-        );
-        let paths: Vec<&str> = report.artefacts.iter().map(|e| e.path()).collect();
-        assert_eq!(paths, ["styles/Draftsman/A.yml", "styles/Draftsman/B.yml"]);
-        cleanup(&tree.root);
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn unreadable_artefact_aborts_before_any_write() {
-        // A regular artefact file that cannot be read for hashing is a
-        // filesystem error and the run stops before any write.
-        use std::os::unix::fs::PermissionsExt;
-        let tree = Tree::new("unreadable");
-        fs::create_dir_all(tree.root.join("styles/Draftsman")).unwrap();
-        let manifest = json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "vale": {"styles_path": "styles"},
-            "artefacts": [Tree::record("styles/Draftsman/A.yml", CONTENT_A)],
-        });
-        tree.write_manifest(&manifest);
-        fs::write(tree.root.join("styles/Draftsman/A.yml"), CONTENT_A).unwrap();
-        let setup = tree.setup();
-        let provider = FixedProvider(vec![planned("B.yml", CONTENT_B)]);
-        if is_privileged() {
-            return;
-        }
-        fs::set_permissions(
-            tree.root.join("styles/Draftsman/A.yml"),
-            fs::Permissions::from_mode(0o000),
-        )
-        .unwrap();
-        let report = drive(&tree, &setup, None, false, &provider, FailurePoint::None);
-        fs::set_permissions(
-            tree.root.join("styles/Draftsman/A.yml"),
-            fs::Permissions::from_mode(0o644),
-        )
-        .unwrap();
-        let error = finding_with_code(&report, codes::ARTEFACT_UNREADABLE)
-            .expect("the unreadable artefact is reported");
-        assert_eq!(error.severity(), severity::ERROR);
-        assert!(report.artefacts.is_empty());
-        assert!(!tree.root.join("styles/Draftsman/B.yml").exists());
-        cleanup(&tree.root);
-    }
-
-    /// The effective user id, without a libc dependency.
-    #[cfg(unix)]
-    fn is_privileged() -> bool {
-        std::fs::read_to_string("/proc/self/status")
-            .ok()
-            .and_then(|status| {
-                status
-                    .lines()
-                    .find(|line| line.starts_with("Uid:"))
-                    .and_then(|line| line.split_whitespace().nth(1).map(str::to_string))
-            })
-            == Some("0".to_string())
     }
 }

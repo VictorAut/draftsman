@@ -11,8 +11,7 @@ use std::path::{Path, PathBuf};
 use crate::codes;
 use crate::envelope::{Finding, domain, severity};
 use crate::glossary::codes::MANIFEST_UNREADABLE;
-use crate::manifest::registry::{ValidatorRegistry, shipped};
-use crate::manifest::{ManifestState, assess_with_registry};
+use crate::manifest::{ManifestState, assess};
 
 /// The canonical glossary path, project-root-relative.
 pub const GLOSSARY_RELATIVE: &str = ".draftsman/glossary.md";
@@ -187,25 +186,15 @@ pub enum Classification {
     Refused(Refusal),
 }
 
-/// Runs the refusal ladder with the shipped validator registry.
-pub fn classify(
-    root: &Path,
-    override_: bool,
-    retention: bool,
-) -> Result<Classification, Vec<Finding>> {
-    classify_with(root, override_, retention, &shipped())
-}
-
 /// Runs the refusal ladder (§8.4): the parameter validation, the
 /// regular-file probe, the manifest assessment and the refusal
 /// classification, in order. `Err` carries the `filesystem`-domain error
 /// findings of the probe and the manifest read (exiting as an operational
 /// failure); `Ok` carries the classification.
-pub fn classify_with(
+pub fn classify(
     root: &Path,
     override_: bool,
     retention: bool,
-    registry: &ValidatorRegistry,
 ) -> Result<Classification, Vec<Finding>> {
     // The parameter validation precedes every filesystem check: the
     // retention parameter exists only on the override path (§8.4).
@@ -227,7 +216,7 @@ pub fn classify_with(
                 format!("the manifest cannot be read: {}", manifest_path.display()),
             )]
         })?;
-        match assess_with_registry(&bytes, registry).state {
+        match assess(&bytes).state {
             ManifestState::Valid { .. } => {
                 return Ok(Classification::Refused(Refusal::AlreadyInitialised {
                     state: InitialisedState::Valid,
@@ -356,7 +345,6 @@ pub fn canonical_paths(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::manifest::ValidatorRegistry;
     use std::fs;
     use std::os::unix::fs::symlink;
     use std::sync::atomic::{AtomicU32, Ordering as StdOrdering};
@@ -442,50 +430,6 @@ mod tests {
                 state: InitialisedState::Valid
             }
         ));
-        cleanup(&fixture);
-    }
-
-    /// A stub v0 predecessor validator, so the migration-gated state is
-    /// reachable (the shipped v1 registry has no older versions).
-    fn stub_v0_accept(
-        _value: &serde_json::Value,
-    ) -> Result<(), Vec<crate::manifest::ManifestProblem>> {
-        Ok(())
-    }
-
-    static TEST_REGISTRY: ValidatorRegistry = ValidatorRegistry {
-        validators: &[(0, stub_v0_accept)],
-    };
-
-    #[test]
-    fn a_migration_gated_manifest_refuses_as_initialised() {
-        let fixture = unique_dir("migration-gated");
-        let manifest = serde_json::json!({
-            "schema_version": 0,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": HASH_A,
-            "artefacts": []
-        })
-        .to_string();
-        write_file(&fixture.join(MANIFEST_RELATIVE), manifest.as_bytes());
-        let bytes = fs::read(fixture.join(MANIFEST_RELATIVE)).unwrap();
-        let assessment = assess_with_registry(&bytes, &TEST_REGISTRY);
-        assert!(matches!(
-            assessment.state,
-            ManifestState::MigrationGated { .. }
-        ));
-        let refusal = match classify_with(&fixture, false, false, &TEST_REGISTRY).expect("ok") {
-            Classification::Refused(refusal) => refusal,
-            other => panic!("expected Refused, got {other:?}"),
-        };
-        let Refusal::AlreadyInitialised {
-            state: InitialisedState::MigrationGated { recorded },
-        } = &refusal
-        else {
-            panic!("wrong refusal: {refusal:?}")
-        };
-        assert_eq!(*recorded, 0);
         cleanup(&fixture);
     }
 

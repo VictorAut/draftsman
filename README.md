@@ -87,4 +87,4 @@ Draftsman targets Linux x86-64. Each integration bundles the core, so installing
 - [Vale guide](docs/guide/vale.md): the optional glossary-derived Vale rules and how to control them.
 - [Limitations](docs/guide/limitations.md): everything Draftsman will not do.
 - [CLI reference](docs/reference/cli.md): the core's commands, arguments and exit codes.
-- [Build and release reference](docs/reference/build.md): how the core is built and packaged.
+- [Build and release reference](docs/reference/build.md): how the core is built, packaged and released.

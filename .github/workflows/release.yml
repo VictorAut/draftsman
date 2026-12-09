@@ -1,0 +1,164 @@
+name: Release
+
+# Tag-driven only. There is deliberately no branch, pull_request,
+# workflow_dispatch, workflow_run or schedule trigger, so no branch push and no
+# pull request can publish anything.
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+# Pushing the assembled plugin to the distribution branch is the only write this
+# workflow performs with the repository token. npm authenticates with the
+# NPM_TOKEN secret, never with this token.
+permissions:
+  contents: write
+
+# Serialise runs for the same tag and never cancel a run that may be halfway
+# through publishing.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NPM_PACKAGE: '@draftsman/opencode'
+  CLAUDE_DIST_BRANCH: claude-code-dist
+  CORE_ARTEFACT: dist/draftsman-linux-x86_64
+
+jobs:
+  release:
+    name: Publish ${{ github.ref_name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@v7
+        with:
+          # Full history and tags: the tag ref must resolve, and provenance must
+          # not be built from a shallow clone. Persisted credentials are what the
+          # branch push reuses, so no token is ever placed in a URL.
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Set up the mise toolchain
+        uses: jdx/mise-action@v5
+        with:
+          # A run that publishes artefacts must not restore caches written by
+          # other workflow runs.
+          cache: false
+
+      - name: Validate the tag and the hand-maintained versions
+        id: tag
+        run: |
+          set -eu
+          # A file in between, so the step's success does not depend on the
+          # shell's pipefail setting.
+          sh scripts/release/check-tag.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/tag.env"
+          cat "$RUNNER_TEMP/tag.env"
+          cat "$RUNNER_TEMP/tag.env" >> "$GITHUB_ENV"
+          cat "$RUNNER_TEMP/tag.env" >> "$GITHUB_OUTPUT"
+
+      - name: Vendor the core dependencies
+        run: |
+          set -eu
+          # core/vendor/ is not tracked, and core/.cargo/config.toml replaces
+          # crates.io with it. cargo vendor ignores [source] configuration by
+          # default, so it fetches from crates.io into the expected directory;
+          # --locked pins the committed Cargo.lock.
+          ( cd core && mise exec -- cargo vendor --locked vendor > /dev/null )
+          test -d core/vendor
+
+      - name: Build the core from the tagged source
+        run: sh scripts/build-release.sh
+
+      - name: Verify the build provenance
+        run: |
+          set -eu
+          grep -Fx "commit: $RELEASE_COMMIT" dist/provenance.txt \
+              || { echo "the provenance commit is not the tagged commit"; exit 1; }
+          grep -Fx "tree_state: clean" dist/provenance.txt \
+              || { echo "the build tree was dirty; the artefacts are not reproducible from the tag"; exit 1; }
+          grep -Fx "target: x86_64-unknown-linux-musl" dist/provenance.txt
+          grep -Eq '^sha256: [0-9a-f]{64}$' dist/provenance.txt
+
+      - name: Verify the core (formatting, lints, tests)
+        run: |
+          set -eu
+          ( cd core && mise exec -- cargo fmt --check )
+          ( cd core && mise exec -- cargo clippy --all-targets -- -D warnings )
+          ( cd core && mise exec -- cargo test )
+
+      - name: Build and test the Claude Code plugin
+        run: |
+          set -eu
+          sh adapters/claude-code/build.sh --version "$RELEASE_VERSION" \
+              --contract-range "$CONTRACT_RANGE" --core-bin "$CORE_ARTEFACT"
+          sh adapters/claude-code/tests/package.test.sh
+
+      - name: Run the OpenCode package suite
+        run: DRAFTSMAN_BIN="$GITHUB_WORKSPACE/$CORE_ARTEFACT" sh adapters/opencode/test/run.sh
+
+      - name: Assemble the OpenCode package and pack the tarball
+        run: |
+          set -eu
+          sh adapters/opencode/scripts/assemble.sh --core-bin "$CORE_ARTEFACT"
+          grep -Fq "\"version\": \"$RELEASE_VERSION\"" adapters/opencode/dist/package.json
+          mkdir -p dist/release
+          ( cd adapters/opencode/dist && npm pack --pack-destination "$GITHUB_WORKSPACE/dist/release" )
+          test -f "dist/release/draftsman-opencode-$RELEASE_VERSION.tgz"
+
+      - name: Publish the OpenCode package to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: sh scripts/release/publish-npm.sh --expect-version "$RELEASE_VERSION"
+
+      - name: Push the Claude Code plugin to the distribution branch
+        id: claude
+        run: |
+          set -eu
+          sh scripts/release/push-dist-branch.sh \
+              --tree target/claude-code-plugin \
+              --branch "$CLAUDE_DIST_BRANCH" \
+              --version "$RELEASE_VERSION" \
+              --contract-range "$CONTRACT_RANGE" \
+              --source-commit "$RELEASE_COMMIT" \
+              --remote origin > "$RUNNER_TEMP/claude.env"
+          cat "$RUNNER_TEMP/claude.env"
+          cat "$RUNNER_TEMP/claude.env" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the release artefacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ github.ref_name }}-${{ github.run_attempt }}
+          path: |
+            dist/draftsman-linux-x86_64
+            dist/provenance.txt
+            dist/release/*.tgz
+            target/claude-code-plugin
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Write the release summary
+        if: always()
+        env:
+          BRANCH_COMMIT: ${{ steps.claude.outputs.commit }}
+        run: |
+          set -eu
+          {
+            printf '## Release %s\n\n' "$GITHUB_REF_NAME"
+            printf '| Field | Value |\n| --- | --- |\n'
+            printf '| Tag | `%s` |\n' "$GITHUB_REF_NAME"
+            printf '| Version | `%s` |\n' "${RELEASE_VERSION:-not validated}"
+            printf '| Release commit | `%s` |\n' "${RELEASE_COMMIT:-unknown}"
+            printf '| Core version | `%s` |\n' "${CORE_VERSION:-unknown}"
+            printf '| OpenCode package version | `%s` |\n' "${PACKAGE_VERSION:-unknown}"
+            printf '| Core contract range | `%s` |\n' "${CONTRACT_RANGE:-unknown}"
+            if [ -f dist/provenance.txt ]; then
+              printf '| Core SHA-256 | `%s` |\n' "$(sed -n 's/^sha256: //p' dist/provenance.txt)"
+              printf '| Toolchain | %s |\n' "$(sed -n 's/^toolchain: //p' dist/provenance.txt)"
+              printf '| Build tree state | %s |\n' "$(sed -n 's/^tree_state: //p' dist/provenance.txt)"
+            fi
+            printf '| npm package | `%s@%s` |\n' "$NPM_PACKAGE" "${RELEASE_VERSION:-unknown}"
+            printf '| Claude Code branch | `%s` at `%s` |\n' "$CLAUDE_DIST_BRANCH" "${BRANCH_COMMIT:-not pushed}"
+          } >> "$GITHUB_STEP_SUMMARY"

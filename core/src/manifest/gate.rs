@@ -13,7 +13,7 @@ pub const SUPPORTED_SCHEMA_VERSION: i64 = 1;
 /// The core contract version the recorded `generator_version` is compared
 /// against (§12.2 rule 5). Mirrors the constant in `contract.rs`; the
 /// command wiring pins the two together with a test.
-pub const CORE_CONTRACT_VERSION: i64 = 5;
+pub const CORE_CONTRACT_VERSION: i64 = 6;
 
 /// The assessment outcome for a manifest (§12.2). `Absent` and
 /// `Unreadable` are constructed by the command ladders, which own the
@@ -27,7 +27,7 @@ pub enum ManifestState {
     Unreadable,
     /// Read, but not a parseable JSON object.
     NotAnObject,
-    /// Validity rules 1–2 fail; the problems name each violation.
+    /// Validity rule 1 fails; the problems name each violation.
     ShapeInvalid { problems: Vec<ManifestProblem> },
     /// Below the supported version: unknown to this core, invalid, routed
     /// to recovery (§12.2 rule 3, §16.5). No recorded schema version's
@@ -206,9 +206,8 @@ mod tests {
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": generator_version,
             "glossary_hash": HASH_A,
-            "vale": {"styles_path": "styles"},
             "artefacts": [
-                {"path": "styles/Draftsman/Rule.md", "expected_hash": HASH_B, "kind": "vale-rule"}
+                {"path": "rules/Rule.md", "expected_hash": HASH_B, "kind": "future-kind"}
             ]
         })
         .to_string()
@@ -291,9 +290,9 @@ mod tests {
     }
 
     #[test]
-    fn mutation_gate_generator_version_6_gated() {
+    fn mutation_gate_generator_version_7_gated() {
         let document = ValidManifest::from_value(
-            &serde_json::from_slice::<Value>(valid_manifest(6).as_bytes()).unwrap(),
+            &serde_json::from_slice::<Value>(valid_manifest(7).as_bytes()).unwrap(),
         )
         .unwrap();
         assert_eq!(mutation_gate(&document), MutationGate::GeneratorGated);

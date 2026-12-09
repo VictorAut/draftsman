@@ -30,11 +30,7 @@ fn main() -> ExitCode {
     let run = match cli.command {
         Command::Version => commands::version::run(),
         Command::Validate(scope) => commands::validate::run(scope.project_root.as_os_str()),
-        Command::Generate(scope) => commands::generate::run(
-            scope.scope.project_root.as_os_str(),
-            scope.vale_styles_path,
-            scope.vale_discontinue,
-        ),
+        Command::Generate(scope) => commands::generate::run(scope.project_root.as_os_str()),
         Command::Status(scope) => commands::status::run(scope.project_root.as_os_str()),
         Command::Init(scope) => {
             let root = scope.scope.project_root;

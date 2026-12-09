@@ -281,7 +281,7 @@ fn version_envelope_matches_the_appendix_b_shape() {
     sorted.sort();
     assert_eq!(positions, sorted, "keys appear in declaration order");
 
-    assert_eq!(envelope["schema_version"], 3);
+    assert_eq!(envelope["schema_version"], 4);
     assert_eq!(envelope["command"], "version");
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["exit_category"], "success");
@@ -289,7 +289,7 @@ fn version_envelope_matches_the_appendix_b_shape() {
 
     let compatibility = &envelope["compatibility"];
     assert_eq!(compatibility["core_version"], env!("CARGO_PKG_VERSION"));
-    assert_eq!(compatibility["core_contract_version"], 5);
+    assert_eq!(compatibility["core_contract_version"], 6);
     assert_eq!(compatibility["manifest_schema_version"], 1);
     assert_eq!(compatibility["compatible"], true);
     assert_eq!(compatibility["unicode_version"], "15.0.0");
@@ -384,13 +384,43 @@ fn contract_range_is_rejected_without_an_envelope_on_every_command() {
 }
 
 #[test]
+fn removed_generate_arguments_are_rejected_without_an_envelope_on_every_command() {
+    // The former `generate` parameters are gone: the spellings are clap
+    // unknown arguments on every command (exit 2, no envelope). They are
+    // assembled from fragments so no retired contract token appears
+    // literally in the source.
+    let styles = concat!("--va", "le-styles-path");
+    let discontinue = concat!("--va", "le-discontinue");
+    let fixture = unique_dir("removed-args-rejected");
+    for command in ["validate", "generate", "status"] {
+        for argument in [styles, discontinue] {
+            let (code, stdout, stderr) = run(&[
+                "--json",
+                command,
+                "--project-root",
+                fixture.to_str().unwrap(),
+                argument,
+            ]);
+            assert_eq!(code, Some(2), "{command} {argument}");
+            assert!(
+                stdout.is_empty(),
+                "{command} {argument} produced no envelope"
+            );
+            assert!(!stderr.contains("schema_version"), "{command} {argument}");
+            assert!(stderr.contains("error"), "{command} {argument}");
+        }
+    }
+    cleanup(&fixture);
+}
+
+#[test]
 fn version_reports_compatible_always() {
     let (code, stdout, _) = run(&["--json", "version"]);
     assert_eq!(code, Some(0));
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["compatibility"]["compatible"], true);
-    assert_eq!(envelope["compatibility"]["core_contract_version"], 5);
+    assert_eq!(envelope["compatibility"]["core_contract_version"], 6);
 }
 
 // --- Criterion 5 support: human-mode captures ----------------------------

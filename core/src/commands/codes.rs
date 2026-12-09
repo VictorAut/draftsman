@@ -1,15 +1,13 @@
 //! Command-level finding codes (Appendix B.2): the fixed Appendix B
 //! spellings this build reports, plus the additive codes the manifest
-//! states, canonical-file edges and operation-time path checks introduce.
+//! states, canonical-file edges and preserved-record observation introduce.
 //! Codes evolve additively (B.4); integrations treat unknown codes
 //! generically.
 
-// Fixed Appendix B codes (status staleness and the recorded style
-// directory; `NOT_INITIALISED` is constructed by the shared prelude
-// helpers).
+// Fixed Appendix B codes (status staleness; `NOT_INITIALISED` is constructed
+// by the shared prelude helpers).
 pub const INPUTS_CHANGED: &str = "INPUTS_CHANGED";
 pub const GENERATOR_VERSION_MISMATCH: &str = "GENERATOR_VERSION_MISMATCH";
-pub const RECORDED_STYLES_PATH: &str = "RECORDED_STYLES_PATH";
 
 // Manifest version-gate states (§12.2 rules 3–4).
 pub const SCHEMA_VERSION_NEWER: &str = "SCHEMA_VERSION_NEWER";
@@ -19,30 +17,18 @@ pub const UNKNOWN_SCHEMA_VERSION: &str = "UNKNOWN_SCHEMA_VERSION";
 pub const CANONICAL_FILE_MISSING: &str = "CANONICAL_FILE_MISSING";
 pub const CANONICAL_FILE_UNREADABLE: &str = "CANONICAL_FILE_UNREADABLE";
 
-// Artefact observation (§11.5 edge 8) and recorded-path path checks
+// Preserved-record observation (§11.5 edge 8) and the observation bound
 // (§12.3).
 pub const NON_REGULAR_ARTEFACT: &str = "NON_REGULAR_ARTEFACT";
 pub const ARTEFACT_UNREADABLE: &str = "ARTEFACT_UNREADABLE";
-pub const DUPLICATE_RECORDED_PATH: &str = "DUPLICATE_RECORDED_PATH";
-pub const EXCLUDED_RECORDED_PATH: &str = "EXCLUDED_RECORDED_PATH";
-pub const RECORDED_PATH_ESCAPES_ROOT: &str = "RECORDED_PATH_ESCAPES_ROOT";
 pub const RECORDED_PATH_WALK_ERROR: &str = "RECORDED_PATH_WALK_ERROR";
-pub const INVALID_STYLES_PATH: &str = "INVALID_STYLES_PATH";
 
-// Generation-engine codes (§11.8, §12.3–§12.5, §13.2, §16.1).
-pub const RECORD_NOT_UNDER_STYLES_PATH: &str = "RECORD_NOT_UNDER_STYLES_PATH";
-pub const RETAINED_OUTSIDE_STYLES_PATH: &str = "RETAINED_OUTSIDE_STYLES_PATH";
-pub const CONFLICTING_VALE_PARAMETERS: &str = "CONFLICTING_VALE_PARAMETERS";
-pub const UNOWNED_PATH: &str = "UNOWNED_PATH";
+// Generation-record write failure (§11.8) and the staging/initialisation
+// failures that reuse the filesystem codes.
 pub const ROLLBACK_INCOMPLETE: &str = "ROLLBACK_INCOMPLETE";
 pub const UNRECOGNISABLE_STAGING_ENTRY: &str = "UNRECOGNISABLE_STAGING_ENTRY";
 pub const FILESYSTEM_ERROR: &str = "FILESYSTEM_ERROR";
 pub const NON_REGULAR_PATH: &str = "NON_REGULAR_PATH";
-pub const VALE_OUT_OF_SCOPE: &str = "VALE_OUT_OF_SCOPE";
-pub const VALE_ZERO_RULES: &str = "VALE_ZERO_RULES";
-pub const VALE_DISCONTINUE_NOOP: &str = "VALE_DISCONTINUE_NOOP";
-pub const ARTEFACT_CONFLICT: &str = "ARTEFACT_CONFLICT";
-pub const ARTEFACT_LEFTOVER: &str = "ARTEFACT_LEFTOVER";
 
 // Internal initialisation (§8.4, §6.6): refusal and governance-content
 // codes; the probe and staging failures reuse the filesystem codes above. The
@@ -73,6 +59,5 @@ mod tests {
     fn the_fixed_appendix_b_spellings_are_pinned() {
         assert_eq!(INPUTS_CHANGED, "INPUTS_CHANGED");
         assert_eq!(GENERATOR_VERSION_MISMATCH, "GENERATOR_VERSION_MISMATCH");
-        assert_eq!(RECORDED_STYLES_PATH, "RECORDED_STYLES_PATH");
     }
 }

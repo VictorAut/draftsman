@@ -15,26 +15,6 @@ pub struct ProjectScope {
     pub project_root: PathBuf,
 }
 
-/// The `generate` arguments (§11.3, §13.2): the shared project scope plus
-/// the two Vale parameters — the style directory target (passed when Vale
-/// artefacts are first generated and whenever the effective `StylesPath`
-/// changes) and the discontinuation flag.
-#[derive(Debug, Args)]
-pub struct GenerateScope {
-    #[command(flatten)]
-    pub scope: ProjectScope,
-
-    /// The Vale style directory target, absolute or project-root-relative;
-    /// relative paths resolve against the canonical project root.
-    #[arg(long, value_name = "dir")]
-    pub vale_styles_path: Option<PathBuf>,
-
-    /// Discontinue the recorded Vale state: remove each recorded Vale
-    /// artefact whose content still matches its recorded hash.
-    #[arg(long)]
-    pub vale_discontinue: bool,
-}
-
 /// The `init` arguments (§8.4): the shared project scope plus the two
 /// staged input paths and the two initialisation parameters. The subcommand
 /// is hidden; these flags never appear in help output.
@@ -86,8 +66,8 @@ pub enum Command {
     /// Validate glossary structure and integrity.
     Validate(ProjectScope),
 
-    /// Validate the glossary, then regenerate stale artefacts.
-    Generate(GenerateScope),
+    /// Validate the glossary and refresh the manifest's generation record.
+    Generate(ProjectScope),
 
     /// Report initialisation, compatibility and artefact state.
     Status(ProjectScope),
@@ -276,83 +256,58 @@ mod tests {
     }
 
     #[test]
-    fn generate_parses_vale_styles_path() {
-        let cli = Cli::try_parse_from([
-            "draftsman",
-            "generate",
-            "--project-root",
-            "/p",
-            "--vale-styles-path",
-            "styles",
-        ])
-        .expect("valid invocation");
+    fn generate_parses_only_the_project_root() {
+        let cli = Cli::try_parse_from(["draftsman", "generate", "--project-root", "/p"])
+            .expect("valid invocation");
         match cli.command {
             Command::Generate(scope) => {
+                assert_eq!(scope.project_root.to_str(), Some("/p"));
+            }
+            _ => panic!("wrong command parsed"),
+        }
+    }
+
+    #[test]
+    fn the_removed_generate_arguments_are_unknown_on_every_command() {
+        // The two former `generate` parameters are gone: the spellings are
+        // clap unknown arguments on every command (exit 2, no envelope).
+        // They are assembled from fragments so no retired contract token
+        // appears literally in the source.
+        let styles = concat!("--va", "le-styles-path");
+        let discontinue = concat!("--va", "le-discontinue");
+        for command in ["validate", "generate", "status"] {
+            for argument in [styles, discontinue] {
+                let error =
+                    Cli::try_parse_from(["draftsman", command, "--project-root", "/p", argument])
+                        .unwrap_err();
                 assert_eq!(
-                    scope.vale_styles_path.as_ref().map(|path| path.to_str()),
-                    Some(Some("styles"))
+                    error.kind(),
+                    ErrorKind::UnknownArgument,
+                    "{command} {argument}"
                 );
-                assert!(!scope.vale_discontinue);
             }
-            _ => panic!("wrong command parsed"),
         }
-    }
-
-    #[test]
-    fn generate_parses_vale_discontinue_flag() {
-        let cli = Cli::try_parse_from([
-            "draftsman",
-            "generate",
-            "--project-root",
-            "/p",
-            "--vale-discontinue",
-        ])
-        .expect("valid invocation");
-        match cli.command {
-            Command::Generate(scope) => {
-                assert!(scope.vale_discontinue);
-                assert!(scope.vale_styles_path.is_none());
-            }
-            _ => panic!("wrong command parsed"),
-        }
-    }
-
-    #[test]
-    fn vale_arguments_rejected_on_other_commands() {
-        // The two Vale parameters belong to `generate` only (§13.2).
-        for command in ["validate", "status"] {
+        for argument in [styles, discontinue] {
+            let error = Cli::try_parse_from(["draftsman", "version", argument]).unwrap_err();
+            assert_eq!(
+                error.kind(),
+                ErrorKind::UnknownArgument,
+                "version {argument}"
+            );
             let error = Cli::try_parse_from([
                 "draftsman",
-                command,
+                "init",
                 "--project-root",
                 "/p",
-                "--vale-styles-path",
-                "styles",
+                "--glossary-file",
+                "/g",
+                "--governance-file",
+                "/gov",
+                argument,
             ])
             .unwrap_err();
-            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{command}");
-            let error = Cli::try_parse_from([
-                "draftsman",
-                command,
-                "--project-root",
-                "/p",
-                "--vale-discontinue",
-            ])
-            .unwrap_err();
-            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{command}");
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "init {argument}");
         }
-    }
-
-    #[test]
-    fn generate_help_documents_both_arguments() {
-        let mut cmd = Cli::command();
-        let help = cmd
-            .find_subcommand_mut("generate")
-            .expect("generate exists")
-            .render_help()
-            .to_string();
-        assert!(help.contains("--vale-styles-path"), "{help}");
-        assert!(help.contains("--vale-discontinue"), "{help}");
     }
 
     #[test]

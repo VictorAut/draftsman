@@ -14,7 +14,7 @@ This document ships inside the Draftsman __PLATFORM_NAME__ plugin. The facts bel
 
 - The project root is __PROJECT_ROOT_EXPRESSION__. Pass it explicitly on every core invocation as `--project-root __PROJECT_ROOT_FLAG__`. Never infer it and never search parent directories.
 - Request JSON output with `--json` on every invocation. The JSON envelope is the only output you consume; never parse terminal prose. A missing or non-JSON result is an operational failure — report it, never simulate a result.
-- Every envelope carries `schema_version`, the JSON-contract counter. This integration expects the value `3`. If an envelope carries a different `schema_version`, report the incompatibility to the user and do not act on the envelope.
+- Every envelope carries `schema_version`, the JSON-contract counter. This integration expects the value `4`. If an envelope carries a different `schema_version`, report the incompatibility to the user and do not act on the envelope.
 - Status: `__CORE_EXECUTABLE__ --json status --project-root __PROJECT_ROOT_FLAG__`
 - Validate: `__CORE_EXECUTABLE__ --json validate --project-root __PROJECT_ROOT_FLAG__`
 - Generate: `__CORE_EXECUTABLE__ --json generate --project-root __PROJECT_ROOT_FLAG__`

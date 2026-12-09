@@ -70,7 +70,7 @@ grep -qF '__CONTRACT_RANGE__' "$addendum" \
     && fail "composed addendum still carries the range token"
 grep -qF 'supported_core_contract_range' "$addendum" \
     && fail "composed addendum still instructs a runtime range read"
-grep -qF 'This integration expects the value `3`.' "$addendum" \
+grep -qF 'This integration expects the value `4`.' "$addendum" \
     || fail "composed addendum does not carry the schema_version tripwire"
 
 # The shared content tree is untouched.

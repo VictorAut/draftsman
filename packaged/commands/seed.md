@@ -42,8 +42,6 @@ Name every artefact the initialisation will create and where: `.draftsman/glossa
 
 Before anything is written, name any existing occupant of the conventional rule-file path in the proposal and state that approving the seed will overwrite it ("this path currently holds X; approving will overwrite it"). Nothing is written before final approval — approval-first is preserved. There is no own-prior-artefact check for the rule file: seeding writes it fresh, overwriting whatever occupies the path; there is no fallback name. If the occupant is a directory or a symlink, or the platform's `rules/` directory cannot be created as a real directory, stop and report: a non-regular entry cannot be overwritten by writing a file.
 
-When a proposed entry deprecates a term whose replacement contains a literal `$` or `|` (or a character that cannot appear in a generated Vale rule), surface that in the proposal: the term will generate no substitution suggestion, only a plain existence alert.
-
 The user may approve the proposal as a whole, accept or reject individual entries, amend individual entries, or request clarification or further investigation. Declining the default governance contract aborts seeding with no project artefacts written; custom governance content can be introduced only by post-initialisation, user-approved edits.
 
 If the investigation finds no terminology worth recording, report that and ask whether to initialise with an empty glossary or stop without initialising. The empty-result candidate glossary is the packaged default glossary skeleton, a parseable document with zero entries, so the committed file is the declared-empty case and never a bare or whitespace-only file.

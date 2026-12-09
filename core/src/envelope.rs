@@ -15,7 +15,7 @@ fn serialize_exit_category<S: serde::Serializer>(
 /// The Appendix B contract counter. Bumped only on Appendix B breaking
 /// changes; never a hardcoded literal in output paths (this constant is the
 /// single source).
-pub const ENVELOPE_SCHEMA_VERSION: u64 = 3;
+pub const ENVELOPE_SCHEMA_VERSION: u64 = 4;
 
 /// Finding domains (Appendix B.2, stable set of seven).
 pub mod domain {
@@ -153,33 +153,22 @@ impl Compatibility {
     }
 }
 
-/// The `generation` sub-object (Appendix B.1 fixed shape). `styles_path` is
-/// present only when Vale artefacts were in scope for the run.
+/// The `generation` sub-object (Appendix B.1 fixed shape): the core contract
+/// version of the run that refreshed the manifest's generation record.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Generation {
     generator_version: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    styles_path: Option<String>,
 }
 
 impl Generation {
     pub fn new(generator_version: u64) -> Self {
-        Generation {
-            generator_version,
-            styles_path: None,
-        }
-    }
-
-    /// Sets the `styles_path` presence (Appendix B.1: present only when
-    /// Vale artefacts were in scope for the run).
-    pub fn with_styles_path(mut self, styles_path: Option<String>) -> Self {
-        self.styles_path = styles_path;
-        self
+        Generation { generator_version }
     }
 }
 
 /// A per-artefact entry (Appendix B.3). `status` entries always carry
-/// `action: none`; `generate` reports the full state-machine vocabulary.
+/// `action: none` and the cheap health vocabulary. In v1 `generate` emits an
+/// empty `artefacts` array; there is no artefact state machine.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct ArtefactEntry {
     path: String,
@@ -380,7 +369,7 @@ mod tests {
             .with_compatibility(version_compatibility(true));
         let value: Value = serde_json::to_value(&envelope).unwrap();
 
-        assert_eq!(value["schema_version"], 3);
+        assert_eq!(value["schema_version"], 4);
         assert_eq!(value["command"], "version");
         assert_eq!(value["outcome"], "success");
         assert_eq!(value["exit_category"], "success");
@@ -392,7 +381,7 @@ mod tests {
 
         let compatibility = &value["compatibility"];
         assert_eq!(compatibility["core_version"], CORE_VERSION);
-        assert_eq!(compatibility["core_contract_version"], 5);
+        assert_eq!(compatibility["core_contract_version"], 6);
         assert_eq!(compatibility["manifest_schema_version"], 1);
         assert_eq!(compatibility["compatible"], true);
         assert_eq!(compatibility["unicode_version"], "15.0.0");
@@ -446,7 +435,6 @@ mod tests {
         let value: Value = serde_json::to_value(&envelope).unwrap();
         assert_eq!(value["artefacts"], serde_json::json!([]));
         assert_eq!(value["generation"]["generator_version"], 1);
-        assert!(value["generation"].get("styles_path").is_none());
         assert!(value.get("compatibility").is_none());
     }
 

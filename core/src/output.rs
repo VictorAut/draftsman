@@ -17,11 +17,13 @@ pub fn plain_words(token: &str) -> &'static str {
         "non-regular" => "not a regular file (a directory or symbolic link)",
         "retained" => "left untouched (conflict)",
         "blocked" => "blocked (unsafe to touch)",
-        // The full generation state machine (§11.8).
+        // Reserved state-machine vocabulary: v1 has no generation state
+        // machine, but the envelope contract retains these tokens and this
+        // table renders the full vocabulary.
         "current" => "unchanged (content matches the manifest and the generator)",
         "stale" => "out of date with the current inputs (regenerated)",
         "modified" => "modified after generation (conflict)",
-        // Actions (§11.8 step 11).
+        // Envelope action vocabulary (Appendix B.3).
         "none" => "nothing to do",
         "created" => "created",
         "updated" => "updated (regenerated)",
@@ -105,6 +107,17 @@ pub fn render_envelope(envelope: &Envelope) -> String {
     for finding in envelope.findings() {
         lines.push(render_finding(finding));
     }
+    // `generate` produces no artefacts in v1: make the successful run's
+    // no-artefact result explicit rather than a silent no-op.
+    if envelope.outcome() == Outcome::Success
+        && envelope.command() == "generate"
+        && envelope.artefacts().is_some_and(<[_]>::is_empty)
+    {
+        lines.push(
+            "generation: no artefacts are generated in this version; the manifest generation record was refreshed"
+                .to_string(),
+        );
+    }
     // Per-artefact lines (§11.4): each entry on one line, its machine
     // state rendered in plain words; a non-`none` action is rendered ahead
     // of the state so the report carries the same substance as the JSON.
@@ -151,7 +164,8 @@ mod tests {
         );
         assert_eq!(plain_words("retained"), "left untouched (conflict)");
         assert_eq!(plain_words("blocked"), "blocked (unsafe to touch)");
-        // The generation state machine and actions (§11.8).
+        // Reserved state-machine/action vocabulary (the table renders the
+        // full envelope vocabulary; v1 has no generation state machine).
         assert_eq!(
             plain_words("current"),
             "unchanged (content matches the manifest and the generator)"
@@ -194,6 +208,26 @@ mod tests {
     }
 
     #[test]
+    fn generate_success_names_the_no_artefact_result() {
+        let envelope = Envelope::success("generate", Some("/p".to_string()), Vec::new())
+            .with_artefacts(Vec::new())
+            .with_generation(crate::envelope::Generation::new(6));
+        let text = render_envelope(&envelope);
+        assert!(text.contains(
+            "generation: no artefacts are generated in this version; the manifest generation record was refreshed"
+        ));
+        // The line is specific to a successful no-artefact `generate`.
+        let failure = Envelope::failure(
+            "generate",
+            Some("/p".to_string()),
+            ExitCategory::OperationalFailure,
+            Vec::new(),
+        )
+        .with_artefacts(Vec::new());
+        assert!(!render_envelope(&failure).contains("generation: no artefacts are generated"));
+    }
+
+    #[test]
     fn human_and_json_artefact_output_convey_the_same_substance() {
         let artefacts = vec![ArtefactEntry::new("a.yml", "created", "missing")];
         let json = serde_json::to_value(&artefacts).unwrap();
@@ -224,7 +258,7 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 5);
         assert_eq!(lines[0], "draftsman 0.1.0");
-        assert_eq!(lines[1], "core contract version: 5");
+        assert_eq!(lines[1], "core contract version: 6");
         assert_eq!(lines[2], "manifest schema version: 1");
         assert_eq!(lines[3], "unicode version: 15.0.0");
         assert_eq!(lines[4], "compatible: yes");

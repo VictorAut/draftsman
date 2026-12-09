@@ -214,7 +214,7 @@ from `dist/draftsman-linux-x86_64`,
 
 ```json
 {
-  "supported_core_contract_range": { "min": 3, "max": 3 },
+  "supported_core_contract_range": { "min": 6, "max": 6 },
   "packaged_core_target": "x86_64-unknown-linux-musl"
 }
 ```

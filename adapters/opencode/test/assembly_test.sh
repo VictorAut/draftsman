@@ -65,10 +65,6 @@ expected_rule="$tmp/rule-file.md"
 } > "$expected_rule"
 cmp -s "$expected_rule" "$DIST/templates/rule-file.md" \
     || fail "templates/rule-file.md is not the head plus shared opening plus OpenCode closing"
-[ "$(grep -c -x -F '<!-- draftsman:platform-facts begin v1 -->' "$DIST/templates/rule-file.md")" -eq 1 ] \
-    || fail "templates/rule-file.md does not carry exactly one begin marker"
-[ "$(grep -c -x -F '<!-- draftsman:platform-facts end -->' "$DIST/templates/rule-file.md")" -eq 1 ] \
-    || fail "templates/rule-file.md does not carry exactly one end marker"
 
 # The packaged templates are byte-verbatim copies.
 cmp -s "$PACKAGED/templates/governance.md" "$DIST/templates/governance.md" \

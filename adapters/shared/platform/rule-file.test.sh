@@ -2,11 +2,11 @@
 # Static-artefact tests for the rule-file template parts.
 #
 # The packaged rule-file template is assembled from a stable head, one shared
-# block opening and one per-platform block closing. This suite checks the
-# authored parts directly: the marker grammar, the shared/platform split (the
-# shared parts live here, the platform parts in each adapter tree), the
-# composed shape, platform isolation, the six-line seeding bootstrap bound and
-# the absence of the retired composition machinery. POSIX sh + coreutils only.
+# opening and one per-platform closing. This suite checks the authored parts
+# directly: the shared/platform split (the shared parts live here, the platform
+# parts in each adapter tree), the composed shape, platform isolation, the
+# six-line seeding bootstrap bound and the absence of the retired composition
+# machinery. POSIX sh + coreutils only.
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -16,9 +16,6 @@ CLAUDE_CLOSE="$HERE/../../claude-code/platform/rule-file-block-close.md"
 OPENCODE_CLOSE="$HERE/../../opencode/platform/rule-file-block-close.md"
 CLAUDE_BOOT="$HERE/../../claude-code/platform/seed-bootstrap.md"
 OPENCODE_BOOT="$HERE/../../opencode/platform/seed-bootstrap.md"
-
-BEGIN='<!-- draftsman:platform-facts begin v1 -->'
-END='<!-- draftsman:platform-facts end -->'
 
 # Shared fact literals: every one belongs in the shared opening and in neither
 # closing. A literal that drifts into a closing turns the two files into a
@@ -101,17 +98,13 @@ for lead in \
         bad "2 head directive lead phrase '$lead' occurs $n times, expected 1"
     fi
 done
-if [ "$(count_line "$HEAD" "$BEGIN")" -eq 0 ] && [ "$(count_line "$HEAD" "$END")" -eq 0 ]; then
-    ok "2 head carries no block marker"
-else
-    bad "2 head carries a block marker"
-fi
-if has_fixed "$HEAD" 'draftsman:rule-file' \
+if has_fixed "$HEAD" 'draftsman:platform-facts' \
+    || has_fixed "$HEAD" 'draftsman:rule-file' \
     || has_fixed "$HEAD" 'template-revision:' \
     || grep -q '^path:' "$HEAD" 2> /dev/null; then
-    bad "2 head carries a marker other than the block"
+    bad "2 head carries retired marker machinery"
 else
-    ok "2 head carries no marker other than the block"
+    ok "2 head carries no marker machinery"
 fi
 if grep -Eq '__[A-Z][A-Z0-9_]*__' "$HEAD" 2> /dev/null \
     || grep -qF '@@' "$HEAD" 2> /dev/null; then
@@ -121,20 +114,7 @@ else
 fi
 
 # --------------------------------------------------------------- check 3
-# Shared opening: exactly one begin line, no end line, the version literal, the
-# shared facts, the refresh clause naming both markers, and no platform token.
-n=$(count_line "$OPEN" "$BEGIN")
-if [ "$n" -eq 1 ]; then
-    ok "3 shared opening has exactly one begin line"
-else
-    bad "3 shared opening begin line count is $n, expected 1"
-fi
-n=$(count_line "$OPEN" "$END")
-if [ "$n" -eq 0 ]; then
-    ok "3 shared opening has no end-marker line"
-else
-    bad "3 shared opening has $n end-marker line(s), expected 0"
-fi
+# Shared opening: the shared facts, and no platform token or marker machinery.
 if grep -Eq '__[A-Z][A-Z0-9_]*__' "$OPEN" 2> /dev/null \
     || grep -qF '@@' "$OPEN" 2> /dev/null; then
     bad "3 shared opening contains a template token"
@@ -166,37 +146,6 @@ if has_fixed "$OPEN" 'This integration expects the value `4`.'; then
 else
     bad "3 shared opening is missing the schema_version tripwire"
 fi
-# The refresh clause names the end marker in full and refers to the begin marker
-# by its version-free prefix plus "the first line of this block"; the version
-# integer is authored only on the begin line.
-n=$(count_fixed "$OPEN" 'draftsman:platform-facts begin')
-if [ "$n" -ge 2 ]; then
-    ok "3 shared opening names the version-free begin prefix in the refresh clause"
-else
-    bad "3 shared opening does not name the version-free begin prefix in prose"
-fi
-if has_fixed "$OPEN" 'the first line of this block'; then
-    ok "3 shared opening refers to the begin line as the first line of this block"
-else
-    bad "3 shared opening does not refer to the begin line as the first line of this block"
-fi
-if has_fixed "$OPEN" "$END" && [ "$(count_line "$OPEN" "$END")" -eq 0 ]; then
-    ok "3 shared opening names the exact end marker inline"
-else
-    bad "3 shared opening does not name the exact end marker inline"
-fi
-extra=$(grep -F -- 'platform-facts begin v' "$OPEN" 2> /dev/null \
-    | grep -v -x -F -- "$BEGIN" || :)
-if [ -z "$extra" ]; then
-    ok "3 no line other than the begin marker restates the versioned begin literal"
-else
-    bad "3 a line other than the begin marker restates the versioned begin literal: $extra"
-fi
-if has_fixed "$OPEN" 'older' && has_fixed "$OPEN" 'approval' && has_fixed "$OPEN" 'diff'; then
-    ok "3 shared opening states the refresh comparison, diff and approval rule"
-else
-    bad "3 shared opening is missing the refresh comparison, diff or approval rule"
-fi
 if has_fixed "$OPEN" 'is never modified by Draftsman'; then
     ok "3 shared opening carries the generic user-owned-file invariant"
 else
@@ -215,25 +164,13 @@ $PLATFORM_TOKENS
 EOF
 
 # --------------------------------------------------------------- check 4
-# Each closing: exactly one end line, no begin line, the platform values and
-# user-owned filename, no generic-invariant prose (it belongs to the opening),
-# no shared fact literal, no template token.
+# Each closing: the platform values and user-owned filename, no
+# generic-invariant prose (it belongs to the opening), no shared fact literal,
+# no template token.
 check_closing() { # label path owned-file required...
     label=$1
     path=$2
     owned=$3
-    n=$(count_line "$path" "$END")
-    if [ "$n" -eq 1 ]; then
-        ok "4 $label closing has exactly one end line"
-    else
-        bad "4 $label closing end line count is $n, expected 1"
-    fi
-    n=$(count_line "$path" "$BEGIN")
-    if [ "$n" -eq 0 ]; then
-        ok "4 $label closing has no begin-marker line"
-    else
-        bad "4 $label closing has $n begin-marker line(s), expected 0"
-    fi
     if grep -qi -- 'is never modified by Draftsman' "$path" 2> /dev/null; then
         bad "4 $label closing restates the generic user-owned-file invariant"
     else
@@ -285,10 +222,10 @@ trap cleanup EXIT INT TERM
 
 # --------------------------------------------------------------- check 4b
 # Cross-closing duplication: no identical non-empty line of 20 or more
-# characters may appear in both closings, blank lines and the end-marker line
-# excepted. Shared prose belongs in the shared opening.
+# characters may appear in both closings. Shared prose belongs in the shared
+# opening.
 normalise_closing() {
-    sed -e 's/[[:space:]]*$//' "$1" | grep -v -x -F -- "$END" | grep -v '^$'
+    sed -e 's/[[:space:]]*$//' "$1" | grep -v '^$'
 }
 normalise_closing "$CLAUDE_CLOSE" > "$tmp/claude-lines"
 normalise_closing "$OPENCODE_CLOSE" > "$tmp/opencode-lines"
@@ -308,8 +245,7 @@ fi
 
 # --------------------------------------------------------------- check 5
 # Composed shape: head, one blank line, shared opening and platform closing
-# yield exactly one block, begin before end, ending end -->\n, with every
-# required literal present.
+# yield the composed template, with every required literal present.
 compose() { # closing output
     for part in "$HEAD" "$OPEN" "$1"; do
         [ -f "$part" ] || return 1
@@ -326,27 +262,10 @@ compose "$OPENCODE_CLOSE" > "$tmp/opencode.md"
 check_composed() { # label path
     label=$1
     path=$2
-    if [ "$(count_line "$path" "$BEGIN")" -eq 1 ]; then
-        ok "5 $label composed template has exactly one begin line"
+    if [ "$(sed -n '1p' "$path")" = '<!-- This file is generated by draftsman -->' ]; then
+        ok "5 $label composed template opens with the generated-by disclaimer"
     else
-        bad "5 $label composed template begin line count is $(count_line "$path" "$BEGIN"), expected 1"
-    fi
-    if [ "$(count_line "$path" "$END")" -eq 1 ]; then
-        ok "5 $label composed template has exactly one end line"
-    else
-        bad "5 $label composed template end line count is $(count_line "$path" "$END"), expected 1"
-    fi
-    begin_line=$(grep -n -x -F -- "$BEGIN" "$path" 2> /dev/null | head -1 | cut -d: -f1)
-    end_line=$(grep -n -x -F -- "$END" "$path" 2> /dev/null | head -1 | cut -d: -f1)
-    if [ -n "$begin_line" ] && [ -n "$end_line" ] && [ "$begin_line" -lt "$end_line" ]; then
-        ok "5 $label composed template has the begin line before the end line"
-    else
-        bad "5 $label composed template does not have a well-ordered block"
-    fi
-    if [ "$(tail -1 "$path")" = "$END" ] && [ "$(tail -c 1 "$path" | wc -l)" -eq 1 ]; then
-        ok "5 $label composed template ends with the end marker and a newline"
-    else
-        bad "5 $label composed template does not end with the end marker and a newline"
+        bad "5 $label composed template does not open with the generated-by disclaimer"
     fi
     if has_fixed "$path" '<core executable> --json status'; then
         ok "5 $label composed template carries the shared invocation lines"
@@ -378,28 +297,13 @@ for required in '.opencode/rules/draftsman.md' '<package root>/bin/draftsman' \
 done
 
 # --------------------------------------------------------------- check 6
-# Cross-template identity: identical up to and including the begin line,
-# identical begin and end lines, and byte-identical with the block excised.
-through_begin() { awk '/^<!-- draftsman:platform-facts begin /{print; exit} {print}' "$1"; }
-outside_block() { awk '/^<!-- draftsman:platform-facts begin /{p=1} !p{print} /^<!-- draftsman:platform-facts end -->$/{p=0}' "$1"; }
-
-if [ "$(through_begin "$tmp/claude.md")" = "$(through_begin "$tmp/opencode.md")" ]; then
-    ok "6 composed templates are identical up to and including the begin line"
+# Cross-template identity: both composed templates are byte-identical through
+# the shared opening; the platforms differ only in their closings.
+shared_prefix_lines=$(( $(wc -l < "$HEAD") + 1 + $(wc -l < "$OPEN") ))
+if [ "$(head -n "$shared_prefix_lines" "$tmp/claude.md")" = "$(head -n "$shared_prefix_lines" "$tmp/opencode.md")" ]; then
+    ok "6 composed templates are identical through the shared opening"
 else
-    bad "6 composed templates differ before or at the begin line"
-fi
-if [ "$(grep -m1 -x -F -- "$BEGIN" "$tmp/claude.md")" = "$(grep -m1 -x -F -- "$BEGIN" "$tmp/opencode.md")" ] \
-    && [ "$(grep -m1 -x -F -- "$END" "$tmp/claude.md")" = "$(grep -m1 -x -F -- "$END" "$tmp/opencode.md")" ]; then
-    ok "6 composed templates carry identical begin and end lines"
-else
-    bad "6 composed templates carry different begin or end lines"
-fi
-outside_block "$tmp/claude.md" > "$tmp/claude-outside"
-outside_block "$tmp/opencode.md" > "$tmp/opencode-outside"
-if cmp -s "$tmp/claude-outside" "$tmp/opencode-outside"; then
-    ok "6 composed templates are byte-identical with the block excised"
-else
-    bad "6 composed templates differ outside the block"
+    bad "6 composed templates differ before the platform closing"
 fi
 
 # --------------------------------------------------------------- check 7
@@ -445,11 +349,11 @@ check_bootstrap OpenCode "$OPENCODE_BOOT" \
     '<package root>/templates/rule-file.md' '.opencode/rules/draftsman.md'
 
 # --------------------------------------------------------------- check 9
-# The retired composition machinery is absent.
+# The retired composition machinery and layout are absent.
 for retired in \
-    compose.sh compose.test.sh addendum.md \
-    claude-code/vars claude-code/paths.md claude-code/rule_delivery.md \
-    opencode/vars opencode/paths.md opencode/rule_delivery.md \
+    compose.sh compose.test.sh addendum.md range.sh \
+    claude-code claude-code/vars claude-code/paths.md claude-code/rule_delivery.md \
+    opencode opencode/vars opencode/paths.md opencode/rule_delivery.md \
     rule-file.md; do
     if [ -e "$HERE/$retired" ]; then
         bad "9 retired shared-platform path still exists: $retired"

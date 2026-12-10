@@ -91,10 +91,10 @@ What to do: treat the files as ordinary user files. Keep, edit or delete them as
 
 ## 12. Platform Facts Are Delivered Through the Rule File
 
-The integration's platform facts (how to invoke the core, where the rule file lives, how to hand off initialisation) are delivered in one place per project: the managed block inside the platform rule file. Three consequences are worth knowing.
+The integration's platform facts (how to invoke the core, where the rule file lives, how to hand off initialisation) are delivered in one place per project: the platform rule file itself. Two consequences are worth knowing.
 
-When you seed, the agent reads the packaged rule-file template to get those facts, because the project rule file does not exist yet. If a broken installation leaves the template or its block unreadable, seeding stops and reports an integration issue rather than reconstructing the facts from memory.
+When you seed, the agent reads the packaged rule-file template to get those facts, because the project rule file does not exist yet. If a broken installation leaves the template unreadable, seeding stops and reports an integration issue rather than reconstructing the facts from memory.
 
-A rule file without a recognisable managed block carries no platform facts at all. Do not patch it by hand and do not expect the agent to splice one in: it reports the state and offers the approved whole-file re-creation described in the [governance guide](governance.md#updates-and-existing-projects). Re-seeding, or removal and re-initialisation, are the other routes.
+The rule file is written fresh at seeding and never patched in place. If it goes missing or drifts from what seeding would write, re-seeding — or removal and re-initialisation — is the repair; the agent offers it with your explicit approval and shows what will change.
 
-The rule file keeps its anchor expressions symbolic (for example `${CLAUDE_PLUGIN_ROOT}` or `<package root>`). When the host has not substituted the expression, the agent resolves it from the installed integration before invoking the core. Rendering the path at seed time would stop the seeded file from being a byte copy of the packaged template and would tie the block refresh to where the project was installed.
+The rule file keeps its anchor expressions symbolic (for example `${CLAUDE_PLUGIN_ROOT}` or `<package root>`). When the host has not substituted the expression, the agent resolves it from the installed integration before invoking the core. Rendering the path at seed time would stop the seeded file from being a byte copy of the packaged template.

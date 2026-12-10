@@ -18,8 +18,8 @@ fail() {
 }
 
 # The composed rule template is the subject of the instruction-content checks
-# below: the platform facts live in its managed block, and the seeding commands
-# carry only the short bootstrap.
+# below: the platform facts live in the rule-file template, and the seeding
+# commands carry only the short bootstrap.
 rule="$DIST/templates/rule-file.md"
 [ -s "$rule" ] || fail "the assembled rule template is missing or empty"
 

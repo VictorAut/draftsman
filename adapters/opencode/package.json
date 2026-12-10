@@ -1,7 +1,7 @@
 {
   "name": "@draftsman/opencode",
   "version": "0.1.0",
-  "description": "Draftsman language governance for OpenCode: default communication and editorial skills, seeding commands, governance delivery, and the bundled deterministic core.",
+  "description": "Draftsman language governance for OpenCode: default communication and editorial skills, one seeding command, governance delivery, and the bundled deterministic core.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

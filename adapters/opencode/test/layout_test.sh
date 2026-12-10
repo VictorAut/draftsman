@@ -41,7 +41,7 @@ esac
 
 # ------------------------------------------------------------------ dist tree
 [ -d "$DIST" ] || fail "dist/ missing: run scripts/assemble.sh"
-[ "$(listing "$DIST")" = "README.md bin commands metadata package.json skills src templates " ] \
+[ "$(listing "$DIST")" = "README.md bin commands package.json skills src templates " ] \
     || fail "unexpected dist/ top-level entries"
 [ "$(listing "$DIST/src")" = "index.ts resources.ts " ] || fail "dist/src layout"
 [ "$(listing "$DIST/bin")" = "draftsman " ] || fail "dist/bin layout"
@@ -52,10 +52,9 @@ esac
 [ "$(find "$DIST/skills" -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l)" -eq 6 ] || fail "six SKILL.md"
 [ "$(find "$DIST/skills" -mindepth 2 | wc -l)" -eq 6 ] || fail "no extra files under dist/skills"
 
-# Commands, templates and metadata.
+# Commands and templates.
 [ "$(listing "$DIST/commands")" = "seed-auto.md seed-pedantic.md seed.md " ] || fail "dist commands set"
 [ "$(listing "$DIST/templates")" = "glossary.md governance.md rule-file.md " ] || fail "dist templates set"
-[ "$(listing "$DIST/metadata")" = "compatibility.json " ] || fail "dist metadata set"
 for d in scripts test; do
     [ ! -e "$DIST/$d" ] || fail "authored-only directory leaked into dist/: $d/"
 done

@@ -110,7 +110,6 @@ jobs:
               --tree target/claude-code-plugin \
               --branch "$CLAUDE_DIST_BRANCH" \
               --version "$RELEASE_VERSION" \
-              --contract-range "$CONTRACT_RANGE" \
               --source-commit "$RELEASE_COMMIT" \
               --remote origin > "$RUNNER_TEMP/claude.env"
           cat "$RUNNER_TEMP/claude.env"
@@ -142,7 +141,6 @@ jobs:
             printf '| Release commit | `%s` |\n' "${RELEASE_COMMIT:-unknown}"
             printf '| Core version | `%s` |\n' "${CORE_VERSION:-unknown}"
             printf '| OpenCode package version | `%s` |\n' "${PACKAGE_VERSION:-unknown}"
-            printf '| Core contract range | `%s` |\n' "${CONTRACT_RANGE:-unknown}"
             printf '| npm package | `%s@%s` |\n' "$NPM_PACKAGE" "${RELEASE_VERSION:-unknown}"
             printf '| Claude Code branch | `%s` at `%s` |\n' "$CLAUDE_DIST_BRANCH" "${BRANCH_COMMIT:-not pushed}"
           } >> "$GITHUB_STEP_SUMMARY"

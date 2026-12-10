@@ -4,8 +4,7 @@
 #
 # Usage:
 #   push-dist-branch.sh --tree <dir> --branch <name> --version <version> \
-#       --contract-range <min>..<max> --source-commit <sha> \
-#       --remote <name-or-path-or-url>
+#       --source-commit <sha> --remote <name-or-path-or-url>
 #
 # The tree becomes the root of a parentless commit, and the branch is force
 # updated to it, so each release replaces the branch with exactly one commit.
@@ -26,18 +25,16 @@ fail() {
 tree=
 branch=
 version=
-range=
 source_commit=
 remote=
 while [ "$#" -gt 0 ]; do
     case $1 in
-        --tree|--branch|--version|--contract-range|--source-commit|--remote)
+        --tree|--branch|--version|--source-commit|--remote)
             [ "$#" -ge 2 ] || { printf 'push-dist-branch: %s needs a value\n' "$1" >&2; exit 2; }
             case $1 in
                 --tree) tree=$2 ;;
                 --branch) branch=$2 ;;
                 --version) version=$2 ;;
-                --contract-range) range=$2 ;;
                 --source-commit) source_commit=$2 ;;
                 --remote) remote=$2 ;;
             esac
@@ -50,7 +47,6 @@ done
 [ -n "$tree" ] || { printf 'push-dist-branch: --tree <dir> is required\n' >&2; exit 2; }
 [ -n "$branch" ] || { printf 'push-dist-branch: --branch <name> is required\n' >&2; exit 2; }
 [ -n "$version" ] || { printf 'push-dist-branch: --version <version> is required\n' >&2; exit 2; }
-[ -n "$range" ] || { printf 'push-dist-branch: --contract-range <min>..<max> is required\n' >&2; exit 2; }
 [ -n "$source_commit" ] || { printf 'push-dist-branch: --source-commit <sha> is required\n' >&2; exit 2; }
 [ -n "$remote" ] || { printf 'push-dist-branch: --remote <name-or-url> is required\n' >&2; exit 2; }
 
@@ -64,8 +60,6 @@ if [ -e "$tree/marketplace.json" ]; then
 fi
 grep -Fq "\"version\": \"$version\"" "$tree/.claude-plugin/plugin.json" \
     || fail "plugin.json version is not $version"
-grep -Fq "\"core-contract-range\": \"$range\"" "$tree/.claude-plugin/plugin.json" \
-    || fail "plugin.json core-contract-range is not $range"
 
 repo_root=$(git -C "$tree" rev-parse --show-toplevel) \
     || fail "the plugin tree must be inside a git checkout"
@@ -109,7 +103,6 @@ commit=$(
     git commit-tree "$tree_sha" \
         -m "Release v$version" \
         -m "Plugin version: $version
-Core contract range: $range
 Source commit: $source_commit"
 ) || fail "could not create the release commit"
 

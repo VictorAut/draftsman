@@ -74,13 +74,6 @@ for forbidden in .mcp.json .lsp.json marketplace.json; do
     [ ! -e "$PLUGIN/$forbidden" ] || fail "layout: forbidden entry present: $forbidden"
 done
 
-# The manifest's range is a release fact; it must equal the declared range.
-declared_range=$(sh "$SHARED/range.sh") || fail "range.sh: failed to read the declared range"
-manifest_range=$(sed -n 's/.*"core-contract-range": "\([^"]*\)".*/\1/p' "$MANIFEST")
-[ -n "$manifest_range" ] || fail "manifest: core-contract-range missing"
-[ "$manifest_range" = "$declared_range" ] \
-    || fail "metadata: manifest core-contract-range ($manifest_range) is not the declared range ($declared_range)"
-
 # The bootstrap suffix: one blank-line separator plus the six-line fragment.
 bootstrap="$HERE/../platform/seed-bootstrap.md"
 [ -s "$bootstrap" ] || fail "bootstrap: the Claude seed bootstrap is missing or empty"
@@ -172,12 +165,6 @@ else
     [ $((quotes % 2)) -eq 0 ] || fail "manifest: unbalanced double quotes"
 fi
 
-# The platform facts carry no runtime range argument or read.
-grep -qF -- '--contract-range' "$RULE" \
-    && fail "metadata: the rule template still passes a contract range"
-grep -qF '__CONTRACT_RANGE__' "$RULE" \
-    && fail "metadata: the rule template still carries the range token"
-
 # ---------------------------------------------------------------- check 6
 # No auto-initialisation: no hooks, no install scripts, no lifecycle keys;
 # the bundled core is the only executable and carries no file writes.
@@ -199,9 +186,6 @@ for verb in validate generate version; do
     [ "$(grep -c -F -- "--json $verb" "$RULE")" -eq 1 ] \
         || fail "parity: --json $verb is not present exactly once"
 done
-# No invocation line carries a contract range.
-[ "$(grep -c -F -- '--contract-range ' "$RULE")" -eq 0 ] \
-    || fail "range: an invocation line still carries --contract-range"
 # The envelope schema_version tripwire is present.
 grep -qF 'This integration expects the value `4`.' "$RULE" \
     || fail "range: the schema_version tripwire is missing"
@@ -210,11 +194,6 @@ grep -Eq '__[A-Z][A-Z0-9_]*__' "$RULE" \
     && fail "tokens: an unsubstituted __TOKEN__ remains"
 grep -qF '@@' "$RULE" \
     && fail "tokens: a residual @@ block token remains"
-# No runtime range read.
-grep -qF 'supported_core_contract_range' "$RULE" \
-    && fail "range: the rule template still instructs a runtime range read"
-grep -qF 'metadata/compatibility.json' "$RULE" \
-    && fail "range: the rule template still references metadata/compatibility.json"
 # The handoff names the two path arguments and no removed helper.
 grep -qF -- '--glossary-file' "$RULE" \
     || fail "handoff: --glossary-file is missing from the rule template"

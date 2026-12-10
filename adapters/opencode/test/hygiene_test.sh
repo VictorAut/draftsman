@@ -10,7 +10,7 @@ PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
 DIST="$PKG/dist"
 REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
 CONTENT="$DIST/skills $DIST/commands $DIST/templates $DIST/README.md \
-$DIST/metadata/compatibility.json $DIST/src/index.ts $DIST/src/resources.ts"
+$DIST/src/index.ts $DIST/src/resources.ts"
 
 fail() {
     printf 'hygiene test: FAIL: %s\n' "$1" >&2
@@ -75,7 +75,7 @@ grep -Eq '"(preinstall|install|postinstall|prepare|prepack|prepublish)"' "$DIST/
 grep -q '"private"' "$DIST/package.json" \
     && fail "dist/package.json is marked private and cannot be published"
 # No executable files outside bin/ in the published file set.
-exes=$(find "$DIST/src" "$DIST/skills" "$DIST/commands" "$DIST/templates" "$DIST/metadata" -type f -perm -u=x)
+exes=$(find "$DIST/src" "$DIST/skills" "$DIST/commands" "$DIST/templates" -type f -perm -u=x)
 [ -z "$exes" ] || fail "unexpected executable file in the package: $exes"
 
 # --------------------------------------------------- forbidden reference scan
@@ -90,12 +90,11 @@ if grep -rn -E 'Claude Code|\.claude' $CONTENT; then
 fi
 
 # ------------------------------------------------------- authored/derived split
-for d in skills commands templates metadata; do
+for d in skills commands templates; do
     [ ! -e "$PKG/$d" ] || fail "derived directory present in the authored tree: $d/"
 done
 [ -z "$(git -C "$REPO" ls-files -- adapters/opencode/skills \
-    adapters/opencode/commands adapters/opencode/templates \
-    adapters/opencode/metadata)" ] \
+    adapters/opencode/commands adapters/opencode/templates)" ] \
     || fail "derived files are still tracked by git"
 [ ! -e "$PKG/bin/draftsman" ] \
     || fail "the authored package still contains bin/draftsman"

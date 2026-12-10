@@ -16,7 +16,7 @@
 # complete and current, not where the core's bytes came from.
 #
 # The authored package files (package.json, README.md, src/) are copied
-# verbatim. The skills, commands, rule-file template and metadata are derived
+# verbatim. The skills, commands and rule-file template are derived
 # from packaged/ and the shared platform sources at assembly time: the rule
 # template is the stable head, one blank line, the shared block opening and the
 # platform block closing; each seeding command is its packaged source plus the
@@ -102,7 +102,6 @@ fi
 [ -d "$PACKAGED/skills" ] || fail "missing $PACKAGED/skills"
 [ -d "$PACKAGED/commands" ] || fail "missing $PACKAGED/commands"
 [ -d "$PACKAGED/templates" ] || fail "missing $PACKAGED/templates"
-[ -f "$PACKAGED/compatibility.json" ] || fail "missing $PACKAGED/compatibility.json"
 [ -s "$SHARED/rule-file-head.md" ] || fail "missing or empty $SHARED/rule-file-head.md"
 [ -s "$SHARED/rule-file-block-open.md" ] || fail "missing or empty $SHARED/rule-file-block-open.md"
 [ -s "$PLATFORM/rule-file-block-close.md" ] || fail "missing or empty $PLATFORM/rule-file-block-close.md"
@@ -130,7 +129,7 @@ else
     rm -rf "$out"
 fi
 mkdir -p "$out/src" "$out/bin" "$out/skills" "$out/commands" \
-    "$out/templates" "$out/metadata"
+    "$out/templates"
 
 cp "$PKG/package.json" "$out/package.json"
 cp "$PKG/README.md" "$out/README.md"
@@ -155,7 +154,6 @@ cp "$PACKAGED/templates/glossary.md" "$out/templates/glossary.md"
     cat "$SHARED/rule-file-block-open.md"
     cat "$PLATFORM/rule-file-block-close.md"
 } > "$out/templates/rule-file.md"
-cp "$PACKAGED/compatibility.json" "$out/metadata/compatibility.json"
 
 if [ "$mode" = build ]; then
     printf 'assembled the OpenCode package in %s\n' "$DIST"

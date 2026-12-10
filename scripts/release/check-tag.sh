@@ -6,8 +6,7 @@
 # The tag must be exactly v<major>.<minor>.<patch> (no pre-release or build
 # metadata), must resolve to the checked-out commit, and must match the version
 # in core/Cargo.toml's [package] section and the top-level version in
-# adapters/opencode/package.json. The supported core contract range is read
-# from packaged/compatibility.json through the shared range helper.
+# adapters/opencode/package.json.
 #
 # Prints one NAME=value line per validated value, suitable for $GITHUB_ENV and
 # $GITHUB_OUTPUT. Exit codes: 0 valid; 1 invalid tag or version mismatch;
@@ -57,17 +56,8 @@ package_version=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^
 [ "$package_version" = "$version" ] \
     || fail "adapters/opencode/package.json version $package_version does not match tag $tag"
 
-# 5. The contract range both plugin manifests carry.
-range=$(sh "$REPO/adapters/shared/platform/range.sh") \
-    || fail "could not read the supported core contract range"
-case $range in
-    [0-9]*..[0-9]*) : ;;
-    *) fail "unexpected contract range: $range" ;;
-esac
-
 printf 'RELEASE_TAG=%s\n' "$tag"
 printf 'RELEASE_VERSION=%s\n' "$version"
 printf 'RELEASE_COMMIT=%s\n' "$commit"
 printf 'CORE_VERSION=%s\n' "$core_version"
 printf 'PACKAGE_VERSION=%s\n' "$package_version"
-printf 'CONTRACT_RANGE=%s\n' "$range"

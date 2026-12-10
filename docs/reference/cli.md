@@ -23,10 +23,10 @@ The public command surface is exactly four commands:
 | `--json` | All commands (accepted before or after the command name) | Request the JSON contract envelope instead of human-readable output. |
 
 There is no `--verbose` or `--quiet` option, and no shell completion. There
-is no contract-range argument and no runtime compatibility negotiation:
-compatibility is guaranteed by release lockstep (each integration bundles the
-core it supports). The `compatibility` object in JSON output keeps its shape,
-with `compatible` always `true`; `version` reports it without any verdict line.
+is no runtime compatibility negotiation: compatibility is guaranteed by
+release lockstep (each integration bundles the core it supports). The
+`compatibility` object in JSON output keeps its shape, with `compatible`
+always `true`; `version` reports it without any verdict line.
 
 ### Generate Behaviour
 

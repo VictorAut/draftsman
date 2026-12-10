@@ -4,8 +4,7 @@
 # Runs every package test script against the assembled package in dist/; each
 # is standalone-failable. The suite is POSIX sh + coreutils + a built core
 # binary; `npm` is used by pack_test.sh (skipped when absent) and `node` by
-# registration_test.sh Part B (that part skipped when node is absent), while
-# metadata_test.sh requires python3 or node and fails without either.
+# registration_test.sh Part B (that part skipped when node is absent).
 #
 # The core is a build input, never a committed file. It is taken from
 # DRAFTSMAN_BIN when set, otherwise from the first of
@@ -22,7 +21,6 @@ REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
 tests="
 layout_test.sh
 assembly_test.sh
-metadata_test.sh
 executable_test.sh
 pack_test.sh
 registration_test.sh

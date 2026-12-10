@@ -4,8 +4,7 @@
 # Usage:
 #   build.sh --version <string> --core-bin <path> [--skip-checks]
 #
-# Both parameters are required; there are no silent defaults. The declared
-# contract range is read from packaged/compatibility.json. The shared
+# Both parameters are required; there are no silent defaults. The shared
 # packaged/ content tree is copied verbatim and never modified; the rule-file
 # template is assembled from the shared stable head, one blank line, the shared
 # block opening and the Claude block closing, and each seeding command gets the
@@ -44,17 +43,11 @@ done
 [ -n "$version" ] || { echo "build.sh: --version is required" >&2; exit 2; }
 [ -n "$core_bin" ] || { echo "build.sh: --core-bin is required" >&2; exit 2; }
 
-# The declared range is a release fact read from packaged/compatibility.json;
-# it is substituted into the plugin manifest below.
-range=$(sh "$SHARED/range.sh") \
-    || { echo "build.sh: could not read the contract range" >&2; exit 2; }
-
-# The two values are substituted with sed; restrict them to the characters a
-# version or digit range can legitimately contain so substitution cannot
-# misbehave.
-case "$version$range" in
+# The version is substituted with sed; restrict it to the characters a
+# version can legitimately contain so substitution cannot misbehave.
+case "$version" in
     *[!A-Za-z0-9._+~-]*)
-        echo "build.sh: --version or the derived contract range contains unsupported characters" >&2
+        echo "build.sh: --version contains unsupported characters" >&2
         exit 2
         ;;
 esac
@@ -103,8 +96,8 @@ cp "$PACKAGED/templates/glossary.md" "$OUT/templates/glossary.md"
 cp "$core_bin" "$OUT/core/draftsman"
 chmod +x "$OUT/core/draftsman"
 
-# Manifest: substitute the two placeholders in the JSON template.
-sed -e "s|__VERSION__|$version|g" -e "s|__CONTRACT_RANGE__|$range|g" \
+# Manifest: substitute the version placeholder in the JSON template.
+sed -e "s|__VERSION__|$version|g" \
     "$HERE/packaging/plugin.json.template" > "$OUT/.claude-plugin/plugin.json"
 
 printf 'assembled %s\n' "$OUT"

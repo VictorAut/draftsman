@@ -590,8 +590,9 @@ fn init_input_outside_the_root_is_path_invalid() {
 #[test]
 fn init_missing_parent_then_dotdot_escape_is_refused_without_reading_outside() {
     // The lexical form of `absent/../../<outside>/glossary.md` would name a
-    // file outside the root, but the missing `absent` prefix must stop the
-    // walk first: the input is unreadable and the outside file is never read.
+    // file outside the root, but the missing `absent` prefix must stop
+    // canonicalisation first: the input is unreadable and the outside file is
+    // never read.
     let fixture = unique_dir("escape-missing-prefix");
     let outside = unique_dir("escape-missing-prefix-outside");
     std::fs::write(outside.join("glossary.md"), GLOSSARY).unwrap();
@@ -619,7 +620,7 @@ fn init_missing_parent_then_dotdot_escape_is_refused_without_reading_outside() {
 
 #[test]
 fn init_existing_directory_then_excess_dotdot_is_path_invalid() {
-    // The prefix exists, so the walk resolves `..` physically and detects
+    // The prefix exists, so resolution applies `..` physically and detects
     // the escape.
     let fixture = unique_dir("escape-existing-dir");
     std::fs::create_dir_all(fixture.join("existing-dir")).unwrap();
@@ -643,7 +644,7 @@ fn init_existing_directory_then_excess_dotdot_is_path_invalid() {
 fn init_missing_prefix_before_a_symlink_is_refused_without_following() {
     // A missing component followed by `..` and a symlink whose target is
     // outside the root, or into `.draftsman/`: the missing prefix short-
-    // circuits the walk, so the symlink is never followed.
+    // circuits canonicalisation, so the symlink is never followed.
     let fixture = unique_dir("escape-missing-symlink");
     let outside = unique_dir("escape-missing-symlink-outside");
     std::fs::write(outside.join("glossary.md"), GLOSSARY).unwrap();

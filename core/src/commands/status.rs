@@ -43,14 +43,12 @@ fn body(context: Context) -> Envelope {
     // the same way, so the I/O classification is still carried. A present
     // but non-regular directory short-circuits: reads never follow through
     // the link, and the directory finding is the carrier.
-    match std::fs::symlink_metadata(
-        root.join(draftsman_core::manifest::paths::GOVERNANCE_DIRECTORY),
-    ) {
+    match std::fs::symlink_metadata(root.join(draftsman_core::manifest::GOVERNANCE_DIRECTORY)) {
         Ok(metadata) if !metadata.is_dir() => {
             return success_envelope(
                 &root,
                 vec![non_regular_canonical_path_finding(
-                    &root.join(draftsman_core::manifest::paths::GOVERNANCE_DIRECTORY),
+                    &root.join(draftsman_core::manifest::GOVERNANCE_DIRECTORY),
                 )],
             );
         }
@@ -59,7 +57,7 @@ fn body(context: Context) -> Envelope {
 
     // Step 3: the manifest probe classification, fully consumed.
     let manifest_path = root
-        .join(draftsman_core::manifest::paths::GOVERNANCE_DIRECTORY)
+        .join(draftsman_core::manifest::GOVERNANCE_DIRECTORY)
         .join("manifest.json");
     let assessment = match context.probe {
         ManifestProbe::Absent => Assessment::absent(),
@@ -108,7 +106,7 @@ pub(crate) fn compose_report(root: &Path, assessment: &Assessment) -> Envelope {
             // instead of silently succeeding with an empty report.
             findings.push(unreadable_manifest_finding(
                 &root
-                    .join(draftsman_core::manifest::paths::GOVERNANCE_DIRECTORY)
+                    .join(draftsman_core::manifest::GOVERNANCE_DIRECTORY)
                     .join("manifest.json"),
             ));
         }
@@ -119,7 +117,7 @@ pub(crate) fn compose_report(root: &Path, assessment: &Assessment) -> Envelope {
     // paths are reported (edge 7: `status` reports all canonical paths).
     let mut glossary_bytes: Option<Vec<u8>> = None;
     if assessment.is_initialised() {
-        let draftsman = root.join(draftsman_core::manifest::paths::GOVERNANCE_DIRECTORY);
+        let draftsman = root.join(draftsman_core::manifest::GOVERNANCE_DIRECTORY);
         let (glossary_findings, content) = canonical_file_state(&draftsman.join("glossary.md"));
         findings.extend(glossary_findings);
         glossary_bytes = content;

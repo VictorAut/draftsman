@@ -1,10 +1,10 @@
 #!/bin/sh
-# Assembly test: every assembled seeding command byte-equals its shared source
-# plus a blank-line separator and the composed platform addendum, and that
-# suffix is byte-identical across the three commands. Also verifies the shared
-# content tree is untouched, that a fresh assembly passes --check, that the
-# assembly is deterministic, and that --check rejects stale, empty and missing
-# trees.
+# Assembly test: every assembled seeding command byte-equals its packaged source
+# plus a blank-line separator and the six-line platform bootstrap, and the rule
+# template is the stable head, one blank line, the shared block opening and the
+# platform block closing. Also verifies the shared content tree is untouched,
+# that a fresh assembly passes --check, that the assembly is deterministic, and
+# that --check rejects stale, empty and missing trees.
 set -u
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -31,47 +31,46 @@ core=${DRAFTSMAN_BIN:-$DIST/bin/draftsman}
 cp "$core" "$tmp/core"
 core="$tmp/core"
 
-addendum="$tmp/addendum.md"
-sh "$SHARED/compose.sh" --template "$SHARED/addendum.md" \
-    --platform "$SHARED/opencode" \
-    --output "$addendum" || fail "could not compose the OpenCode addendum"
-
-# The composed addendum must not begin with a blank line; the separator is
-# supplied explicitly.
-[ -n "$(head -c 1 "$addendum")" ] \
-    || fail "composed addendum begins with a blank line"
-
+# The six-line bootstrap is the only suffix on a seeding command.
+bootstrap="$HERE/../platform/seed-bootstrap.md"
+[ -s "$bootstrap" ] || fail "the OpenCode seed bootstrap is missing or empty"
 suffix="$tmp/suffix"
-{ printf '\n'; cat "$addendum"; } > "$suffix"
+{ printf '\n'; cat "$bootstrap"; } > "$suffix"
 suffix_len=$(stat -c %s "$suffix")
 
-# Each document: the shared source prefix plus the identical separator+suffix.
-check_appended() { # shared-source assembled-doc label
+# Each document: the packaged source prefix plus the identical separator+suffix.
+check_appended() { # packaged-source assembled-doc label
     src_size=$(stat -c %s "$1")
     doc_size=$(stat -c %s "$2")
     [ "$doc_size" -gt "$src_size" ] || fail "$3 is not longer than its source"
     [ $((doc_size - src_size)) -eq "$suffix_len" ] \
-        || fail "$3 suffix length differs from the separator plus addendum"
+        || fail "$3 suffix length differs from the separator plus bootstrap"
     head -c "$src_size" "$2" | cmp -s - "$1" \
-        || fail "$3 differs from its shared source before the addendum"
+        || fail "$3 differs from its packaged source before the bootstrap"
     tail -c +"$((src_size + 1))" "$2" | cmp -s - "$suffix" \
-        || fail "$3 suffix is not the byte-identical separator plus addendum"
+        || fail "$3 suffix is not the byte-identical separator plus bootstrap"
 }
 
 for cmd in seed seed-auto seed-pedantic; do
     check_appended "$PACKAGED/commands/$cmd.md" "$DIST/commands/$cmd.md" "command $cmd"
 done
 
-# The composed addendum carries no runtime range argument or read, and
-# carries the envelope schema_version tripwire.
-grep -qF -- '--contract-range' "$addendum" \
-    && fail "composed addendum still passes a contract range"
-grep -qF '__CONTRACT_RANGE__' "$addendum" \
-    && fail "composed addendum still carries the range token"
-grep -qF 'supported_core_contract_range' "$addendum" \
-    && fail "composed addendum still instructs a runtime range read"
-grep -qF 'This integration expects the value `4`.' "$addendum" \
-    || fail "composed addendum does not carry the schema_version tripwire"
+# The shipped rule template is the static three-part composition.
+expected_rule="$tmp/rule-file.md"
+{
+    cat "$SHARED/rule-file-head.md"
+    printf '\n'
+    cat "$SHARED/rule-file-block-open.md"
+    cat "$HERE/../platform/rule-file-block-close.md"
+} > "$expected_rule"
+cmp -s "$expected_rule" "$DIST/templates/rule-file.md" \
+    || fail "templates/rule-file.md is not the head plus shared opening plus OpenCode closing"
+
+# The packaged templates are byte-verbatim copies.
+cmp -s "$PACKAGED/templates/governance.md" "$DIST/templates/governance.md" \
+    || fail "templates/governance.md is not a byte-identical copy"
+cmp -s "$PACKAGED/templates/glossary.md" "$DIST/templates/glossary.md" \
+    || fail "templates/glossary.md is not a byte-identical copy"
 
 # The shared content tree is untouched.
 [ -z "$(git -C "$REPO" status --porcelain packaged/)" ] \

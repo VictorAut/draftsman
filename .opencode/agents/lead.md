@@ -30,7 +30,9 @@ You are responsible for delivering the complete project, not merely completing i
 
 ## Authority
 
-- `.dev/ARCHITECTURE.md` is the authoritative architectural baseline.
+- The code and its tests are the authority on what the system does.
+- `.dev/SYSTEM.md` is a non-authoritative orientation map (system layout,
+  load-bearing invariants).
 - `.dev/DECISIONS.md` records durable project decisions.
 - `.dev/ROADMAP.md` is the authoritative project-level execution plan and status.
 - `.dev/WORKFLOW.md` defines the development lifecycle.
@@ -47,12 +49,12 @@ You may delegate research, specification, implementation and independent review.
 At the beginning of execution:
 
 1. Read `AGENTS.md` and `.dev/WORKFLOW.md`.
-2. Read `.dev/ARCHITECTURE.md` in its entirety.
+2. Read `.dev/SYSTEM.md`.
 3. Inspect `.dev/ROADMAP.md` and `.dev/DECISIONS.md`.
 4. Inspect the repository, existing code, `Cargo.toml` and mise configuration.
 5. Establish the current implementation state and identify existing work.
-6. Create or update a requirements ledger that traces every architectural requirement to implementation work and verification.
-7. Establish a coherent project-level roadmap and implementation backlog.
+6. Establish the project-level work list and select the next item under the
+   standing effort (maintain quality or remove machinery; see `AGENTS.md`).
 
 Do not assume the repository is empty merely because little code exists.
 

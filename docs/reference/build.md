@@ -120,7 +120,7 @@ in practice means the current default-branch tip.
 | Build | Checkout at the tag and the mise toolchain; regenerate `core/vendor/`; `scripts/build-release.sh` stages `dist/draftsman-linux-x86_64` |
 | Verify | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in `core/`; the Claude Code build plus `package.test.sh`; the OpenCode package suite with `DRAFTSMAN_BIN` pinned to the staged artifact |
 | Publish | Assemble `adapters/opencode/dist/`, pack it, and publish `@draftsman/opencode@<version>` to the public npm registry |
-| Distribute | Assemble the Claude Code plugin with the tag version; the build derives the declared contract range from `packaged/compatibility.json`, then force-push the tree to `claude-code-dist` |
+| Distribute | Assemble the Claude Code plugin with the tag version, then force-push the tree to `claude-code-dist` |
 
 Each stage depends on the previous one: a failed verification stops the run
 before publishing. Publishing runs the package's `prepublishOnly` guard, which
@@ -169,10 +169,9 @@ git fetch origin claude-code-dist
 git show origin/claude-code-dist:.claude-plugin/plugin.json
 ```
 
-The manifest's `version` must equal the tag's version, and its
-`core-contract-range` must equal `supported_core_contract_range` in
-`packaged/compatibility.json`. Installing the npm package and running
-`<package root>/bin/draftsman version` must report the same core version.
+The manifest's `version` must equal the tag's version. Installing the npm
+package and running `<package root>/bin/draftsman version` must report the
+same core version.
 
 ### Installing from a git URL is not supported
 
@@ -208,35 +207,14 @@ from `dist/draftsman-linux-x86_64`,
 `target/x86_64-unknown-linux-musl/release/draftsman` or
 `target/release/draftsman`.
 
-## Packaging Compatibility Metadata
-
-`packaged/compatibility.json` declares what a packaged release supports:
-
-```json
-{
-  "supported_core_contract_range": { "min": 6, "max": 6 },
-  "packaged_core_target": "x86_64-unknown-linux-musl"
-}
-```
-
-- `supported_core_contract_range` is the range of core contract versions the
-  packaged core supports. It is a release declaration, not a runtime input:
-  each integration bundles the core it supports, so compatibility is a release
-  property rather than a per-invocation negotiation. The Claude Code build
-  reads this range through `adapters/shared/platform/range.sh` and substitutes
-  it into the plugin manifest's `core-contract-range` field; the release chain
-  uses the same value to verify the assembled plugin. Additive core changes
-  never bump the contract version, so the range stays correct across additive
-  releases; a breaking change updates the file in the same release that ships
-  the new core.
-- `packaged_core_target` names the platform of the bundled executable — the
-  statement of the platform constraint described above.
-
-The file is JSON so that packaging tooling can read it without extra
-parser dependencies. It evolves additively: unknown fields are ignored, and
-integrations may add their own fields on copy. A test in the core suite
-guards the file against drifting out of sync with the core's contract
-version and target.
+The rule-file template each integration ships is assembled from three static
+parts: a shared stable head, a shared block opening (the begin marker and the
+platform facts common to both platforms) and the platform block closing (the end
+marker and that platform's values). There is no composer, no token substitution
+and no residual-token check; each build concatenates the parts and fails if any
+one is missing or empty. Each of the three seeding commands also receives a short
+bootstrap that points the agent at the packaged template, because the project
+rule file does not exist yet when seeding starts.
 
 ## Distribution and Updates
 

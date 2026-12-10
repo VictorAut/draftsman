@@ -4,11 +4,11 @@
 # Usage:
 #   build.sh --version <string> --core-bin <path> [--skip-checks]
 #
-# Both parameters are required; there are no silent defaults. The declared
-# contract range is read from packaged/compatibility.json. The shared
-# packaged/ content tree is copied verbatim and never modified; the platform
-# addendum and rule-file template are composed from the shared sources and
-# the addendum is appended to the three seeding commands at assembly time.
+# Both parameters are required; there are no silent defaults. The shared
+# packaged/ content tree is copied verbatim and never modified; the rule-file
+# template is assembled from the shared stable head, one blank line, the shared
+# block opening and the Claude block closing, and each seeding command gets the
+# six-line platform bootstrap appended at assembly time.
 # Output: target/claude-code-plugin/.
 #
 # POSIX sh + coreutils only.
@@ -18,6 +18,7 @@ HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO=$(CDPATH= cd -- "$HERE/../.." && pwd)
 PACKAGED="$REPO/packaged"
 SHARED="$REPO/adapters/shared/platform"
+PLATFORM="$HERE/platform"
 OUT="$REPO/target/claude-code-plugin"
 
 version=
@@ -42,17 +43,11 @@ done
 [ -n "$version" ] || { echo "build.sh: --version is required" >&2; exit 2; }
 [ -n "$core_bin" ] || { echo "build.sh: --core-bin is required" >&2; exit 2; }
 
-# The declared range is a release fact read from packaged/compatibility.json;
-# it is substituted into the plugin manifest below.
-range=$(sh "$SHARED/range.sh") \
-    || { echo "build.sh: could not read the contract range" >&2; exit 2; }
-
-# The two values are substituted with sed; restrict them to the characters a
-# version or digit range can legitimately contain so substitution cannot
-# misbehave.
-case "$version$range" in
+# The version is substituted with sed; restrict it to the characters a
+# version can legitimately contain so substitution cannot misbehave.
+case "$version" in
     *[!A-Za-z0-9._+~-]*)
-        echo "build.sh: --version or the derived contract range contains unsupported characters" >&2
+        echo "build.sh: --version contains unsupported characters" >&2
         exit 2
         ;;
 esac
@@ -61,50 +56,48 @@ esac
 [ -d "$PACKAGED/skills" ] || { echo "build.sh: missing $PACKAGED/skills" >&2; exit 2; }
 [ -d "$PACKAGED/commands" ] || { echo "build.sh: missing $PACKAGED/commands" >&2; exit 2; }
 [ -d "$PACKAGED/templates" ] || { echo "build.sh: missing $PACKAGED/templates" >&2; exit 2; }
-
-# The addendum and rule-file template are composed from the shared sources.
-addendum=$(mktemp)
-rule_file=$(mktemp)
-cleanup() { rm -f "$addendum" "$rule_file"; }
-trap cleanup EXIT INT TERM
-sh "$SHARED/compose.sh" --template "$SHARED/addendum.md" \
-    --platform "$SHARED/claude-code" \
-    --output "$addendum"
-sh "$SHARED/compose.sh" --template "$SHARED/rule-file.md" \
-    --platform "$SHARED/claude-code" --output "$rule_file"
+[ -s "$SHARED/rule-file-head.md" ] || { echo "build.sh: missing or empty $SHARED/rule-file-head.md" >&2; exit 2; }
+[ -s "$SHARED/rule-file-block-open.md" ] || { echo "build.sh: missing or empty $SHARED/rule-file-block-open.md" >&2; exit 2; }
+[ -s "$PLATFORM/rule-file-block-close.md" ] || { echo "build.sh: missing or empty $PLATFORM/rule-file-block-close.md" >&2; exit 2; }
+[ -s "$PLATFORM/seed-bootstrap.md" ] || { echo "build.sh: missing or empty $PLATFORM/seed-bootstrap.md" >&2; exit 2; }
 
 # Fresh output tree.
 rm -rf "$OUT"
 mkdir -p "$OUT/.claude-plugin" "$OUT/skills" "$OUT/commands" \
     "$OUT/templates" "$OUT/core"
 
-# Skills: copy each packaged SKILL.md verbatim, with no platform addendum.
+# Skills: copy each packaged SKILL.md verbatim, with no platform facts.
 for src in "$PACKAGED/skills"/*/; do
     id=$(basename "$src")
     mkdir -p "$OUT/skills/$id"
     cp "$src/SKILL.md" "$OUT/skills/$id/SKILL.md"
 done
 
-# Seeding entry points: copy verbatim, then append the addendum.
+# Seeding entry points: copy verbatim, then append the bootstrap pointer.
 for cmd in seed seed-auto seed-pedantic; do
     cp "$PACKAGED/commands/$cmd.md" "$OUT/commands/$cmd.md"
     printf '\n' >> "$OUT/commands/$cmd.md"
-    cat "$addendum" >> "$OUT/commands/$cmd.md"
+    cat "$PLATFORM/seed-bootstrap.md" >> "$OUT/commands/$cmd.md"
 done
 
 # Templates: the two packaged templates byte-verbatim (the §8.4
 # governance-content source and the empty-result skeleton), plus the adapter
-# rule-file template.
+# rule-file template assembled from its three static parts.
 cp "$PACKAGED/templates/governance.md" "$OUT/templates/governance.md"
 cp "$PACKAGED/templates/glossary.md" "$OUT/templates/glossary.md"
-cp "$rule_file" "$OUT/templates/rule-file.md"
+{
+    cat "$SHARED/rule-file-head.md"
+    printf '\n'
+    cat "$SHARED/rule-file-block-open.md"
+    cat "$PLATFORM/rule-file-block-close.md"
+} > "$OUT/templates/rule-file.md"
 
 # The bundled core.
 cp "$core_bin" "$OUT/core/draftsman"
 chmod +x "$OUT/core/draftsman"
 
-# Manifest: substitute the two placeholders in the JSON template.
-sed -e "s|__VERSION__|$version|g" -e "s|__CONTRACT_RANGE__|$range|g" \
+# Manifest: substitute the version placeholder in the JSON template.
+sed -e "s|__VERSION__|$version|g" \
     "$HERE/packaging/plugin.json.template" > "$OUT/.claude-plugin/plugin.json"
 
 printf 'assembled %s\n' "$OUT"

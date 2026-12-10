@@ -32,7 +32,6 @@ step() { printf '\n=== %s ===\n' "$1"; }
 
 version=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
     adapters/opencode/package.json | head -n 1)
-range=$(sh adapters/shared/platform/range.sh)
 
 step 'tag and version validation (scratch copy with a local tag)'
 # No release tag exists locally and this script never creates one, so the tag is
@@ -53,7 +52,6 @@ tar -C "$REPO" --exclude=./.git --exclude=./.agents --exclude=./node_modules \
     sh scripts/release/check-tag.sh "v$version"
 ) > "$scratch/tag.env"
 grep -Fx "RELEASE_VERSION=$version" "$scratch/tag.env"
-grep -Fx "CONTRACT_RANGE=$range" "$scratch/tag.env"
 grep -Eq '^RELEASE_COMMIT=[0-9a-f]{40}$' "$scratch/tag.env"
 
 step 'vendor the core dependencies'
@@ -109,7 +107,6 @@ sh scripts/release/push-dist-branch.sh \
     --tree target/claude-code-plugin \
     --branch claude-code-dist \
     --version "$version" \
-    --contract-range "$range" \
     --source-commit "$(git rev-parse HEAD)" \
     --remote "$scratch/dist.git" > /dev/null
 git --git-dir="$scratch/dist.git" rev-parse --verify refs/heads/claude-code-dist > /dev/null

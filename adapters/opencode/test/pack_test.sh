@@ -1,6 +1,6 @@
 #!/bin/sh
 # Pack test (acceptance criterion 3): the assembled dist/ packs exactly the
-# intended 18-file set with one executable mode, and the publish guard
+# intended 17-file set with one executable mode, and the publish guard
 # refuses an incomplete package root and accepts a fresh one.
 set -u
 
@@ -26,7 +26,7 @@ trap cleanup EXIT INT TERM
 
 count=$(node -e 'const fs=require("fs");const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const p=Array.isArray(d)?d[0]:d[Object.keys(d)[0]];console.log(p.entryCount)' \
     "$tmp/pack.json") || fail "could not parse npm pack --json output"
-[ "$count" = "18" ] || fail "entryCount is $count, expected 18"
+[ "$count" = "17" ] || fail "entryCount is $count, expected 17"
 
 node -e 'const fs=require("fs");const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const p=Array.isArray(d)?d[0]:d[Object.keys(d)[0]];for(const f of p.files)console.log(f.mode+" "+f.path);' \
     "$tmp/pack.json" > "$tmp/actual.raw" || fail "could not read the packed file list"
@@ -37,7 +37,6 @@ cat > "$tmp/expected.txt" <<'EOF'
 420 commands/seed-auto.md
 420 commands/seed-pedantic.md
 420 commands/seed.md
-420 metadata/compatibility.json
 420 package.json
 420 skills/accessible-communication/SKILL.md
 420 skills/commit-and-review-writing/SKILL.md
@@ -55,7 +54,7 @@ EOF
 LC_ALL=C sort "$tmp/expected.txt" > "$tmp/expected.sorted"
 
 diff -u "$tmp/expected.sorted" "$tmp/actual.txt" \
-    || fail "the packed file set or modes differ from the intended 18 entries"
+    || fail "the packed file set or modes differ from the intended 17 entries"
 
 grep -Eq ' (scripts|test|dist|node_modules)/' "$tmp/actual.txt" \
     && fail "the tarball includes an authored-only or build-only directory"

@@ -4,7 +4,8 @@
 //! that no canonical file exists, so every file this sequence writes is
 //! created by this run. On a failure before the commit point those created
 //! files are rolled back, and the created `.draftsman/` is removed when the
-//! rollback emptied it. Any incomplete rollback is reported honestly, naming
+//! rollback emptied it; a directory whose emptiness cannot be verified is
+//! kept and reported. Any incomplete rollback is reported honestly, naming
 //! exactly which files remain.
 //!
 //! Canonical paths are never followed through symlinks for writes: the
@@ -131,25 +132,25 @@ fn fail(mut findings: Vec<Finding>, original: Finding, state: &WriteState) -> Wr
         }
     }
 
-    // A `.draftsman/` directory created by this run is removed when the
-    // rollback has emptied it (best-effort); its failure is reported
-    // through the incomplete-rollback discipline.
+    // A `.draftsman/` directory created by this run is removed only when the
+    // rollback is verified to have emptied it. A listing failure leaves the
+    // directory in place and is reported: a directory that could not be
+    // verified empty is never removed.
     if state.created_dir {
         let draftsman_dir = state.root.join(".draftsman");
-        let empty = std::fs::read_dir(&draftsman_dir)
-            .map(|mut entries| entries.next().is_none())
-            .unwrap_or(false);
-        if empty && std::fs::remove_dir(&draftsman_dir).is_err() {
-            findings.push(Finding::new(
-                domain::FILESYSTEM,
-                severity::ERROR,
-                codes::ROLLBACK_INCOMPLETE,
-                format!(
-                    "the rollback of the failed initialisation run is incomplete: {} \
-                     (the directory created by this run could not be removed)",
-                    draftsman_dir.display()
-                ),
-            ));
+        match std::fs::read_dir(&draftsman_dir) {
+            Ok(mut entries) => {
+                if entries.next().is_none() && std::fs::remove_dir(&draftsman_dir).is_err() {
+                    findings.push(directory_rollback_incomplete_finding(
+                        &draftsman_dir,
+                        "the directory created by this run could not be removed",
+                    ));
+                }
+            }
+            Err(error) => findings.push(directory_rollback_incomplete_finding(
+                &draftsman_dir,
+                &format!("the directory created by this run could not be verified empty: {error}"),
+            )),
         }
     }
 
@@ -169,6 +170,18 @@ fn rollback_incomplete_finding(target: &Path) -> Finding {
              (still present with the content written by this run; \
              the created file could not be deleted)",
             target.display()
+        ),
+    )
+}
+
+fn directory_rollback_incomplete_finding(directory: &Path, detail: &str) -> Finding {
+    Finding::new(
+        domain::FILESYSTEM,
+        severity::ERROR,
+        codes::ROLLBACK_INCOMPLETE,
+        format!(
+            "the rollback of the failed initialisation run is incomplete: {} ({detail})",
+            directory.display()
         ),
     )
 }
@@ -266,6 +279,140 @@ mod tests {
             }),
             "{:?}",
             report.findings
+        );
+        cleanup(&fixture);
+    }
+
+    /// The failure-state fixture for the rollback tests: a `.draftsman/`
+    /// directory created by this run and the files this run had written so
+    /// far.
+    fn created_dir_state(fixture: &Path, created: Vec<PathBuf>) -> WriteState {
+        WriteState {
+            root: fixture.to_path_buf(),
+            created_dir: true,
+            created,
+        }
+    }
+
+    fn injected_failure(path: &Path) -> Finding {
+        filesystem_error_finding(path, &std::io::Error::other("injected write failure"))
+    }
+
+    #[test]
+    fn a_failed_run_removes_the_created_draftsman_directory_when_empty() {
+        let fixture = unique_dir("created-dir-removed");
+        let draftsman_dir = fixture.join(".draftsman");
+        fs::create_dir(&draftsman_dir).unwrap();
+        let glossary_path = fixture.join(GLOSSARY_RELATIVE);
+        fs::write(&glossary_path, b"partial").unwrap();
+        let state = created_dir_state(&fixture, vec![glossary_path.clone()]);
+
+        let report = fail(Vec::new(), injected_failure(&glossary_path), &state);
+
+        assert!(!report.committed);
+        // The original failure only: the rollback itself was clean, and the
+        // emptied directory was removed.
+        assert_eq!(report.findings.len(), 1, "{:?}", report.findings);
+        assert_eq!(report.findings[0].code(), codes::FILESYSTEM_ERROR);
+        assert!(
+            !draftsman_dir.exists(),
+            "the emptied directory created by this run is removed"
+        );
+        cleanup(&fixture);
+    }
+
+    #[test]
+    fn an_empty_created_draftsman_directory_that_cannot_be_removed_is_reported() {
+        let fixture = unique_dir("created-dir-unremovable");
+        let draftsman_dir = fixture.join(".draftsman");
+        fs::create_dir(&draftsman_dir).unwrap();
+        let state = created_dir_state(&fixture, Vec::new());
+
+        use std::os::unix::fs::PermissionsExt;
+        // Removing the directory requires write permission on its parent.
+        fs::set_permissions(&fixture, fs::Permissions::from_mode(0o555)).unwrap();
+        let report = fail(
+            Vec::new(),
+            injected_failure(&fixture.join(GLOSSARY_RELATIVE)),
+            &state,
+        );
+        fs::set_permissions(&fixture, fs::Permissions::from_mode(0o755)).unwrap();
+
+        // The permission edge can only be exercised unprivileged: a
+        // removable directory means the process is privileged and the
+        // assertions are skipped.
+        if !draftsman_dir.exists() {
+            cleanup(&fixture);
+            return;
+        }
+        assert_eq!(report.findings.len(), 2, "{:?}", report.findings);
+        assert_eq!(report.findings[0].code(), codes::FILESYSTEM_ERROR);
+        let rollback = &report.findings[1];
+        assert_eq!(rollback.code(), codes::ROLLBACK_INCOMPLETE);
+        assert!(
+            rollback
+                .message()
+                .contains(&draftsman_dir.display().to_string()),
+            "the finding names the directory: {}",
+            rollback.message()
+        );
+        assert!(
+            rollback.message().contains("could not be removed"),
+            "{}",
+            rollback.message()
+        );
+        assert!(
+            draftsman_dir.exists(),
+            "a directory that could not be removed stays in place"
+        );
+        cleanup(&fixture);
+    }
+
+    #[test]
+    fn a_created_draftsman_directory_whose_listing_fails_is_reported_and_kept() {
+        let fixture = unique_dir("created-dir-unlistable");
+        let draftsman_dir = fixture.join(".draftsman");
+        fs::create_dir(&draftsman_dir).unwrap();
+        let state = created_dir_state(&fixture, Vec::new());
+
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&draftsman_dir, fs::Permissions::from_mode(0o000)).unwrap();
+        let listing_error = match fs::read_dir(&draftsman_dir) {
+            Ok(_) => None,
+            Err(error) => Some(error.to_string()),
+        };
+        let report = fail(
+            Vec::new(),
+            injected_failure(&fixture.join(GLOSSARY_RELATIVE)),
+            &state,
+        );
+        fs::set_permissions(&draftsman_dir, fs::Permissions::from_mode(0o755)).unwrap();
+
+        // Privileged processes can list the directory: the assertions are
+        // skipped and the fixture cleaned up.
+        let Some(listing_error) = listing_error else {
+            cleanup(&fixture);
+            return;
+        };
+        assert_eq!(report.findings.len(), 2, "{:?}", report.findings);
+        assert_eq!(report.findings[0].code(), codes::FILESYSTEM_ERROR);
+        let rollback = &report.findings[1];
+        assert_eq!(rollback.code(), codes::ROLLBACK_INCOMPLETE);
+        assert!(
+            rollback
+                .message()
+                .contains(&draftsman_dir.display().to_string()),
+            "the finding names the directory: {}",
+            rollback.message()
+        );
+        assert!(
+            rollback.message().contains(&listing_error),
+            "the finding names the error: {}",
+            rollback.message()
+        );
+        assert!(
+            draftsman_dir.exists(),
+            "a directory that could not be verified empty is never removed"
         );
         cleanup(&fixture);
     }

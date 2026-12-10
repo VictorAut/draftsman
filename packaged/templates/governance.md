@@ -20,7 +20,7 @@ Governance applies to user-facing communication, editorial output, the default s
 
 ### Working with Delegated Agents
 
-When work that produces governed output is delegated to another agent, pass that agent the complete glossary and governance instructions; a pointer without the content does not satisfy the handoff, because the delegate carries the same complete-load and fail-closed obligations as this session. A delegate that cannot receive the complete context is restricted to non-governed work. Delegated agents never run mutating core operations, such as generation: they report the need back, and the primary session performs the operation.
+When work that produces governed output is delegated to another agent, pass that agent the complete glossary and governance instructions; a pointer without the content does not satisfy the handoff, because the delegate carries the same complete-load and fail-closed obligations as this session. A delegate that cannot receive the complete context is restricted to non-governed work. Delegated agents never run mutating core operations, such as seeding: they report the need back, and the primary session performs the operation.
 
 ## Refresh and Fail-Closed Obligations
 

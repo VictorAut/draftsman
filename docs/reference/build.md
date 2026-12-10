@@ -237,9 +237,9 @@ from `dist/draftsman-linux-x86_64`,
 `target/release/draftsman`.
 
 The rule-file template each integration ships is assembled from three static
-parts: a shared stable head (the one-line generated-by comment), a shared
-opening (the platform facts common to both platforms) and the platform closing
-(that platform's expressions, paths and filenames). There is no composer, no
+parts: a shared stable head (the generated-by comment plus the session-entry
+obligations), a shared opening (the platform facts common to both platforms)
+and the platform closing (that platform's expressions, paths and filenames). There is no composer, no
 token substitution and no residual-token check; each build concatenates the
 parts and fails if any one is missing or empty. The seeding command also
 receives a short bootstrap that points the agent at the packaged template,

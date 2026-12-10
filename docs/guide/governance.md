@@ -30,7 +30,7 @@ If a canonical file is missing, unreadable or cannot be read in full, governance
 
 Keep the glossary compact. The complete load is what makes the whole model work, and a glossary that outgrows the session context is a load failure. A few hundred entries is the soft guideline.
 
-One detection gap to know about: a glossary that lost its entries but kept valid document structure is indistinguishable, at load time, from an intentionally empty one. No content fingerprint survives, so content loss has no signal to consult. Review the glossary after an unexpected change, and if you edit it outside an agent session, say so at the start of the next session so the change is checked. The mechanics are in [the limitations catalogue](limitations.md#7-content-loss-leaves-no-record).
+One detection gap to know about: a glossary that lost its entries but kept valid document structure is indistinguishable, at load time, from an intentionally empty one. No content fingerprint exists, so content loss has no signal to consult. Review the glossary after an unexpected change, and if you edit it outside an agent session, say so at the start of the next session so the change is checked. The mechanics are in [the limitations catalogue](limitations.md#7-content-loss-leaves-no-record).
 
 ## Maintain the Glossary
 

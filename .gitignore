@@ -4,5 +4,4 @@ adapters/opencode/dist/
 node_modules/
 .agents/*
 *.local*
-core/vendor/
 /adapters/opencode/dist/

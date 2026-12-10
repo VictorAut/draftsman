@@ -56,18 +56,23 @@ mise exec -- sh -c 'cd core && cargo build --release --target x86_64-unknown-lin
 ```
 
 The command runs from `core/` so that `core/.cargo/config.toml` applies; it
-pins the musl target's static linkage. The dependency tree is vendored into
-`core/vendor/`. That directory is not tracked — it is a build-time replica of
-the registry — so a fresh checkout creates it before building:
+pins the musl target's static linkage.
+
+The dependency tree comes from the public crates.io registry. The first build
+on a machine therefore needs network access to crates.io, or an
+already-populated Cargo cache; there is no vendored copy in the repository and
+no offline build path from a fresh checkout. Integrity is retained by the
+committed `Cargo.lock`, which pins every dependency version and records its
+registry checksum, so a build fetches exactly those crates or fails. The
+canonical output path is
+`target/x86_64-unknown-linux-musl/release/draftsman`.
+
+Day-to-day builds and tests need no target or vendor setup:
 
 ```sh
-mise exec -- sh -c 'cd core && cargo vendor --locked vendor'
+mise exec -- sh -c 'cd core && cargo build'
+mise exec -- sh -c 'cd core && cargo test'
 ```
-
-Once vendored, builds are hermetic — the same command with `--offline`
-succeeds without registry access. The release workflow performs this step on
-every run. The canonical output path is
-`target/x86_64-unknown-linux-musl/release/draftsman`.
 
 ## Release Procedure
 
@@ -117,7 +122,7 @@ in practice means the current default-branch tip.
 
 | Stage | Steps |
 | --- | --- |
-| Build | Checkout at the tag and the mise toolchain; regenerate `core/vendor/`; `scripts/build-release.sh` stages `dist/draftsman-linux-x86_64` |
+| Build | Checkout at the tag and the mise toolchain; `scripts/build-release.sh` stages `dist/draftsman-linux-x86_64` |
 | Verify | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in `core/`; the Claude Code build plus `package.test.sh`; the OpenCode package suite with `DRAFTSMAN_BIN` pinned to the staged artifact |
 | Publish | Assemble `adapters/opencode/dist/`, pack it, and publish `@draftsman/opencode@<version>` to the public npm registry |
 | Distribute | Assemble the Claude Code plugin with the tag version, then force-push the tree to `claude-code-dist` |

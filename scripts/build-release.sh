@@ -13,8 +13,8 @@ TARGET=x86_64-unknown-linux-musl
 ART=dist/draftsman-linux-x86_64
 BIN="target/$TARGET/release/draftsman"
 
-# 1. Build (cwd core/ so core/.cargo/config.toml — vendored sources and the
-#    musl rustflags — is honoured).
+# 1. Build (cwd core/ so core/.cargo/config.toml — the musl rustflags — is
+#    honoured).
 (cd core && mise exec -- cargo build --release --target "$TARGET")
 
 # 2. Full-static evidence: the release fails if the binary is not static.

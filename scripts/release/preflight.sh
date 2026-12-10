@@ -3,16 +3,14 @@
 #
 # Usage: preflight.sh
 #
-# Runnable from a fresh checkout. core/vendor/ is not tracked, so a clone has no
-# vendored sources; this script creates them exactly as the release workflow
-# does, before building.
+# Runnable from a fresh checkout. Dependencies are fetched from crates.io on the
+# first build, exactly as the release workflow does.
 #
 # Performs the same stages the release workflow performs, except the parts that
-# need GitHub or npm credentials: tag and version validation, dependency
-# vendoring, the core build, the core checks, the
-# Claude Code build and its package tests, the OpenCode package suite, the
-# package assembly and tarball, the publish dry run, the absent-token refusal
-# and the branch push into a throwaway bare repository.
+# need GitHub or npm credentials: tag and version validation, the core build,
+# the core checks, the Claude Code build and its package tests, the OpenCode
+# package suite, the package assembly and tarball, the publish dry run, the
+# absent-token refusal and the branch push into a throwaway bare repository.
 #
 # It performs no npm upload and pushes only to a throwaway bare repository under
 # a temporary directory; no configured remote is contacted.
@@ -39,7 +37,7 @@ step 'tag and version validation (scratch copy with a local tag)'
 # the same files with a local v<version> tag on the copied commit.
 mkdir -p "$scratch/tagcheck"
 tar -C "$REPO" --exclude=./.git --exclude=./.agents --exclude=./node_modules \
-    --exclude=./core/vendor --exclude=./target --exclude=./dist \
+    --exclude=./target --exclude=./dist \
     --exclude=./adapters/opencode/dist -cf - . \
     | tar -C "$scratch/tagcheck" -xf -
 (
@@ -53,12 +51,6 @@ tar -C "$REPO" --exclude=./.git --exclude=./.agents --exclude=./node_modules \
 ) > "$scratch/tag.env"
 grep -Fx "RELEASE_VERSION=$version" "$scratch/tag.env"
 grep -Eq '^RELEASE_COMMIT=[0-9a-f]{40}$' "$scratch/tag.env"
-
-step 'vendor the core dependencies'
-# Same step the release workflow runs: core/.cargo/config.toml replaces
-# crates.io with core/vendor/, which a fresh checkout does not have.
-( cd core && mise exec -- cargo vendor --locked vendor > /dev/null )
-test -d core/vendor
 
 step 'build the core from source'
 sh scripts/build-release.sh

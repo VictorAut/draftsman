@@ -58,16 +58,6 @@ jobs:
           cat "$RUNNER_TEMP/tag.env" >> "$GITHUB_ENV"
           cat "$RUNNER_TEMP/tag.env" >> "$GITHUB_OUTPUT"
 
-      - name: Vendor the core dependencies
-        run: |
-          set -eu
-          # core/vendor/ is not tracked, and core/.cargo/config.toml replaces
-          # crates.io with it. cargo vendor ignores [source] configuration by
-          # default, so it fetches from crates.io into the expected directory;
-          # --locked pins the committed Cargo.lock.
-          ( cd core && mise exec -- cargo vendor --locked vendor > /dev/null )
-          test -d core/vendor
-
       - name: Build the core from the tagged source
         run: sh scripts/build-release.sh
 

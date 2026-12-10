@@ -103,11 +103,7 @@ Multiple user-approved glossary edits made in one interaction may share a single
 
 ### Session-Entry Staging Leftovers
 
-Look at `.draftsman-staging/` in the project root. If it does not exist, move on. If it exists, read each entry's sidecar file (`<entry>.sidecar.json`), which carries `sidecar_version`, `flow`, `role`, `target` and `correlation_id`. Report leftovers grouped by role, and distinguish entries that may be a revert source from entries that are safe scratch. When you clean up, remove only the entries your own flow created, matched by their correlation id; never delete a staging directory or subtree you did not create.
-
-Handle the roles as follows:
-
-- `transport`: report the entry for disposition.
+Look at `.draftsman-staging/` in the project root. If it does not exist, move on. If it exists, report the entries under `agent/` to the user by path: they are staged seeding inputs from an unfinished run. When you clean up, remove only the entries this run created, whose paths you know; never delete a staging directory or subtree you did not create.
 
 ### The Approved-Edit Protocol
 

@@ -60,7 +60,7 @@ The integration defines the platform-specific facts of this step: the platform's
 
 Work the step in this order:
 
-1. Stage the candidate glossary and the governance content as two regular files outside `.draftsman/`, under `.draftsman-staging/agent/`, each with a `transport` sidecar. Never stage input content under `.draftsman/`.
+1. Stage the candidate glossary and the governance content as two regular files outside `.draftsman/`, under `.draftsman-staging/agent/`; the core reads the two paths passed to `init`. Never stage input content under `.draftsman/`.
 2. Create the platform's project rule file before the initialisation operation runs, overwriting the conventional path as disclosed in the proposal.
 3. Invoke the hidden `init` subcommand with the two staged paths and no other parameter.
 4. Consume the operation's JSON envelope; never parse terminal prose.

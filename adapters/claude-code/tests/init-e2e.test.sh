@@ -39,9 +39,9 @@ RULE_TEMPLATE="$tmp/rule-file.md"
 } > "$RULE_TEMPLATE" \
     || { printf 'FAIL: could not assemble the Claude rule template\n' >&2; exit 1; }
 
-# Stages the candidate glossary and governance content under the §12.5
-# convention with transport sidecars, and creates the platform rule file
-# before the initialisation operation runs (WI007 D11 steps 1-2).
+# Stages the candidate glossary and governance content as two plain files
+# under .draftsman-staging/agent/, and creates the platform rule file before
+# the initialisation operation runs.
 #
 # POSIX sh has no `local`: the parameters are assigned to names used only
 # inside this function and immediately after each call, so plain globals
@@ -52,10 +52,6 @@ stage_and_prepare() { # project-dir flow-id
     mkdir -p "$stage_proj/.draftsman-staging/agent/$stage_flow"
     cp "$PACKAGED/templates/glossary.md" "$stage_proj/.draftsman-staging/agent/$stage_flow/glossary.md"
     cp "$PACKAGED/templates/governance.md" "$stage_proj/.draftsman-staging/agent/$stage_flow/governance.md"
-    printf '{"sidecar_version": 1, "flow": "%s", "role": "transport", "target": ".draftsman/glossary.md", "correlation_id": "%s-glossary"}\n' \
-        "$stage_flow" "$stage_flow" > "$stage_proj/.draftsman-staging/agent/$stage_flow/glossary.md.sidecar.json"
-    printf '{"sidecar_version": 1, "flow": "%s", "role": "transport", "target": ".draftsman/governance.md", "correlation_id": "%s-governance"}\n' \
-        "$stage_flow" "$stage_flow" > "$stage_proj/.draftsman-staging/agent/$stage_flow/governance.md.sidecar.json"
     mkdir -p "$stage_proj/.claude/rules"
     cp "$RULE_TEMPLATE" "$stage_proj/.claude/rules/draftsman.md"
 }

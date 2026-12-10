@@ -17,7 +17,7 @@ The facts below are the integration's platform mechanics; where an instruction e
 
 ### Initialisation Handoff
 
-- Stage both files as two regular files under `.draftsman-staging/agent/`, each with a `transport` sidecar; never under `.draftsman/`. The staged candidate glossary is passed with `--glossary-file`; the staged governance content with `--governance-file`.
+- Stage both files as two regular files under `.draftsman-staging/agent/`; never under `.draftsman/`. The staged candidate glossary is passed with `--glossary-file`; the staged governance content with `--governance-file`.
 - Initialisation (never a public command):
   `<core executable> init --project-root <project root> --glossary-file <staged-glossary> --governance-file <staged-governance>`
 - The core validates and reads both files before writing anything. It refuses when any canonical file already exists, so leftover files are removed by the user or with explicit approval before the operation runs. A refused path or an unreadable/non-regular file is reported in the envelope; nothing was written.

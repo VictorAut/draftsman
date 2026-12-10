@@ -28,19 +28,15 @@ trap cleanup EXIT INT TERM
     exit 1
 }
 
-# Stages the candidate glossary and governance content under the staging
-# convention with transport sidecars, and creates the platform rule file
-# before the initialisation operation runs (the coordinated sequencing).
+# Stages the candidate glossary and governance content as two plain files
+# under .draftsman-staging/agent/, and creates the platform rule file before
+# the initialisation operation runs (the coordinated sequencing).
 stage_and_prepare() { # project-dir flow-id
     stage_proj=$1
     stage_flow=$2
     mkdir -p "$stage_proj/.draftsman-staging/agent/$stage_flow"
     cp "$TEMPLATES/glossary.md" "$stage_proj/.draftsman-staging/agent/$stage_flow/glossary.md"
     cp "$TEMPLATES/governance.md" "$stage_proj/.draftsman-staging/agent/$stage_flow/governance.md"
-    printf '{"sidecar_version": 1, "flow": "%s", "role": "transport", "target": ".draftsman/glossary.md", "correlation_id": "%s-glossary"}\n' \
-        "$stage_flow" "$stage_flow" > "$stage_proj/.draftsman-staging/agent/$stage_flow/glossary.md.sidecar.json"
-    printf '{"sidecar_version": 1, "flow": "%s", "role": "transport", "target": ".draftsman/governance.md", "correlation_id": "%s-governance"}\n' \
-        "$stage_flow" "$stage_flow" > "$stage_proj/.draftsman-staging/agent/$stage_flow/governance.md.sidecar.json"
     mkdir -p "$stage_proj/.opencode/rules"
     cp "$RULE_TEMPLATE" "$stage_proj/.opencode/rules/draftsman.md"
 }

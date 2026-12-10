@@ -1,21 +1,19 @@
-//! Term identity (architecture A.4): NFC → White_Space trim →
-//! whitespace collapse, case-sensitive comparison, simple case folding for
-//! case-insensitive comparisons.
+//! Term identity (architecture A.4): NFC → trim → whitespace collapse,
+//! case-sensitive comparison, ASCII case folding for case-insensitive
+//! comparisons.
 
 use unicode_normalization::UnicodeNormalization;
 
-use super::unicode15::{is_unicode_white_space, simple_case_fold};
-
 /// The identity key of a term position: the result of the A.4 pipeline in
-/// order — NFC, trim (White_Space), collapse internal whitespace runs to
-/// U+0020. Comparison is case-sensitive.
+/// order — NFC, trim, collapse internal whitespace runs to U+0020.
+/// Comparison is case-sensitive.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct IdentityKey(pub String);
 
-/// The folded key: the identity key with Unicode simple case folding
-/// applied character by character afterwards. Used only for
-/// case-insensitive comparisons (the A.4 case-variant rule and the A.2
-/// near-miss warning).
+/// The folded key: the identity key with ASCII lowercase mapping applied,
+/// character by character. Used only for case-insensitive comparisons (the
+/// A.4 case-variant rule and the A.2 near-miss warning). Non-ASCII case
+/// variants (`é`/`É`, `ß`/`ẞ`, `Σ`/`σ`) stay distinct.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FoldedKey(pub String);
 
@@ -23,13 +21,14 @@ pub struct FoldedKey(pub String);
 pub fn identity_key(raw: &str) -> IdentityKey {
     let nfc: String = raw.nfc().collect();
     // Trim leading and trailing whitespace, where whitespace is any
-    // character with the Unicode White_Space property.
-    let trimmed = super::source::trim_white_space(&nfc);
-    // Collapse each internal White_Space run to a single U+0020.
+    // character with the Unicode `White_Space` property (`str::trim`
+    // matches exactly that property).
+    let trimmed = nfc.trim();
+    // Collapse each internal whitespace run to a single U+0020.
     let mut collapsed = String::with_capacity(trimmed.len());
     let mut in_whitespace_run = false;
     for c in trimmed.chars() {
-        if is_unicode_white_space(c) {
+        if c.is_whitespace() {
             if !in_whitespace_run {
                 collapsed.push(' ');
             }
@@ -45,7 +44,7 @@ pub fn identity_key(raw: &str) -> IdentityKey {
 /// The folded key of an identity key (A.4 folding, applied after the
 /// normalisation steps).
 pub fn folded_key(key: &IdentityKey) -> FoldedKey {
-    FoldedKey(simple_case_fold(&key.0))
+    FoldedKey(key.0.to_ascii_lowercase())
 }
 
 #[cfg(test)]
@@ -58,7 +57,7 @@ mod tests {
     }
 
     #[test]
-    fn trimming_uses_the_white_space_property_not_char_is_whitespace() {
+    fn trimming_uses_the_white_space_property() {
         // NBSP (U+00A0) has the White_Space property.
         assert_eq!(identity_key("\u{00A0}API\u{00A0}").0, "API");
         // NNBSP (U+202F) is whitespace.
@@ -96,29 +95,31 @@ mod tests {
     }
 
     #[test]
-    fn folded_keys_agree_across_case_variants() {
+    fn folded_keys_agree_across_ascii_case_variants() {
         assert_eq!(
             folded_key(&identity_key("API")),
             folded_key(&identity_key("api"))
-        );
-        // A genuine simple fold beyond ASCII: capital sharp S (status S)
-        // folds to the sharp s. (No C or S entry in CaseFolding.txt 15.0.0
-        // maps to more than one character, so a multi-character simple-fold
-        // spot check does not exist; multi-character mappings are F/T
-        // status only and are out of scope for the identity pipeline.)
-        assert_eq!(
-            folded_key(&identity_key("\u{1E9E}")),
-            folded_key(&identity_key("\u{00DF}"))
         );
         // The identity keys remain distinct for case variants.
         assert_ne!(identity_key("API"), identity_key("api"));
     }
 
     #[test]
-    fn turkic_dotted_capital_i_has_no_simple_c_s_folding() {
-        // U+0130 maps only under F and T statuses in CaseFolding.txt, so
-        // statuses-C-and-S simple folding passes it through unchanged.
-        assert_eq!(simple_case_fold("İ"), "İ");
+    fn non_ascii_case_variants_do_not_agree() {
+        // Folding is ASCII-only: capital sharp S, accented capitals and
+        // Greek capitals are distinct from their lowercase forms.
+        assert_ne!(
+            folded_key(&identity_key("\u{1E9E}")),
+            folded_key(&identity_key("\u{00DF}"))
+        );
+        assert_ne!(
+            folded_key(&identity_key("\u{00C9}")),
+            folded_key(&identity_key("\u{00E9}"))
+        );
+        assert_ne!(
+            folded_key(&identity_key("\u{03A3}")),
+            folded_key(&identity_key("\u{03C3}"))
+        );
     }
 
     #[test]

@@ -14,7 +14,7 @@ use super::findings::{GlossaryFinding, GlossarySeverity};
 use super::model::{
     Entry, GlossaryDocument, ListItem, ProseLine, Section, SectionKind, Vocabulary,
 };
-use super::source::{SourceLine, trim_white_space};
+use super::source::SourceLine;
 use super::{codes, identity};
 
 /// A detected ATX heading.
@@ -292,7 +292,7 @@ impl<'a> Parser<'a> {
                 // one or the end of the file (A.1).
                 self.close_item();
                 self.document.entries.push(Entry {
-                    canonical_raw: trim_white_space(&heading.text),
+                    canonical_raw: heading.text.trim().to_string(),
                     heading_line: line.number,
                     preamble: Vec::new(),
                     sections: Vec::new(),
@@ -322,7 +322,7 @@ impl<'a> Parser<'a> {
     }
 
     fn start_section(&mut self, entry_index: usize, name: &str, line: u32) {
-        let name_raw = trim_white_space(name);
+        let name_raw = name.trim().to_string();
         let kind = if let Some(vocabulary) = Vocabulary::from_exact_name(&name_raw) {
             if self.seen_vocabulary.contains(&vocabulary) {
                 self.findings.push(GlossaryFinding::new(
@@ -501,10 +501,10 @@ impl<'a> Parser<'a> {
     }
 }
 
-/// A blank line: only whitespace (by the White_Space property). It
-/// terminates an open item and carries no content.
+/// A blank line: only whitespace. It terminates an open item and carries no
+/// content.
 fn is_blank(line: &str) -> bool {
-    line.chars().all(super::unicode15::is_unicode_white_space)
+    line.trim().is_empty()
 }
 
 pub(crate) fn parse(lines: &[SourceLine], findings: &mut Vec<GlossaryFinding>) -> GlossaryDocument {

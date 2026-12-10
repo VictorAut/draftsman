@@ -51,14 +51,6 @@ pub fn decode(source: &[u8]) -> (Vec<SourceLine>, Option<GlossaryFinding>) {
     (lines, None)
 }
 
-/// Trims leading and trailing whitespace, where whitespace is any character
-/// with the Unicode `White_Space` property (not `char::is_whitespace`,
-/// whose tables follow the Rust toolchain version).
-pub fn trim_white_space(text: &str) -> String {
-    text.trim_matches(super::unicode15::is_unicode_white_space)
-        .to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,14 +106,5 @@ mod tests {
         assert_eq!(finding.severity, GlossarySeverity::Error);
         assert_eq!(finding.location, Location::at(1));
         assert_eq!(finding.location_text(), ".draftsman/glossary.md:1");
-    }
-
-    #[test]
-    fn trim_uses_the_white_space_property() {
-        assert_eq!(trim_white_space("\u{00A0}API\u{3000}"), "API");
-        assert_eq!(trim_white_space("API"), "API");
-        assert_eq!(trim_white_space("  "), "");
-        // ZWSP is not whitespace and survives.
-        assert_eq!(trim_white_space("\u{200B}X"), "\u{200B}X");
     }
 }

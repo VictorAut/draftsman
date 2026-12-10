@@ -9,11 +9,11 @@
 
 use std::collections::BTreeMap;
 
+use super::codes;
 use super::findings::{GlossaryFinding, GlossarySeverity};
 use super::identity::{FoldedKey, IdentityKey, folded_key, identity_key};
 use super::items::{self, DeprecatedDeclaration, Extracted};
 use super::model::{GlossaryDocument, SectionKind, TermPosition, TermRole, Vocabulary};
-use super::{codes, unicode15};
 
 /// Runs every content and collision rule over the parsed document.
 pub fn validate(document: &GlossaryDocument) -> Vec<GlossaryFinding> {
@@ -60,7 +60,7 @@ fn missing_definition(entry: &super::model::Entry) -> Option<GlossaryFinding> {
                 .iter()
                 .map(|item| item.text.as_str())
                 .chain(section.prose.iter().map(|prose| prose.text.as_str()))
-                .any(|text| text.chars().any(|c| !unicode15::is_unicode_white_space(c)))
+                .any(|text| text.chars().any(|c| !c.is_whitespace()))
     });
     if satisfied {
         return None;

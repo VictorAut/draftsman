@@ -12,7 +12,6 @@ mod model;
 mod parser;
 mod rules;
 mod source;
-pub mod unicode15;
 
 pub use findings::{GLOSSARY_PATH, Location};
 pub use model::Vocabulary;

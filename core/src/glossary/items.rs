@@ -11,7 +11,6 @@
 use super::codes;
 use super::findings::{GlossaryFinding, GlossarySeverity};
 use super::model::{GlossaryDocument, ListItem, SectionKind, TermPosition, TermRole, Vocabulary};
-use super::source::trim_white_space;
 
 /// The exact replacement-form arrow (A.3): U+2192 with single spaces on
 /// both sides.
@@ -205,13 +204,13 @@ fn extract_item(
     }
     match kind {
         TermItemKind::Alias => {
-            let raw = trim_white_space(&item.text);
+            let raw = item.text.trim().to_string();
             check_absorbed_prose(&raw, item.start_line, "an alias", extracted);
             extracted.push_term(TermRole::Alias, raw, entry_index, item.start_line);
         }
         TermItemKind::Deprecated => extract_deprecated_item(item, entry_index, extracted),
         TermItemKind::Historical => {
-            let raw = trim_white_space(&item.text);
+            let raw = item.text.trim().to_string();
             // An exact ` → ` anywhere in a Historical item is an error; the
             // item's text is still parsed as its term (A.3).
             for occurrence in arrow_occurrences(&item.text) {
@@ -271,7 +270,7 @@ fn extract_deprecated_item(item: &ListItem, entry_index: usize, extracted: &mut 
 
     let Some((old_raw, replacement_raw)) = split else {
         // Single form: the trimmed full text is the declared deprecated term.
-        let raw = trim_white_space(text);
+        let raw = text.trim().to_string();
         check_absorbed_prose(&raw, item.start_line, "a Deprecated item", extracted);
         extracted.push_term(
             TermRole::DeprecatedOld,
@@ -290,8 +289,8 @@ fn extract_deprecated_item(item: &ListItem, entry_index: usize, extracted: &mut 
         return;
     };
 
-    let old = trim_white_space(&old_raw);
-    let replacement = trim_white_space(&replacement_raw);
+    let old = old_raw.trim().to_string();
+    let replacement = replacement_raw.trim().to_string();
     if replacement.is_empty() {
         // A Deprecated item whose replacement side is empty after a valid
         // split is an error and contributes no term; the old part is

@@ -1,9 +1,9 @@
-//! Identity pipeline and Unicode pinning (spec §4, todos 1.4–1.5): the
-//! version lock, White_Space/folding spot checks through the public
-//! behaviour, and NFC → trim → collapse ordering.
+//! Identity pipeline (spec §4, todos 1.4–1.5): whitespace folding, NFC →
+//! trim → collapse ordering, ASCII case-insensitive comparison through the
+//! public behaviour.
 
 use draftsman_core::glossary::findings::GlossarySeverity;
-use draftsman_core::glossary::{codes, unicode15, validate_glossary};
+use draftsman_core::glossary::{codes, validate_glossary};
 
 fn validate(source: &str) -> Vec<(GlossarySeverity, &'static str, u32)> {
     let (_, findings) = validate_glossary(source.as_bytes());
@@ -17,19 +17,10 @@ fn entry(name: &str) -> String {
     format!("## {name}\n\n### Definition\n\nThe {name} definition.\n")
 }
 
-/// The version lock (spec §4.2): the pin assertion forces the vendored
-/// White_Space and CaseFolding tables to stay in lockstep with the NFC
-/// crate's Unicode version.
 #[test]
-fn unicode_version_is_pinned_to_15_0_0() {
-    assert_eq!(unicode15::UNICODE_VERSION, (15, 0, 0));
-    assert_eq!(unicode15::unicode_version_string(), "15.0.0");
-}
-
-#[test]
-fn white_space_trimming_uses_the_vendored_table_not_the_toolchain() {
-    // NBSP (U+00A0) and the ideographic space (U+3000) have White_Space.
-    // `char::is_whitespace` agrees here, but the pinned table decides.
+fn white_space_trimming_covers_unicode_whitespace() {
+    // NBSP (U+00A0) and the ideographic space (U+3000) are whitespace, so
+    // a padded term is the same term.
     let source = format!("{}\n{}", entry("\u{00A0}Term\u{3000}"), entry("Term"),);
     let findings = validate(&source);
     assert_eq!(
@@ -38,21 +29,19 @@ fn white_space_trimming_uses_the_vendored_table_not_the_toolchain() {
             .filter(|f| f.1 == codes::DUPLICATE_CANONICAL)
             .count(),
         1,
-        "White_Space trimming makes the NBSP-padded term identical"
+        "Unicode whitespace trimming makes the padded term identical"
     );
 }
 
 #[test]
 fn zwsp_is_not_whitespace_and_is_preserved_in_identity() {
-    // U+200B (ZWSP) lacks White_Space: `T\u{200B}erm` is a distinct term.
+    // U+200B (ZWSP) is not whitespace: `T\u{200B}erm` is a distinct term.
     let source = format!("{}\n{}", entry("T\u{200B}erm"), entry("Term"));
     let findings = validate(&source);
     assert!(
         findings.iter().all(|f| f.1 != codes::DUPLICATE_CANONICAL),
         "ZWSP is not trimmed or collapsed"
     );
-    // The variant is case-insensitively equal but that is not the point
-    // here; no identity collision arises.
     assert!(
         findings.iter().all(|f| f.1 != codes::CASE_VARIANT_TERMS),
         "the folded keys differ too"
@@ -86,6 +75,21 @@ fn nfc_composition_applies_before_comparison() {
 }
 
 #[test]
+fn nfc_applies_to_non_ascii_terms_before_comparison() {
+    // The decomposed and composed forms of `É` are one term after NFC;
+    // normalisation is unchanged by the ASCII-only case folding.
+    let source = format!("{}\n{}", entry("E\u{0301}clair"), entry("\u{00C9}clair"));
+    let findings = validate(&source);
+    assert_eq!(
+        findings
+            .iter()
+            .filter(|f| f.1 == codes::DUPLICATE_CANONICAL)
+            .count(),
+        1
+    );
+}
+
+#[test]
 fn comparison_is_case_sensitive_but_reports_case_variants() {
     let source = format!("{}\n{}", entry("API"), entry("api"));
     let findings = validate(&source);
@@ -104,17 +108,25 @@ fn comparison_is_case_sensitive_but_reports_case_variants() {
 }
 
 #[test]
-fn folding_applies_after_the_normalisation_steps() {
-    // After NFC the decomposed lowercase and the composed capital differ
-    // only by case: no identity collision, one folded-key info finding.
-    let source = format!("{}\n{}", entry("e\u{0301}clair"), entry("\u{00C9}clair"));
+fn non_ascii_case_folding_is_a_documented_limitation() {
+    // Case folding is ASCII-only: `Éclair` and `éclair` are two distinct
+    // terms, not one term and not a case-variant pair.
+    let source = format!("{}\n{}", entry("\u{00C9}clair"), entry("\u{00E9}clair"));
     let findings = validate(&source);
-    assert!(findings.iter().all(|f| f.1 != codes::DUPLICATE_CANONICAL));
+    assert_eq!(
+        findings
+            .iter()
+            .filter(|f| f.1 == codes::DUPLICATE_CANONICAL)
+            .count(),
+        0,
+        "non-ASCII case variants are distinct terms"
+    );
     assert_eq!(
         findings
             .iter()
             .filter(|f| f.1 == codes::CASE_VARIANT_TERMS)
             .count(),
-        1
+        0,
+        "non-ASCII case variants do not fold together"
     );
 }

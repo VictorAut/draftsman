@@ -35,13 +35,15 @@ What you may observe: if two terminals run mutating Draftsman operations against
 
 What to do: avoid simultaneous mutating Draftsman operations against the same project. If an interleaved run happens anyway, Git plus a subsequent `status` or generation run reports the divergence and lets you resolve it; that is the documented resolution.
 
-## 5. Term Identity Is Pinned to a Unicode Version
+## 5. Case-Insensitive Matching Is ASCII-Only
 
-Term identity (normalisation, whitespace folding and case-insensitive comparison) uses the Unicode tables the core was built with, pinned to Unicode 15.0.0. The `draftsman version` command reports the effective version, so the pin is verifiable.
+Term identity normalises terms with NFC and treats Unicode whitespace as whitespace: leading and trailing whitespace is trimmed and internal runs collapse to a single space. Those steps follow the Unicode normalisation data the core is built with, and `draftsman version` reports its version.
 
-What you may observe: the reported Unicode version stays fixed across releases until a deliberate change. A future Unicode change that affects term identity would be a deliberate, announced breaking change, never a silent one; the version number is how you would see it.
+Case-insensitive comparison is narrower: case is folded for ASCII letters only. The informational case-variant finding therefore appears for a pair like `API` and `api`, but not for `é` and `É`, `ß` and `ẞ`, or `Σ` and `σ`. Two terms that differ only in the case of a non-ASCII letter are simply distinct terms, and neither the duplicate-term check nor the case-variant finding connects them. References are matched on the exact term and always have been, so this changes nothing about how `[[...]]` resolves.
 
-What to do: nothing is required of you. If identity semantics ever change, the change rides the project's breaking-change process and is announced.
+What you may observe: a glossary that declares both `Éclair` and `éclair` validates cleanly instead of reporting a case variant.
+
+What to do: choose one spelling for a term containing non-ASCII letters and use it consistently. Scripts without case are unaffected; the gap is limited to cased non-ASCII letters, where a second spelling is a separate term by design.
 
 ## 6. Formatting-Only Glossary Changes Re-Fire Staleness
 

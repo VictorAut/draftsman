@@ -9,10 +9,11 @@ pub const CORE_CONTRACT_VERSION: u64 = 6;
 /// The core's supported manifest schema version (§15.1).
 pub const MANIFEST_SCHEMA_VERSION: u64 = 1;
 
-/// The effective vendored Unicode version used for glossary identity
-/// (§A.4); reported by `version` (§11.10). Derived from the single source
-/// of truth in the glossary engine's Unicode 15 module, so the reported
-/// value cannot disagree with the NFC tables in force (A.4).
+/// The Unicode version of the normalisation data the glossary identity
+/// pipeline uses (§A.4), reported by `version` (§11.10). The value comes
+/// from the `unicode-normalization` crate, which is pinned exactly, so it
+/// cannot drift without a deliberate dependency change.
 pub fn unicode_version() -> String {
-    crate::glossary::unicode15::unicode_version_string()
+    let (major, minor, patch) = unicode_normalization::UNICODE_VERSION;
+    format!("{major}.{minor}.{patch}")
 }

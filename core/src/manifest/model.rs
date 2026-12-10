@@ -33,8 +33,8 @@ impl std::fmt::Display for ManifestProblem {
     }
 }
 
-/// True when the value is a JSON integer (§12.2's integer fields). A float
-/// such as `1.0` is not an integer, and there is no null encoding.
+/// True when the value is a JSON integer. A float such as `1.0` is not an
+/// integer, and there is no null encoding.
 pub fn is_integer(value: &Value) -> bool {
     value.is_i64() || value.is_u64()
 }

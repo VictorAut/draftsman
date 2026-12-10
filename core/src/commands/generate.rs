@@ -1,8 +1,7 @@
 //! The `generate` command body (architecture §11.8, §11.5, §16.4): the
-//! regular-file checks, the manifest ladder with the precondition gates, the
-//! glossary validation, and the manifest generation-record refresh, with the
-//! findings assembled into the Appendix B envelope. The run writes no file
-//! other than the manifest.
+//! regular-file checks, the manifest ladder, the glossary validation, and the
+//! recorded glossary-hash refresh, with the findings assembled into the
+//! envelope. The run writes no file other than the manifest.
 
 use std::path::Path;
 

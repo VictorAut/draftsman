@@ -11,8 +11,8 @@ pub const INPUTS_CHANGED: &str = "INPUTS_CHANGED";
 pub const CANONICAL_FILE_MISSING: &str = "CANONICAL_FILE_MISSING";
 pub const CANONICAL_FILE_UNREADABLE: &str = "CANONICAL_FILE_UNREADABLE";
 
-// Generation-record write failure (§11.8) and the staging/initialisation
-// failures that reuse the filesystem codes.
+// Manifest write failure (§11.8) and the staging/initialisation failures
+// that reuse the filesystem codes.
 pub const ROLLBACK_INCOMPLETE: &str = "ROLLBACK_INCOMPLETE";
 pub const UNRECOGNISABLE_STAGING_ENTRY: &str = "UNRECOGNISABLE_STAGING_ENTRY";
 pub const FILESYSTEM_ERROR: &str = "FILESYSTEM_ERROR";

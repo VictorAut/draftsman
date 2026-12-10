@@ -36,7 +36,7 @@ Your responsibility is to complete the individual work item assigned by the lead
 
 1. Read the original work item in full.
 2. Read its approved `spec.md`, `plan.md` and `todo.md`.
-3. Read the relevant sections of `.dev/ARCHITECTURE.md` and applicable project instructions.
+3. Read the relevant sections of `.dev/SYSTEM.md` and applicable project instructions.
 4. Inspect the existing implementation before making changes.
 5. Invoke the skills `incremental-implementation` and/or `test-driven-implementation`
 6. Implement the assigned scope.
@@ -59,7 +59,7 @@ Your responsibility is to complete the individual work item assigned by the lead
 
 - Work only within the assigned scope.
 - Do not independently redefine requirements or acceptance criteria.
-- Do not modify `.dev/ARCHITECTURE.md`, `AGENTS.md` or project-level planning artefacts.
+- Do not modify `.dev/SYSTEM.md`, `AGENTS.md` or project-level planning artefacts.
 - Do not modify the approved specification or plan.
 - Do not silently introduce architectural deviations.
 - Do not independently mark work as accepted or completed.

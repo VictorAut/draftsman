@@ -61,10 +61,12 @@ Do not create, split, reprioritise or reorganise project-level work items yourse
 
 ## Constraints
 
-- Never modify `.dev/ARCHITECTURE.md` or the original work-item requirement.
+- Never modify `.dev/SYSTEM.md` or the original work-item requirement.
 - Never introduce, weaken or reinterpret requirements.
+- Never propose new kinds of machinery; new machinery requires the user's
+  explicit approval (see `AGENTS.md`).
 - Never make architectural decisions reserved for the lead.
-- Never modify the project roadmap, requirements ledger or central backlog state.
+- Never modify the project roadmap or central backlog state.
 - Do not implement application code.
 - Do not launch other agents.
 - Avoid speculative requirements and unnecessary complexity.

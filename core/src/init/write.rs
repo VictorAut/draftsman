@@ -139,14 +139,29 @@ fn fail(mut findings: Vec<Finding>, original: Finding, state: &WriteState) -> Wr
     if state.created_dir {
         let draftsman_dir = state.root.join(".draftsman");
         match std::fs::read_dir(&draftsman_dir) {
-            Ok(mut entries) => {
-                if entries.next().is_none() && std::fs::remove_dir(&draftsman_dir).is_err() {
-                    findings.push(directory_rollback_incomplete_finding(
-                        &draftsman_dir,
-                        "the directory created by this run could not be removed",
-                    ));
+            Ok(mut entries) => match entries.next() {
+                // Verified empty: removal is attempted, and a failed removal
+                // is reported.
+                None => {
+                    if std::fs::remove_dir(&draftsman_dir).is_err() {
+                        findings.push(directory_rollback_incomplete_finding(
+                            &draftsman_dir,
+                            "the directory created by this run could not be removed",
+                        ));
+                    }
                 }
-            }
+                // Not empty: the directory is left in place. The file rollback
+                // findings already report any file that could not be removed.
+                Some(Ok(_)) => {}
+                // The listing failed: emptiness cannot be verified, so the
+                // directory is kept and the failure is reported.
+                Some(Err(error)) => findings.push(directory_rollback_incomplete_finding(
+                    &draftsman_dir,
+                    &format!(
+                        "the directory created by this run could not be verified empty: {error}"
+                    ),
+                )),
+            },
             Err(error) => findings.push(directory_rollback_incomplete_finding(
                 &draftsman_dir,
                 &format!("the directory created by this run could not be verified empty: {error}"),
@@ -386,7 +401,9 @@ mod tests {
             injected_failure(&fixture.join(GLOSSARY_RELATIVE)),
             &state,
         );
-        fs::set_permissions(&draftsman_dir, fs::Permissions::from_mode(0o755)).unwrap();
+        // As root the directory can be listed, so `fail` removes the emptied
+        // directory; tolerate its absence when restoring permissions.
+        let _ = fs::set_permissions(&draftsman_dir, fs::Permissions::from_mode(0o755));
 
         // Privileged processes can list the directory: the assertions are
         // skipped and the fixture cleaned up.

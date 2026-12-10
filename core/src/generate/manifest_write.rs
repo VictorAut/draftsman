@@ -1,9 +1,9 @@
 //! The manifest JSON write (architecture §11.8, §12.2, §20.1): the updated
 //! manifest is built by cloning the parsed original value and refreshing
 //! only the generation record (`glossary_hash`, `generator_version`). Every
-//! other field — `artefacts[]` and its records, the `initialised` object and
-//! any unknown top-level field — survives the rewrite exactly as read, in
-//! the same order (additive fields never bump versions, §15.1). A
+//! other field — the `initialised` object, unknown top-level fields and any
+//! legacy data from earlier versions — survives the rewrite exactly as read
+//! (deep-equal JSON; the deterministic serialiser gives stable bytes). A
 //! byte-identical updated manifest is not written at all (mtime untouched),
 //! which makes idempotence hold for the manifest.
 //!
@@ -16,9 +16,8 @@ use serde_json::Value;
 
 /// Builds the updated manifest value from the parsed original (§11.8,
 /// §12.2). The original is cloned and only the two generation-record fields
-/// are inserted: `artefacts[]` is neither rebuilt nor sorted, the
-/// `initialised` object is untouched, and unknown fields (including a
-/// preserved legacy section) are preserved verbatim.
+/// are inserted: every other field, including unknown sections and any
+/// legacy data, is left untouched.
 pub fn build_updated_manifest(
     original: &Value,
     glossary_hash: &str,
@@ -102,7 +101,7 @@ mod tests {
             "glossary_hash": HASH_A,
             "future_section": {"styles_path": "preserved"},
             "artefacts": [
-                {"path": "rules/B.yml", "expected_hash": HASH_B, "kind": "future-kind"},
+                {"path": "rules/B.yml", "expected_hash": HASH_B, "kind": "future-kind", "extra": true},
                 {"path": "rules/A.yml", "expected_hash": HASH_A, "kind": "future-kind"}
             ]
         })
@@ -125,15 +124,22 @@ mod tests {
     }
 
     #[test]
-    fn artefacts_are_not_dropped_or_reordered() {
-        let updated = build_updated_manifest(&original_manifest(), HASH_B, 6);
-        let paths: Vec<&str> = updated["artefacts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|record| record["path"].as_str().unwrap())
-            .collect();
-        assert_eq!(paths, ["rules/B.yml", "rules/A.yml"]);
+    fn legacy_data_is_preserved_deep_equal() {
+        let original = original_manifest();
+        let updated = build_updated_manifest(&original, HASH_B, 6);
+        assert_eq!(
+            updated["artefacts"], original["artefacts"],
+            "legacy records, their order and extra fields survive unchanged"
+        );
+        assert_eq!(updated["future_section"], original["future_section"]);
+    }
+
+    #[test]
+    fn non_array_legacy_value_is_preserved() {
+        let mut original = original_manifest();
+        original["artefacts"] = json!({"not": "an array"});
+        let updated = build_updated_manifest(&original, HASH_B, 6);
+        assert_eq!(updated["artefacts"], json!({"not": "an array"}));
     }
 
     #[test]

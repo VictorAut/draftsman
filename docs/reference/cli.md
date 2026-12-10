@@ -12,7 +12,7 @@ The public command surface is exactly four commands:
 |---|---|---|
 | `validate` | Validate glossary structure and integrity. | Read-only. |
 | `generate` | Validate the glossary and refresh the manifest's generation record. | Writes only the manifest. |
-| `status` | Report initialisation, compatibility and preserved-artefact health. | Strictly read-only. |
+| `status` | Report initialisation and compatibility. | Strictly read-only. |
 | `version` | Report core version and compatibility information. | Read-only; does not require a project root. |
 
 ### Arguments
@@ -32,29 +32,26 @@ always `true`; `version` reports it without any verdict line.
 
 `generate` validates the glossary before writing anything: an invalid or
 missing glossary exits `validation_failure` and the manifest is untouched.
-It produces no artefacts and writes no file other than the manifest. On
-success it refreshes the manifest's generation record (`glossary_hash` and
-`generator_version`), reports `artefacts: []` and `generation:
-{generator_version}`, and renders the fixed line
-`generation: no artefacts are generated in this version; the manifest
-generation record was refreshed` in human output. Generation is idempotent:
-identical inputs produce identical manifest bytes, and a run that would
-change nothing rewrites nothing.
+It writes no file other than the manifest. On success it refreshes the
+manifest's generation record (`glossary_hash` and `generator_version`),
+reports `generation: {generator_version}`, and renders the fixed line
+`generation: the manifest generation record was refreshed` in human output.
+Generation is idempotent: identical inputs produce identical manifest bytes,
+and a run that would change nothing rewrites nothing.
 
-A manifest written by an earlier version may carry artefact records. They are
-preserved verbatim as unknown kinds and are inert: `generate` never creates,
-rewrites or removes the files they name. `status` is the observation surface
-for their cheap health; removed validator configuration is no longer created,
-inspected or updated.
+A manifest written by an earlier version may carry an `artefacts` value. It
+is unknown data: preserved exactly as written (records, order and any extra
+fields) and never interpreted. `generate` never reads, creates, changes or
+removes the files such records name, and `status` reports nothing from them.
+Removed validator configuration is no longer created, inspected or updated.
 
 ## Output Modes
 
-- **Human-readable (default):** concise output for direct use. Machine state
-  and action vocabulary is rendered in plain words, for example `non-regular`
-  as "not a regular file (a directory or symbolic link)".
+- **Human-readable (default):** concise output for direct use: the outcome
+  line, the project root and one line per finding.
 - **JSON (`--json`):** one JSON object per invocation, the contract envelope
   defined by the Draftsman architecture (operation status, findings,
-  preserved-artefact health, compatibility). Machine consumers must use this mode and must not
+  compatibility). Machine consumers must use this mode and must not
   parse terminal prose.
 
 Stream discipline:

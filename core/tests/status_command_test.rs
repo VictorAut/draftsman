@@ -1,8 +1,8 @@
 //! End-to-end `status` command tests (architecture §11.9, §11.5, §12.2,
 //! §12.3): the built binary is spawned in temp project trees, verifying the
-//! pinned edges applicable to `status`, the per-record cheap health, the
-//! staleness findings, the version-gate reporting, the suppression rules
-//! and the strictly read-only behaviour.
+//! pinned edges applicable to `status`, the staleness findings, the
+//! version-gate reporting, the suppression rules, legacy-data inertness and
+//! the strictly read-only behaviour.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -67,13 +67,25 @@ const HASH_EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca49599
 
 /// A valid v1 manifest (§12.2) whose recorded glossary hash is the hash of
 /// `glossary_content`.
-fn manifest_json(glossary_content: &str, artefacts: Value) -> String {
+fn manifest_json(glossary_content: &str) -> String {
     serde_json::json!({
         "schema_version": 1,
         "initialised": {"state": true, "glossary_schema_version": 1},
         "generator_version": 6,
         "glossary_hash": sha256_hex(glossary_content.as_bytes()),
-        "artefacts": artefacts
+    })
+    .to_string()
+}
+
+/// A valid v1 manifest carrying the given legacy `artefacts` value as
+/// unknown data.
+fn manifest_json_with_legacy_records(glossary_content: &str, records: Value) -> String {
+    serde_json::json!({
+        "schema_version": 1,
+        "initialised": {"state": true, "glossary_schema_version": 1},
+        "generator_version": 6,
+        "glossary_hash": sha256_hex(glossary_content.as_bytes()),
+        "artefacts": records
     })
     .to_string()
 }
@@ -119,13 +131,6 @@ fn finding_code(envelope: &Value, index: usize) -> String {
         .to_string()
 }
 
-fn artefact_state(envelope: &Value, index: usize) -> String {
-    envelope["artefacts"][index]["state"]
-        .as_str()
-        .expect("state is a string")
-        .to_string()
-}
-
 // --- Edge 2: no manifest ---
 
 #[test]
@@ -141,7 +146,6 @@ fn status_no_manifest_success_not_initialised() {
     assert_eq!(envelope["findings"][0]["domain"], "manifest");
     assert_eq!(envelope["findings"][0]["severity"], "info");
     assert_eq!(envelope["findings"][0]["code"], "NOT_INITIALISED");
-    assert_eq!(envelope["artefacts"], serde_json::json!([]));
     cleanup(&dir);
 }
 
@@ -169,7 +173,7 @@ fn status_unresolvable_root_invocation_failure() {
 #[test]
 fn status_manifest_unreadable_non_failing() {
     let dir = unique_dir("unreadable-manifest");
-    write_manifest(&dir, &manifest_json(GLOSSARY, serde_json::json!([])));
+    write_manifest(&dir, &manifest_json(GLOSSARY));
     write_glossary(&dir, GLOSSARY);
     let manifest = dir.join(".draftsman/manifest.json");
     if cfg!(unix) && matches!(make_unreadable(&manifest), UnreadableOutcome::Privileged) {
@@ -184,7 +188,6 @@ fn status_manifest_unreadable_non_failing() {
     assert_eq!(envelope["findings"][0]["domain"], "filesystem");
     assert_eq!(envelope["findings"][0]["severity"], "error");
     assert_eq!(envelope["findings"][0]["code"], "MANIFEST_UNREADABLE");
-    assert!(envelope["artefacts"].as_array().unwrap().is_empty());
     cleanup(&dir);
 }
 
@@ -239,7 +242,7 @@ fn status_draftsman_dir_symlink_short_circuits() {
 #[test]
 fn status_missing_glossary_error_indeterminate_staleness() {
     let dir = unique_dir("missing-glossary");
-    write_manifest(&dir, &manifest_json(GLOSSARY, serde_json::json!([])));
+    write_manifest(&dir, &manifest_json(GLOSSARY));
     let (code, envelope, _) = run_json(&dir);
     assert_eq!(code, Some(0));
     let finding = &envelope["findings"][0];
@@ -264,7 +267,7 @@ fn status_missing_glossary_error_indeterminate_staleness() {
 #[test]
 fn status_unreadable_glossary_error_indeterminate_staleness() {
     let dir = unique_dir("unreadable-glossary");
-    write_manifest(&dir, &manifest_json(GLOSSARY, serde_json::json!([])));
+    write_manifest(&dir, &manifest_json(GLOSSARY));
     write_glossary(&dir, GLOSSARY);
     let glossary = dir.join(".draftsman/glossary.md");
     if cfg!(unix) && matches!(make_unreadable(&glossary), UnreadableOutcome::Privileged) {
@@ -291,7 +294,7 @@ fn status_unreadable_glossary_error_indeterminate_staleness() {
 #[test]
 fn status_missing_governance_error() {
     let dir = unique_dir("missing-governance");
-    write_manifest(&dir, &manifest_json(GLOSSARY, serde_json::json!([])));
+    write_manifest(&dir, &manifest_json(GLOSSARY));
     write_glossary(&dir, GLOSSARY);
     std::fs::remove_file(dir.join(".draftsman/governance.md")).unwrap();
     let (code, envelope, _) = run_json(&dir);
@@ -307,84 +310,46 @@ fn status_missing_governance_error() {
     cleanup(&dir);
 }
 
-// --- Per-artefact health (§11.9) ---
+// --- Legacy record data is unknown and inert ---
 
 #[test]
-fn status_health_match_changed_missing() {
-    let dir = unique_dir("health");
-    let artefacts = serde_json::json!([
+fn legacy_artefact_records_contribute_no_findings_or_entries() {
+    let dir = unique_dir("legacy-inert");
+    let legacy = serde_json::json!([
         {"path": "matching.md", "expected_hash": HASH_EMPTY, "kind": "preserved"},
         {"path": "sub/changed.md", "expected_hash": HASH_EMPTY, "kind": "preserved"},
-        {"path": "a/../absent.md", "expected_hash": HASH_EMPTY, "kind": "preserved"}
+        {"path": "a/../absent.md", "expected_hash": HASH_EMPTY, "kind": "preserved"},
+        {"path": "../../outside.md", "expected_hash": HASH_EMPTY, "kind": "preserved"}
     ]);
-    write_manifest(&dir, &manifest_json(GLOSSARY, artefacts));
+    write_manifest(&dir, &manifest_json_with_legacy_records(GLOSSARY, legacy));
     write_glossary(&dir, GLOSSARY);
     std::fs::create_dir_all(dir.join("sub")).unwrap();
     std::fs::write(dir.join("matching.md"), b"").unwrap();
     std::fs::write(dir.join("sub/changed.md"), b"different content").unwrap();
     let (code, envelope, _) = run_json(&dir);
     assert_eq!(code, Some(0));
-    assert_eq!(envelope["artefacts"].as_array().unwrap().len(), 3);
-    assert_eq!(artefact_state(&envelope, 0), "match");
-    assert_eq!(envelope["artefacts"][0]["action"], "none");
-    assert_eq!(envelope["artefacts"][0]["path"], "matching.md");
-    assert_eq!(artefact_state(&envelope, 1), "changed");
-    assert_eq!(artefact_state(&envelope, 2), "missing");
-    // The canonical recorded form is the entry path (a/../absent.md).
-    assert_eq!(envelope["artefacts"][2]["path"], "absent.md");
-    // Healthy states produce no findings.
+    assert_eq!(envelope["outcome"], "success");
+    assert_eq!(envelope["exit_category"], "success");
+    // The records are never interpreted or observed: no findings, no
+    // entries, no artefact key.
     assert!(envelope["findings"].as_array().unwrap().is_empty());
+    assert!(envelope.get("artefacts").is_none());
     cleanup(&dir);
 }
 
 #[test]
-fn status_non_regular_artefact_symlink() {
-    let dir = unique_dir("nonregular-artefact-symlink");
-    let artefacts = serde_json::json!([
-        {"path": "odd.md", "expected_hash": HASH_EMPTY, "kind": "preserved"}
-    ]);
-    write_manifest(&dir, &manifest_json(GLOSSARY, artefacts));
+fn a_non_array_legacy_artefacts_value_is_also_inert() {
+    let dir = unique_dir("legacy-non-array");
+    write_manifest(
+        &dir,
+        &manifest_json_with_legacy_records(GLOSSARY, serde_json::json!("not an array")),
+    );
     write_glossary(&dir, GLOSSARY);
-    std::os::unix::fs::symlink("nowhere.md", dir.join("odd.md")).unwrap();
     let (code, envelope, _) = run_json(&dir);
     assert_eq!(code, Some(0));
-    assert_eq!(artefact_state(&envelope, 0), "non-regular");
-    let findings = envelope["findings"].as_array().unwrap();
-    let artefact_finding = findings
-        .iter()
-        .find(|f| f["code"] == "NON_REGULAR_ARTEFACT")
-        .expect("the edge-8 warning finding");
-    assert_eq!(artefact_finding["domain"], "artefact");
-    assert_eq!(artefact_finding["severity"], "warning");
-    assert!(
-        artefact_finding["message"]
-            .as_str()
-            .unwrap()
-            .contains("odd.md"),
-        "the finding names the path"
-    );
-    cleanup(&dir);
-}
-
-#[test]
-fn status_non_regular_artefact_directory() {
-    let dir = unique_dir("nonregular-artefact-dir");
-    let artefacts = serde_json::json!([
-        {"path": "odd.md", "expected_hash": HASH_EMPTY, "kind": "preserved"}
-    ]);
-    write_manifest(&dir, &manifest_json(GLOSSARY, artefacts));
-    write_glossary(&dir, GLOSSARY);
-    std::fs::create_dir_all(dir.join("odd.md")).unwrap();
-    let (code, envelope, _) = run_json(&dir);
-    assert_eq!(code, Some(0));
-    assert_eq!(artefact_state(&envelope, 0), "non-regular");
-    assert!(
-        envelope["findings"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|f| f["code"] == "NON_REGULAR_ARTEFACT")
-    );
+    assert_eq!(envelope["outcome"], "success");
+    assert!(envelope["findings"].as_array().unwrap().is_empty());
+    assert!(envelope.get("artefacts").is_none());
     cleanup(&dir);
 }
 
@@ -393,7 +358,7 @@ fn status_non_regular_artefact_directory() {
 #[test]
 fn status_inputs_changed_fires() {
     let dir = unique_dir("inputs-changed");
-    write_manifest(&dir, &manifest_json(GLOSSARY, serde_json::json!([])));
+    write_manifest(&dir, &manifest_json(GLOSSARY));
     write_glossary(&dir, "## Term\n\n### Definition\n\nDifferent.\n");
     let (code, envelope, _) = run_json(&dir);
     assert_eq!(code, Some(0));
@@ -407,8 +372,7 @@ fn status_inputs_changed_fires() {
 fn status_generator_mismatch_older_and_newer_fire() {
     for generator_version in [7, 0] {
         let dir = unique_dir("generator-mismatch");
-        let mut manifest =
-            serde_json::from_str::<Value>(&manifest_json(GLOSSARY, serde_json::json!([]))).unwrap();
+        let mut manifest = serde_json::from_str::<Value>(&manifest_json(GLOSSARY)).unwrap();
         manifest["generator_version"] = serde_json::json!(generator_version);
         write_manifest(&dir, &manifest.to_string());
         write_glossary(&dir, GLOSSARY);
@@ -423,7 +387,7 @@ fn status_generator_mismatch_older_and_newer_fire() {
 // --- Suppression on invalid manifests (§11.9) ---
 
 #[test]
-fn status_invalid_manifest_suppresses_health_and_record_findings() {
+fn status_invalid_manifest_suppresses_the_report() {
     let dir = unique_dir("invalid-manifest");
     write_manifest(
         &dir,
@@ -443,7 +407,6 @@ fn status_invalid_manifest_suppresses_health_and_record_findings() {
             .contains("initialised.state"),
         "the message names the problem"
     );
-    assert!(envelope["artefacts"].as_array().unwrap().is_empty());
     cleanup(&dir);
 }
 
@@ -456,17 +419,15 @@ fn status_not_an_object_same_suppression() {
     assert_eq!(code, Some(0));
     assert_eq!(envelope["findings"].as_array().unwrap().len(), 1);
     assert_eq!(envelope["findings"][0]["code"], "INVALID_MANIFEST");
-    assert!(envelope["artefacts"].as_array().unwrap().is_empty());
     cleanup(&dir);
 }
 
 // --- Older-schema state (§12.2 rule 3) ---
 
 #[test]
-fn status_older_schema_informational_and_suppresses_health() {
+fn status_older_schema_informational() {
     let dir = unique_dir("older-schema");
-    let mut manifest =
-        serde_json::from_str::<Value>(&manifest_json(GLOSSARY, serde_json::json!([]))).unwrap();
+    let mut manifest = serde_json::from_str::<Value>(&manifest_json(GLOSSARY)).unwrap();
     manifest["schema_version"] = serde_json::json!(0);
     write_manifest(&dir, &manifest.to_string());
     write_glossary(&dir, GLOSSARY);
@@ -479,17 +440,15 @@ fn status_older_schema_informational_and_suppresses_health() {
     assert_eq!(findings[0]["domain"], "manifest");
     assert_eq!(findings[0]["severity"], "info");
     assert_eq!(findings[0]["code"], "UNKNOWN_SCHEMA_VERSION");
-    assert!(envelope["artefacts"].as_array().unwrap().is_empty());
     cleanup(&dir);
 }
 
 // --- Newer-schema state (§12.2 rule 4) ---
 
 #[test]
-fn status_newer_schema_reports_mismatch_suppresses_health_still_initialised() {
+fn status_newer_schema_reports_mismatch_still_initialised() {
     let dir = unique_dir("newer-schema");
-    let mut manifest =
-        serde_json::from_str::<Value>(&manifest_json(GLOSSARY, serde_json::json!([]))).unwrap();
+    let mut manifest = serde_json::from_str::<Value>(&manifest_json(GLOSSARY)).unwrap();
     manifest["schema_version"] = serde_json::json!(2);
     write_manifest(&dir, &manifest.to_string());
     write_glossary(&dir, "Different content entirely.\n");
@@ -499,7 +458,6 @@ fn status_newer_schema_reports_mismatch_suppresses_health_still_initialised() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0]["code"], "SCHEMA_VERSION_NEWER");
     assert_eq!(findings[0]["severity"], "info");
-    assert!(envelope["artefacts"].as_array().unwrap().is_empty());
     cleanup(&dir);
 }
 
@@ -515,56 +473,6 @@ fn status_newer_schema_implausible_adds_invalid_manifest() {
     assert_eq!(findings[0]["code"], "SCHEMA_VERSION_NEWER");
     assert_eq!(findings[1]["code"], "INVALID_MANIFEST");
     assert_eq!(findings[1]["severity"], "warning");
-    cleanup(&dir);
-}
-
-// --- Observation is bounded to the project root ---
-
-#[test]
-fn status_climbing_recorded_path_is_not_observed() {
-    // A record whose canonical form climbs above the root with `..`
-    // segments is never observed: a filesystem-domain finding, no artefact
-    // entry, and `status` still succeeds.
-    let dir = unique_dir("climb");
-    let artefacts = serde_json::json!([
-        {"path": "../../outside.md", "expected_hash": HASH_EMPTY, "kind": "preserved"}
-    ]);
-    write_manifest(&dir, &manifest_json(GLOSSARY, artefacts));
-    write_glossary(&dir, GLOSSARY);
-    let (code, envelope, _) = run_json(&dir);
-    assert_eq!(code, Some(0));
-    assert_eq!(envelope["outcome"], "success");
-    assert_eq!(envelope["exit_category"], "success");
-    assert!(envelope["artefacts"].as_array().unwrap().is_empty());
-    let findings = envelope["findings"].as_array().unwrap();
-    let bound = findings
-        .iter()
-        .find(|f| f["code"] == "RECORDED_PATH_WALK_ERROR")
-        .expect("the containment-bound finding");
-    assert_eq!(bound["domain"], "filesystem");
-    assert_eq!(bound["severity"], "error");
-    assert!(
-        bound["message"]
-            .as_str()
-            .unwrap()
-            .contains("../../outside.md")
-    );
-    cleanup(&dir);
-}
-
-#[test]
-fn status_absolute_recorded_path_health_is_root_relative() {
-    let dir = unique_dir("absolute");
-    let artefacts = serde_json::json!([
-        {"path": "/inside.md", "expected_hash": HASH_EMPTY, "kind": "preserved"}
-    ]);
-    write_manifest(&dir, &manifest_json(GLOSSARY, artefacts));
-    write_glossary(&dir, GLOSSARY);
-    std::fs::write(dir.join("inside.md"), b"").unwrap();
-    let (code, envelope, _) = run_json(&dir);
-    assert_eq!(code, Some(0));
-    assert_eq!(artefact_state(&envelope, 0), "match");
-    assert_eq!(envelope["artefacts"][0]["path"], "inside.md");
     cleanup(&dir);
 }
 
@@ -633,7 +541,10 @@ fn status_read_only_snapshot() {
         {"path": "linked.md", "expected_hash": HASH_EMPTY, "kind": "preserved"},
         {"path": ".draftsman-staging/scratch.txt", "expected_hash": HASH_EMPTY, "kind": "preserved"}
     ]);
-    write_manifest(&dir, &manifest_json(GLOSSARY, artefacts));
+    write_manifest(
+        &dir,
+        &manifest_json_with_legacy_records(GLOSSARY, artefacts),
+    );
     write_glossary(&dir, GLOSSARY);
     std::fs::write(dir.join("matching.md"), b"").unwrap();
     std::fs::write(dir.join("changed.md"), b"different content").unwrap();
@@ -657,7 +568,7 @@ fn status_read_only_snapshot() {
 #[test]
 fn status_compatibility_object_shape() {
     let dir = unique_dir("compatibility");
-    write_manifest(&dir, &manifest_json(GLOSSARY, serde_json::json!([])));
+    write_manifest(&dir, &manifest_json(GLOSSARY));
     write_glossary(&dir, GLOSSARY);
     let (code, envelope, _) = run_json(&dir);
     assert_eq!(code, Some(0));
@@ -672,9 +583,38 @@ fn status_compatibility_object_shape() {
 }
 
 #[test]
+fn status_envelope_key_set_is_exact() {
+    let dir = unique_dir("key-set");
+    write_manifest(&dir, &manifest_json(GLOSSARY));
+    write_glossary(&dir, GLOSSARY);
+    let (code, envelope, _) = run_json(&dir);
+    assert_eq!(code, Some(0));
+    let keys: Vec<&str> = envelope
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "command",
+            "compatibility",
+            "exit_category",
+            "findings",
+            "outcome",
+            "project_root",
+            "schema_version"
+        ],
+        "no artefacts or generation key on status"
+    );
+    cleanup(&dir);
+}
+
+#[test]
 fn status_human_output_conveys_the_report() {
     let dir = unique_dir("human");
-    write_manifest(&dir, &manifest_json(GLOSSARY, serde_json::json!([])));
+    write_manifest(&dir, &manifest_json(GLOSSARY));
     write_glossary(&dir, "## Term\n\n### Definition\n\nDifferent.\n");
     let (code, human) = run_human(&dir);
     assert_eq!(code, Some(0));

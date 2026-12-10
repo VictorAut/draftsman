@@ -1,8 +1,8 @@
 //! The `generate` command body (architecture §11.8, §11.5, §16.4): the
 //! regular-file checks, the manifest ladder with the precondition gates, the
 //! glossary validation, and the manifest generation-record refresh, with the
-//! findings assembled into the Appendix B envelope. The run produces no
-//! artefacts and writes no file other than the manifest.
+//! findings assembled into the Appendix B envelope. The run writes no file
+//! other than the manifest.
 
 use std::path::Path;
 
@@ -303,22 +303,21 @@ fn body_with_assessment(
         );
     }
 
-    // §11.8 step 6: no artefacts; the generation record carries the
-    // contract version only.
+    // §11.8 step 6: the generation record carries the contract version
+    // only; no other file is written.
     Envelope::success(
         "generate",
         Some(root.to_string_lossy().into_owned()),
         findings,
     )
-    .with_artefacts(Vec::new())
     .with_generation(Generation::new(
         draftsman_core::manifest::CORE_CONTRACT_VERSION as u64,
     ))
 }
 
 /// The precondition-gate envelope (§11.5 edge 3): an `invocation_failure`
-/// carrying the error-severity manifest finding; `artefacts` is empty and
-/// `generation` carries the generator version only.
+/// carrying the error-severity manifest finding; `generation` carries the
+/// generator version only.
 fn gate_envelope(root: &Path, code: &str, message: String) -> Envelope {
     failure_envelope(
         "generate",
@@ -381,7 +380,6 @@ mod tests {
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": 1,
             "glossary_hash": draftsman_core::manifest::sha256_hex(GLOSSARY.as_bytes()),
-            "artefacts": [],
         });
         fs::write(dir.join(".draftsman/manifest.json"), manifest.to_string()).unwrap();
         dir
@@ -406,10 +404,9 @@ mod tests {
         assert_eq!(run.envelope.findings()[0].code(), "NOT_INITIALISED");
         assert_eq!(run.envelope.findings()[0].severity(), "info");
         assert_eq!(run.envelope.project_root(), fixture.to_str());
-        // The aborting failure carries empty artefacts and the generation
-        // object with the generator version only.
+        // The aborting failure carries the generation object with the
+        // generator version only.
         let value = serde_json::to_value(&run.envelope).unwrap();
-        assert_eq!(value["artefacts"], serde_json::json!([]));
         assert_eq!(value["generation"]["generator_version"], 6);
         cleanup(&fixture);
     }
@@ -424,7 +421,6 @@ mod tests {
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": 1,
             "glossary_hash": draftsman_core::manifest::sha256_hex(GLOSSARY.as_bytes()),
-            "artefacts": [],
         });
         fs::write(
             fixture.join(".draftsman/manifest.json"),
@@ -452,7 +448,6 @@ mod tests {
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": 7,
             "glossary_hash": draftsman_core::manifest::sha256_hex(GLOSSARY.as_bytes()),
-            "artefacts": [],
         });
         fs::write(
             fixture.join(".draftsman/manifest.json"),
@@ -585,9 +580,9 @@ mod tests {
             "## Term\n\n### Definition\n\nT.\n\n### Aliases\n\n- Term\n",
         )
         .unwrap();
-        let artefact = fixture.join("preserved/artefact.txt");
+        let preserved_file = fixture.join("preserved/artefact.txt");
         fs::create_dir_all(fixture.join("preserved")).unwrap();
-        fs::write(&artefact, b"existing content").unwrap();
+        fs::write(&preserved_file, b"existing content").unwrap();
         let before = fs::read(fixture.join(".draftsman/manifest.json")).unwrap();
         let run = run_with(&fixture);
         assert_eq!(
@@ -604,12 +599,12 @@ mod tests {
             fs::read(fixture.join(".draftsman/manifest.json")).unwrap(),
             before
         );
-        assert_eq!(fs::read(&artefact).unwrap(), b"existing content");
+        assert_eq!(fs::read(&preserved_file).unwrap(), b"existing content");
         cleanup(&fixture);
     }
 
     #[test]
-    fn success_refreshes_the_generation_record_with_no_artefacts() {
+    fn success_refreshes_the_generation_record() {
         let fixture = fixture("generate-success");
         // Age the recorded generation record so the refresh is observable.
         let manifest = json!({
@@ -617,7 +612,6 @@ mod tests {
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": 1,
             "glossary_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-            "artefacts": [],
         });
         fs::write(
             fixture.join(".draftsman/manifest.json"),
@@ -628,7 +622,6 @@ mod tests {
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
         let value = serde_json::to_value(&run.envelope).unwrap();
-        assert_eq!(value["artefacts"], serde_json::json!([]));
         assert_eq!(value["generation"]["generator_version"], 6);
         assert!(run.envelope.findings().is_empty());
         let written: serde_json::Value =
@@ -639,7 +632,6 @@ mod tests {
             written["glossary_hash"],
             draftsman_core::manifest::sha256_hex(GLOSSARY.as_bytes())
         );
-        assert_eq!(written["artefacts"], serde_json::json!([]));
         cleanup(&fixture);
     }
 
@@ -654,7 +646,6 @@ mod tests {
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": 1,
             "glossary_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-            "artefacts": [],
         });
         fs::write(
             fixture.join(".draftsman/manifest.json"),

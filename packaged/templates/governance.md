@@ -136,12 +136,12 @@ A full reset discards project governance: remove Draftsman's project artefacts w
 Removing Draftsman from a project is a conversational, agent-led workflow, and every destructive step requires explicit user approval, in this order:
 
 1. The canonical files' disposition. `glossary.md` and `governance.md` are user-owned; delete them only with explicit per-file approval, and let the user keep them.
-2. Manifest-tracked artefacts from earlier versions. They are no longer generated or maintained. Verify their content against the manifest records with `status`, then take one batch approval covering the files whose content still matches their records. Report changed files and decide them per file. When `status` cannot report health (a newer-schema manifest), treat every recorded file as unverified and keep per-file approval. The core never recreates or rewrites these files.
+2. Records from earlier versions. An `artefacts` value in the manifest is unknown data: the core never reads, creates, changes or removes the files it names, and `status` does not report them. Identify candidate files by location and naming convention, and decide them per file with explicit approval. The core never recreates or rewrites these files.
 3. The platform's project rule file, at its conventional path — the one path seeding writes. Removal names it and deletes it only with your explicit approval.
 4. Before removing the manifest, inventory `.draftsman/` and `.draftsman-staging/`, and name any unrecognised contents in the approval request; they are deleted only with approval of those contents.
 5. The manifest is removed last. The `.draftsman/` directory is removed only when it is empty afterwards; if the user kept a canonical file, the directory remains holding it.
 
-If the manifest is missing or invalid, removal proceeds through the recovery inventory with per-step approval before any deletion. An interrupted removal must be resumed before further `generate` runs: until the manifest is removed, `generate` preserves the records but never recreates the files, so a file the user approved for deletion stays deleted. Removal's health-verification step requires the core; when the core cannot run, stop with an explanation. After removal the project is uninitialised. Removal never touches user-authored files outside the canonical set.
+If the manifest is missing or invalid, removal proceeds through the recovery inventory with per-step approval before any deletion. An interrupted removal must be resumed before further `generate` runs: until the manifest is removed, `generate` preserves the records but never recreates the files, so a file the user approved for deletion stays deleted. Removal does not require the core. After removal the project is uninitialised. Removal never touches user-authored files outside the canonical set.
 
 ### Recovery Workflow
 

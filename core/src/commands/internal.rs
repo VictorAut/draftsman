@@ -72,7 +72,6 @@ mod tests {
         );
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert!(value["compatibility"].is_object());
-        assert!(value.get("artefacts").is_none());
         assert!(value.get("generation").is_none());
     }
 }

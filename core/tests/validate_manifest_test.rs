@@ -64,8 +64,7 @@ fn valid_manifest(generator_version: i64) -> String {
         "schema_version": 1,
         "initialised": {"state": true, "glossary_schema_version": 1},
         "generator_version": generator_version,
-        "glossary_hash": HASH_EMPTY,
-        "artefacts": []
+        "glossary_hash": HASH_EMPTY
     })
     .to_string()
 }
@@ -89,6 +88,26 @@ fn validate_valid_manifest_no_manifest_findings() {
     assert_eq!(envelope["exit_category"], "success");
     assert!(envelope["findings"].as_array().unwrap().is_empty());
     cleanup(&dir);
+}
+
+#[test]
+fn validate_legacy_artefacts_value_is_tolerated() {
+    // A legacy `artefacts` value, array or not, is unknown data: the
+    // manifest is valid and validate reports no manifest finding.
+    for records in [
+        serde_json::json!([{"path": "a.md", "expected_hash": HASH_EMPTY, "kind": "preserved"}]),
+        serde_json::json!("not an array"),
+    ] {
+        let dir = unique_dir("legacy-artefacts");
+        let mut manifest = serde_json::from_str::<Value>(&valid_manifest(1)).unwrap();
+        manifest["artefacts"] = records;
+        write_manifest(&dir, &manifest.to_string());
+        write_glossary(&dir, GLOSSARY);
+        let (code, envelope, _) = run_json(&dir);
+        assert_eq!(code, Some(0));
+        assert!(envelope["findings"].as_array().unwrap().is_empty());
+        cleanup(&dir);
+    }
 }
 
 // --- §11.7: manifest problems are warnings; the glossary is still validated ---

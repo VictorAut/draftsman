@@ -365,8 +365,7 @@ mod tests {
             "schema_version": 1,
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": 1,
-            "glossary_hash": HASH_A,
-            "artefacts": []
+            "glossary_hash": HASH_A
         })
         .to_string()
     }
@@ -430,8 +429,7 @@ mod tests {
             "schema_version": 2,
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": 1,
-            "glossary_hash": HASH_A,
-            "artefacts": []
+            "glossary_hash": HASH_A
         })
         .to_string();
         write_file(&fixture.join(MANIFEST_RELATIVE), manifest.as_bytes());
@@ -478,8 +476,7 @@ mod tests {
             "schema_version": 0,
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": 1,
-            "glossary_hash": HASH_A,
-            "artefacts": []
+            "glossary_hash": HASH_A
         })
         .to_string();
         write_file(&fixture.join(MANIFEST_RELATIVE), manifest.as_bytes());

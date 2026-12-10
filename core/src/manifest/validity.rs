@@ -14,11 +14,9 @@ use crate::manifest::model::{ManifestProblem, is_hash_string, is_integer};
 ///
 /// Rule 1: `schema_version` an integer; `initialised` an object with
 /// `state` literally `true` and an integer `glossary_schema_version`;
-/// `generator_version` an integer; `glossary_hash` well-formed; `artefacts`
-/// an array whose records each carry a string `path`, a well-formed
-/// `expected_hash` and a string `kind`. Every record is preserved as an
-/// unknown kind: the core supports no kind in v1, so no record-level shape
-/// rule applies beyond presence. All problems are collected and reported.
+/// `generator_version` an integer; `glossary_hash` well-formed. Every other
+/// field, including a legacy `artefacts` value of any shape, is unknown
+/// data and is tolerated. All problems are collected and reported.
 pub fn validate_v1(value: &Value) -> Result<(), Vec<ManifestProblem>> {
     let mut problems = Vec::new();
     if !value.is_object() {
@@ -77,47 +75,6 @@ pub fn validate_v1(value: &Value) -> Result<(), Vec<ManifestProblem>> {
         ));
     }
 
-    let artefacts = value.get("artefacts");
-    let records: Vec<&Value> = match artefacts {
-        Some(records) if records.is_array() => {
-            records.as_array().expect("checked").iter().collect()
-        }
-        _ => {
-            problems.push(ManifestProblem::new(
-                "artefacts",
-                "must be an array".to_string(),
-            ));
-            Vec::new()
-        }
-    };
-    for (index, record) in records.iter().enumerate() {
-        let name = format!("artefacts[{index}]");
-        let Some(record) = record.as_object() else {
-            problems.push(ManifestProblem::new(name, "must be an object".to_string()));
-            continue;
-        };
-        if !record.get("path").is_some_and(|v| v.is_string()) {
-            problems.push(ManifestProblem::new(
-                format!("{name}.path"),
-                "must be a string".to_string(),
-            ));
-        }
-        if !record.get("expected_hash").is_some_and(is_hash_string) {
-            problems.push(ManifestProblem::new(
-                format!("{name}.expected_hash"),
-                "must be 64 lowercase hexadecimal characters".to_string(),
-            ));
-        }
-        if record.get("kind").and_then(|v| v.as_str()).is_none() {
-            problems.push(ManifestProblem::new(
-                format!("{name}.kind"),
-                "must be a string".to_string(),
-            ));
-        }
-        // Every kind value is tolerated as unknown (§12.2); the record is
-        // preserved and never touched by the core.
-    }
-
     if problems.is_empty() {
         Ok(())
     } else {
@@ -144,15 +101,13 @@ mod tests {
     use serde_json::json;
 
     const HASH_A: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-    const HASH_B: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
     fn valid_manifest() -> Value {
         json!({
             "schema_version": 1,
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": 1,
-            "glossary_hash": HASH_A,
-            "artefacts": []
+            "glossary_hash": HASH_A
         })
     }
 
@@ -295,81 +250,35 @@ mod tests {
             let mut value = valid_manifest();
             set(&mut value, "glossary_hash", json!(hash));
             assert_single_problem(&value, "glossary_hash");
-
-            let mut value = valid_manifest();
-            set(
-                &mut value,
-                "artefacts",
-                json!([{"path": "a.md", "expected_hash": hash, "kind": "future-kind"}]),
-            );
-            assert_single_problem(&value, "artefacts[0].expected_hash");
         }
     }
 
     #[test]
-    fn rule1_missing_artefacts_field_invalid() {
-        let mut value = valid_manifest();
-        value.as_object_mut().unwrap().remove("artefacts");
-        assert_single_problem(&value, "artefacts");
-    }
-
-    #[test]
-    fn rule1_empty_artefacts_array_valid() {
-        assert_eq!(validate_v1(&valid_manifest()), Ok(()));
-    }
-
-    #[test]
-    fn rule1_record_missing_path_invalid() {
+    fn a_legacy_artefacts_array_is_tolerated_as_unknown_data() {
         let mut value = valid_manifest();
         set(
             &mut value,
             "artefacts",
-            json!([{"expected_hash": HASH_B, "kind": "future-kind"}]),
-        );
-        assert_single_problem(&value, "artefacts[0].path");
-    }
-
-    #[test]
-    fn rule1_record_missing_expected_hash_invalid() {
-        let mut value = valid_manifest();
-        set(
-            &mut value,
-            "artefacts",
-            json!([{"path": "a.md", "kind": "future-kind"}]),
-        );
-        assert_single_problem(&value, "artefacts[0].expected_hash");
-    }
-
-    #[test]
-    fn rule1_record_missing_kind_invalid() {
-        let mut value = valid_manifest();
-        set(
-            &mut value,
-            "artefacts",
-            json!([{"path": "a.md", "expected_hash": HASH_B}]),
-        );
-        assert_single_problem(&value, "artefacts[0].kind");
-    }
-
-    #[test]
-    fn rule1_record_path_empty_string_is_present() {
-        // An empty string `path` is present, hence shape-valid (§12.2 rule 1
-        // requires the field's presence); `status` reports it as a
-        // non-regular target at the project root.
-        let mut value = valid_manifest();
-        set(
-            &mut value,
-            "artefacts",
-            json!([{"path": "", "expected_hash": HASH_B, "kind": "future-kind"}]),
+            json!([
+                {"path": "rules/Rule.md", "expected_hash": HASH_A, "kind": "preserved"},
+                {"path": "odd.json", "expected_hash": HASH_A, "kind": "future-kind", "extra": [1, 2]}
+            ]),
         );
         assert_eq!(validate_v1(&value), Ok(()));
     }
 
     #[test]
-    fn rule1_non_object_record_invalid() {
-        let mut value = valid_manifest();
-        set(&mut value, "artefacts", json!(["not-a-record"]));
-        assert_single_problem(&value, "artefacts[0]");
+    fn a_non_array_artefacts_value_is_tolerated_as_unknown_data() {
+        for replacement in [
+            json!(null),
+            json!("text"),
+            json!(42),
+            json!({"path": "a.md"}),
+        ] {
+            let mut value = valid_manifest();
+            set(&mut value, "artefacts", replacement);
+            assert_eq!(validate_v1(&value), Ok(()));
+        }
     }
 
     #[test]

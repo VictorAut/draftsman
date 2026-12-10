@@ -57,15 +57,6 @@ pub struct InitialisedRecord {
     pub glossary_schema_version: i64,
 }
 
-/// One `artefacts[]` record (§12.2). Unknown kinds are tolerated and never
-/// touched by the core; extra record fields are tolerated.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ArtefactRecord {
-    pub path: String,
-    pub expected_hash: String,
-    pub kind: String,
-}
-
 /// The typed view of a shape-valid manifest (§12.2). Extracted only after
 /// the recorded schema version's shape validator has accepted the value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,7 +65,6 @@ pub struct ValidManifest {
     pub initialised: InitialisedRecord,
     pub generator_version: i64,
     pub glossary_hash: String,
-    pub artefacts: Vec<ArtefactRecord>,
 }
 
 impl ValidManifest {
@@ -119,48 +109,6 @@ impl ValidManifest {
                 )
             })?
             .to_string();
-        let artefacts_value = value
-            .get("artefacts")
-            .filter(|v| v.is_array())
-            .ok_or_else(|| problems("artefacts", "must be an array".to_string()))?;
-        let mut artefacts = Vec::new();
-        for (index, record) in artefacts_value
-            .as_array()
-            .expect("checked")
-            .iter()
-            .enumerate()
-        {
-            let name = format!("artefacts[{index}]");
-            let record = record
-                .as_object()
-                .ok_or_else(|| problems(&name, "must be an object".to_string()))?;
-            let path = record
-                .get("path")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| problems(&format!("{name}.path"), "must be a string".to_string()))?
-                .to_string();
-            let expected_hash = record
-                .get("expected_hash")
-                .filter(|v| is_hash_string(v))
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| {
-                    problems(
-                        &format!("{name}.expected_hash"),
-                        "must be 64 lowercase hexadecimal characters".to_string(),
-                    )
-                })?
-                .to_string();
-            let kind = record
-                .get("kind")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| problems(&format!("{name}.kind"), "must be a string".to_string()))?
-                .to_string();
-            artefacts.push(ArtefactRecord {
-                path,
-                expected_hash,
-                kind,
-            });
-        }
         Ok(ValidManifest {
             schema_version,
             initialised: InitialisedRecord {
@@ -168,7 +116,6 @@ impl ValidManifest {
             },
             generator_version,
             glossary_hash,
-            artefacts,
         })
     }
 }
@@ -179,17 +126,15 @@ mod tests {
     use serde_json::json;
 
     const HASH_A: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-    const HASH_B: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
     fn minimal_manifest() -> Value {
-        // The manifest written at initialisation (§12.2): no unknown
-        // fields, an empty artefact list.
+        // The manifest written at initialisation (§12.2): the four
+        // normative fields, no unknown fields.
         json!({
             "schema_version": 1,
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": 1,
-            "glossary_hash": HASH_A,
-            "artefacts": []
+            "glossary_hash": HASH_A
         })
     }
 
@@ -200,7 +145,6 @@ mod tests {
         assert_eq!(view.initialised.glossary_schema_version, 1);
         assert_eq!(view.generator_version, 1);
         assert_eq!(view.glossary_hash, HASH_A);
-        assert!(view.artefacts.is_empty());
     }
 
     #[test]
@@ -210,16 +154,11 @@ mod tests {
             "initialised": {"state": true, "glossary_schema_version": 2},
             "generator_version": 1,
             "glossary_hash": HASH_A,
-            "future_section": {"styles_path": "preserved"},
-            "artefacts": [
-                {"path": "rules/Rule.md", "expected_hash": HASH_B, "kind": "future-kind"}
-            ]
+            "future_section": {"styles_path": "preserved"}
         });
         let view = ValidManifest::from_value(&value).expect("valid shape");
-        assert_eq!(view.artefacts.len(), 1);
-        assert_eq!(view.artefacts[0].path, "rules/Rule.md");
-        assert_eq!(view.artefacts[0].expected_hash, HASH_B);
-        assert_eq!(view.artefacts[0].kind, "future-kind");
+        assert_eq!(view.generator_version, 1);
+        assert_eq!(view.glossary_hash, HASH_A);
     }
 
     #[test]
@@ -230,9 +169,9 @@ mod tests {
             json!("text"),
             json!({"schema_version": "1"}),
             json!({"schema_version": 1, "initialised": null}),
-            json!({"schema_version": 1, "initialised": {}, "generator_version": 1, "glossary_hash": HASH_A, "artefacts": [1, 2]}),
-            json!({"schema_version": 1, "initialised": {"state": true}, "generator_version": 1, "glossary_hash": HASH_A, "artefacts": [{"path": "a", "expected_hash": HASH_A}]}),
-            json!({"schema_version": 1, "initialised": {"state": true, "glossary_schema_version": 1}, "generator_version": 1, "glossary_hash": HASH_A, "future_section": null, "artefacts": []}),
+            json!({"schema_version": 1, "initialised": {}, "generator_version": 1, "glossary_hash": HASH_A}),
+            json!({"schema_version": 1, "initialised": {"state": true}, "generator_version": 1, "glossary_hash": HASH_A}),
+            json!({"schema_version": 1, "initialised": {"state": true, "glossary_schema_version": 1}, "generator_version": 1, "glossary_hash": HASH_A, "future_section": null}),
         ] {
             let _ = ValidManifest::from_value(&value);
         }

@@ -95,8 +95,7 @@ fn valid_manifest_json() -> String {
         "schema_version": 1,
         "initialised": {"state": true, "glossary_schema_version": 1},
         "generator_version": 1,
-        "glossary_hash": HASH_A,
-        "artefacts": []
+        "glossary_hash": HASH_A
     })
     .to_string()
 }
@@ -122,9 +121,8 @@ fn init_happy_path_writes_canonical_files_and_manifest() {
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["exit_category"], "success");
     assert_eq!(envelope["findings"], serde_json::json!([]));
-    // Presence table: compatibility present, artefacts and generation absent.
+    // Presence table: compatibility present, generation absent.
     assert!(envelope["compatibility"].is_object());
-    assert!(envelope.get("artefacts").is_none());
     assert!(envelope.get("generation").is_none());
     // The written files are exactly the staged inputs.
     assert_eq!(
@@ -149,19 +147,19 @@ fn init_manifest_content_exact() {
     let (_, envelope) = run_init(&fixture, &glossary, &governance, &[]);
     assert_eq!(envelope["outcome"], "success");
     let manifest = std::fs::read_to_string(fixture.join(MANIFEST_RELATIVE)).unwrap();
-    // Exactly the five normative fields (§12.2), pretty JSON with one
+    // Exactly the four normative fields (§12.2), pretty JSON with one
     // trailing LF, deterministic bytes.
     let expected = serde_json::json!({
         "schema_version": 1,
         "initialised": {"state": true, "glossary_schema_version": 1},
         "generator_version": 6,
-        "glossary_hash": sha256_hex(GLOSSARY),
-        "artefacts": []
+        "glossary_hash": sha256_hex(GLOSSARY)
     });
     let expected_text = serde_json::to_string_pretty(&expected).unwrap() + "\n";
     assert_eq!(manifest, expected_text);
     let value: Value = serde_json::from_str(&manifest).unwrap();
-    assert!(value.as_object().unwrap().len() == 5, "{value}");
+    assert!(value.as_object().unwrap().len() == 4, "{value}");
+    assert!(value.get("artefacts").is_none());
     cleanup(&fixture);
 }
 
@@ -221,8 +219,7 @@ fn init_refuses_newer_schema_manifest_as_initialised() {
         "schema_version": 2,
         "initialised": {"state": true, "glossary_schema_version": 1},
         "generator_version": 1,
-        "glossary_hash": HASH_A,
-        "artefacts": []
+        "glossary_hash": HASH_A
     })
     .to_string();
     write_file(&fixture.join(MANIFEST_RELATIVE), manifest.as_bytes());

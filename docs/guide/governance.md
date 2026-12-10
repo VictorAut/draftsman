@@ -38,7 +38,7 @@ Substantive changes require your explicit approval: adding a concept, changing a
 
 Every edit follows the same protocol: the approved edit is written, validated immediately, and on success generation runs so the manifest's generation record is current. If validation fails with glossary findings, the edit is reverted and the failure is reported; the generation record is never claimed current after a failed edit. Several approved edits from one interaction may share a single validate-and-generate cycle.
 
-One formatting consequence is worth knowing in advance: reformatting the glossary without changing any content, for example an editor that rewrites line endings, still changes the recorded hash, so the staleness signal fires again and settles after one regeneration run. Files named by preserved records are user files and are not rewritten; `status` reports whether each still matches, differs from, or is missing relative to its record. It is described in [the limitations catalogue](limitations.md#6-formatting-only-glossary-changes-re-fire-staleness).
+One formatting consequence is worth knowing in advance: reformatting the glossary without changing any content, for example an editor that rewrites line endings, still changes the recorded hash, so the staleness signal fires again and settles after one regeneration run. Files named by records from earlier versions are ordinary user files; the core does not read, rewrite or report them. It is described in [the limitations catalogue](limitations.md#6-formatting-only-glossary-changes-re-fire-staleness).
 
 ## Work in Nested Workspaces
 
@@ -70,7 +70,7 @@ An untouched project whose manifest schema is older than the core's supported ve
 Removal is a conversational, agent-led workflow; there is no CLI command for it. Every destructive step requires your explicit approval:
 
 - Your canonical files are deleted only with explicit per-file approval, and you may keep them.
-- Files named by preserved records are verified against the manifest before removal; changed files are reported and disposed of only per file.
+- Files named by records from earlier versions are not interpreted by the core; dispose of them as ordinary user files, only with your explicit approval.
 - The platform rule file is removed from its conventional path (`.claude/rules/draftsman.md` or `.opencode/rules/draftsman.md`).
 - The manifest is removed last, and the `.draftsman/` directory is removed only when it is empty.
 

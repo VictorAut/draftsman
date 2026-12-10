@@ -47,7 +47,7 @@ pub enum Resolution {
     /// A component of the recorded path does not exist, so the recorded
     /// path cannot exist (final component missing, or a missing or dangling
     /// intermediate component means everything below is absent). Not an
-    /// error: observation commands report such artefacts as `missing`.
+    /// error: observation commands report such recorded paths as absent.
     Nonexistent,
 }
 

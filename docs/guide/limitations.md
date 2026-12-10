@@ -51,7 +51,7 @@ The recorded glossary hash covers bytes. A formatting-only edit, such as changin
 
 What you may observe: after reformatting `.draftsman/glossary.md` in an editor that changes line endings, the `status` command reports the inputs as changed, and the staleness signal settles after one regeneration run.
 
-What to do: run the normal maintenance flow and the signal settles. Files named by preserved records are user files and are not rewritten; `status` reports their state against the recorded hash.
+What to do: run the normal maintenance flow and the signal settles.
 
 ## 7. Nested Workspaces Do Not Inherit Governance
 
@@ -85,11 +85,11 @@ What to do: follow the recovery routing the report points to: restore the manife
 
 ## 11. Records From Earlier Versions Are Inert
 
-Draftsman v1 generates no files. A manifest written by an earlier version may still carry artefact records and a recorded validator configuration. Those records are preserved verbatim as unknown kinds, and the core never touches them or the files they name.
+Draftsman v1 generates no files. A manifest written by an earlier version may still carry an `artefacts` value and a recorded validator configuration. The `artefacts` value is unknown data: preserved exactly as written when `generate` refreshes the generation record, whatever its JSON shape, and never interpreted.
 
-What you may observe: `status` lists each preserved record with `action: none` and its cheap health (`match`, `changed`, `missing`, or `non-regular`). A changed or missing file is a report, not a conflict; the core never repairs, recreates or removes it. Duplicate preserved records simply produce duplicate entries.
+What you may observe: nothing from those records. `status` does not read them, list them or report their files' health, and the core never reads, creates, changes or removes the files they name. Duplicate or malformed records change nothing; they are simply carried along as JSON.
 
-What to do: treat the files as ordinary user files. Keep, edit or delete them as you wish; `status` continues to report their state against the recorded hash. The observation is bound to the project root lexically, so a crafted recorded path can alias a file outside the project for this read-only check. To stop the records being reported, use the user-directed recovery workflow to remove the manifest and re-initialise; the core offers no record-dropping operation.
+What to do: treat the files as ordinary user files. Keep, edit or delete them as you wish; no Draftsman command inspects them. To stop the records being carried in the manifest, use the user-directed recovery workflow to remove the manifest and re-initialise; the core offers no record-dropping operation.
 
 ## 12. Platform Facts Are Delivered Through the Rule File
 

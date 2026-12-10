@@ -134,12 +134,10 @@ pub(crate) fn failure_envelope(
     let root_text = root.map(|p| p.to_string_lossy().into_owned());
     let envelope = Envelope::failure(command, root_text, exit_category, findings);
     match command {
-        "generate" => envelope
-            .with_artefacts(Vec::new())
-            .with_generation(Generation::new(crate::contract::CORE_CONTRACT_VERSION)),
-        "status" => envelope
-            .with_artefacts(Vec::new())
-            .with_compatibility(compatibility()),
+        "generate" => {
+            envelope.with_generation(Generation::new(crate::contract::CORE_CONTRACT_VERSION))
+        }
+        "status" => envelope.with_compatibility(compatibility()),
         "init" => envelope.with_compatibility(compatibility()),
         _ => envelope,
     }

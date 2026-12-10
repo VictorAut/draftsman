@@ -1,22 +1,20 @@
 //! The `status` command body (architecture §11.9, §11.5): strictly
 //! read-only observation of the initialisation state, the manifest
-//! assessment, the canonical files, project-level staleness and the
-//! per-artefact cheap health. After the prelude, `status` never fails on a
-//! finding-driven outcome (§11.5 pinned edge 10): findings of every
-//! severity are reported and the exit category stays `success`.
+//! assessment, the canonical files and project-level staleness. After the
+//! prelude, `status` never fails on a finding-driven outcome (§11.5 pinned
+//! edge 10): findings of every severity are reported and the exit category
+//! stays `success`.
 
 use std::path::Path;
 
-use draftsman_core::manifest::{
-    Assessment, ManifestState, SUPPORTED_SCHEMA_VERSION, canonical_recorded_form, sha256_hex,
-};
+use draftsman_core::manifest::{Assessment, ManifestState, SUPPORTED_SCHEMA_VERSION, sha256_hex};
 
 use crate::commands::codes;
 use crate::commands::{
     Context, ManifestProbe, Run, compatibility, human, non_regular_canonical_path_finding,
     non_regular_manifest_finding, not_initialised_finding, prelude, unreadable_manifest_finding,
 };
-use crate::envelope::{ArtefactEntry, Envelope, Finding, domain, severity};
+use crate::envelope::{Envelope, Finding, domain, severity};
 
 pub fn run(raw_root: &std::ffi::OsStr) -> Run {
     let context = match prelude("status", raw_root) {
@@ -188,18 +186,15 @@ pub(crate) fn compose_report(root: &Path, assessment: &Assessment) -> Envelope {
         }
     }
 
-    // Step 7: per-artefact cheap health, in record order.
-    let mut artefacts = Vec::new();
-    if let Some(document) = document {
-        artefact_health(root, document, &mut findings, &mut artefacts);
-    }
+    // Step 7: a legacy `artefacts` array in the manifest is unknown data.
+    // It contributes no findings, no entries and no observation: the
+    // parsed document does not model it, so nothing here reads it.
 
     let mut envelope = Envelope::success(
         "status",
         Some(root.to_string_lossy().into_owned()),
         findings,
-    )
-    .with_artefacts(artefacts);
+    );
     envelope = envelope.with_compatibility(compatibility());
     envelope
 }
@@ -238,106 +233,19 @@ fn canonical_file_unreadable_finding(path: &Path) -> Finding {
     )
 }
 
-/// The per-artefact health loop (§11.9): every record is treated as an
-/// unknown kind — the core supports no artefact kind in v1 — so no
-/// uniqueness, containment or exclusion check applies. Each record's cheap
-/// health is observed directly, bounded to the project root. Entries always
-/// carry `action: none` and the canonical recorded form as their path.
-fn artefact_health(
-    root: &Path,
-    document: &draftsman_core::manifest::model::ValidManifest,
-    findings: &mut Vec<Finding>,
-    artefacts: &mut Vec<ArtefactEntry>,
-) {
-    for record in &document.artefacts {
-        let entry_path = canonical_recorded_form(&record.path);
-
-        // Observation is bounded to the project root lexically: a recorded
-        // form whose canonical form climbs above the root with leading `..`
-        // segments is never observed — it takes the walk-error-class
-        // filesystem finding instead of an out-of-root observation.
-        if entry_path.split('/').next() == Some("..") {
-            findings.push(Finding::new(
-                domain::FILESYSTEM,
-                severity::ERROR,
-                codes::RECORDED_PATH_WALK_ERROR,
-                format!(
-                    "the recorded artefact path cannot be resolved within the project root: {}",
-                    record.path
-                ),
-            ));
-            continue;
-        }
-
-        // Recorded paths are root-relative by contract, so a leading `/` is
-        // neutralised: joining the raw string would let an absolute
-        // recorded path replace the base and observe a file outside the
-        // project root.
-        let physical = root.join(record.path.trim_start_matches('/'));
-
-        // Cheap health with lstat semantics: a non-regular target is
-        // reported with the additive state and a warning finding (edge 8);
-        // a regular file is read and hash-compared.
-        match std::fs::symlink_metadata(&physical) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                artefacts.push(ArtefactEntry::new(entry_path, "none", "missing"));
-            }
-            Err(_) => {
-                findings.push(Finding::new(
-                    domain::FILESYSTEM,
-                    severity::ERROR,
-                    codes::ARTEFACT_UNREADABLE,
-                    format!("the artefact path cannot be accessed: {}", record.path),
-                ));
-            }
-            Ok(metadata) if !metadata.is_file() => {
-                artefacts.push(ArtefactEntry::new(entry_path, "none", "non-regular"));
-                findings.push(Finding::new(
-                    domain::ARTEFACT,
-                    severity::WARNING,
-                    codes::NON_REGULAR_ARTEFACT,
-                    format!(
-                        "the file at the recorded artefact path is not a regular file (a directory or symbolic link): {}",
-                        record.path
-                    ),
-                ));
-            }
-            Ok(_) => match std::fs::read(&physical) {
-                Err(_) => {
-                    findings.push(Finding::new(
-                        domain::FILESYSTEM,
-                        severity::ERROR,
-                        codes::ARTEFACT_UNREADABLE,
-                        format!("the artefact cannot be read: {}", record.path),
-                    ));
-                }
-                Ok(bytes) => {
-                    let state = if sha256_hex(&bytes) == record.expected_hash {
-                        "match"
-                    } else {
-                        "changed"
-                    };
-                    artefacts.push(ArtefactEntry::new(entry_path, "none", state));
-                }
-            },
-        }
-    }
-}
-
 fn success_envelope(root: &Path, findings: Vec<Finding>) -> Envelope {
     Envelope::success(
         "status",
         Some(root.to_string_lossy().into_owned()),
         findings,
     )
-    .with_artefacts(Vec::new())
     .with_compatibility(compatibility())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::tests::unique_dir;
+    use crate::commands::tests::{cleanup, unique_dir};
     use draftsman_core::manifest::assess;
     use serde_json::json;
     use std::fs;
@@ -357,14 +265,14 @@ mod tests {
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": generator_version,
             "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-            "artefacts": []
         })
         .to_string()
     }
 
-    /// A valid v1 manifest with the given preserved artefact records, whose
-    /// recorded glossary hash matches [`GLOSSARY`].
-    fn manifest_with_records(records: serde_json::Value) -> String {
+    /// A valid v1 manifest carrying the given legacy `artefacts` value,
+    /// whose recorded glossary hash matches [`GLOSSARY`]. The value is
+    /// unknown data to this core.
+    fn manifest_with_legacy_records(records: serde_json::Value) -> String {
         json!({
             "schema_version": 1,
             "initialised": {"state": true, "glossary_schema_version": 1},
@@ -421,16 +329,16 @@ mod tests {
     }
 
     #[test]
-    fn status_envelope_carries_compatibility_and_artefacts() {
+    fn status_envelope_carries_compatibility_and_no_generation() {
         let fixture = unique_dir("status-shape");
         let run = run(fixture.as_os_str());
         let value = serde_json::to_value(&run.envelope).unwrap();
-        assert_eq!(value["artefacts"], json!([]));
         assert_eq!(value["compatibility"]["compatible"], true);
         assert_eq!(value["compatibility"]["manifest_schema_version"], 1);
         assert!(value.get("generation").is_none());
-        // No additive `initialised` field: initialisation is
-        // finding-driven.
+        // No artefact key, and no additive `initialised` field:
+        // initialisation is finding-driven.
+        assert!(value.get("artefacts").is_none());
         assert!(value.get("initialised").is_none());
     }
 
@@ -453,7 +361,7 @@ mod tests {
     }
 
     #[test]
-    fn a_valid_manifest_reports_no_manifest_findings_and_empty_health() {
+    fn a_valid_manifest_reports_no_manifest_findings() {
         let fixture = unique_dir("status-valid");
         write_manifest(&fixture, &valid_manifest_json(6));
         write_standard_glossary(&fixture);
@@ -463,7 +371,6 @@ mod tests {
             run.envelope.findings().is_empty(),
             "no staleness: the glossary matches the recorded hash"
         );
-        assert_eq!(run.envelope.artefacts().unwrap().len(), 0);
     }
 
     #[test]
@@ -480,7 +387,7 @@ mod tests {
     // --- Suppression on invalid manifests ---
 
     #[test]
-    fn a_shape_invalid_manifest_suppresses_health_and_record_findings() {
+    fn a_shape_invalid_manifest_suppresses_the_report() {
         let fixture = unique_dir("status-shape-invalid");
         write_manifest(
             &fixture,
@@ -499,7 +406,6 @@ mod tests {
             findings[0].message().contains("initialised.state"),
             "the message names the problem"
         );
-        assert!(run.envelope.artefacts().unwrap().is_empty());
     }
 
     #[test]
@@ -511,15 +417,14 @@ mod tests {
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(run.envelope.findings().len(), 1);
         assert_eq!(code(&run, 0), "INVALID_MANIFEST");
-        assert!(run.envelope.artefacts().unwrap().is_empty());
     }
 
     #[test]
-    fn an_older_schema_manifest_is_informational_and_suppresses_health() {
+    fn an_older_schema_manifest_is_informational() {
         let fixture = unique_dir("status-unknown-older");
         write_manifest(
             &fixture,
-            json!({"schema_version": 0, "initialised": {"state": true}, "generator_version": 2, "glossary_hash": HASH_A, "artefacts": []}).to_string().as_str(),
+            json!({"schema_version": 0, "initialised": {"state": true}, "generator_version": 2, "glossary_hash": HASH_A}).to_string().as_str(),
         );
         write_standard_glossary(&fixture);
         let run = run(fixture.as_os_str());
@@ -529,7 +434,6 @@ mod tests {
         assert_eq!(finding.domain(), "manifest");
         assert_eq!(finding.severity(), "info");
         assert_eq!(finding.code(), "UNKNOWN_SCHEMA_VERSION");
-        assert!(run.envelope.artefacts().unwrap().is_empty());
     }
 
     // --- Newer-schema state ---
@@ -539,7 +443,7 @@ mod tests {
         let fixture = unique_dir("status-newer");
         write_manifest(
             &fixture,
-            json!({"schema_version": 2, "initialised": {"state": true}, "generator_version": 2, "glossary_hash": HASH_A, "artefacts": []}).to_string().as_str(),
+            json!({"schema_version": 2, "initialised": {"state": true}, "generator_version": 2, "glossary_hash": HASH_A}).to_string().as_str(),
         );
         write_standard_glossary(&fixture);
         let run = run(fixture.as_os_str());
@@ -548,7 +452,6 @@ mod tests {
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].severity(), "info");
         assert_eq!(findings[0].code(), "SCHEMA_VERSION_NEWER");
-        assert!(run.envelope.artefacts().unwrap().is_empty());
     }
 
     #[test]
@@ -638,145 +541,51 @@ mod tests {
         }
     }
 
-    // --- Per-artefact health ---
+    // --- Legacy record data is unknown and inert ---
 
     #[test]
-    fn artefact_health_reports_match_changed_and_missing() {
-        let fixture = unique_dir("status-health");
-        write_manifest(
-            &fixture,
-            &manifest_with_records(json!([
-                {"path": "matching.md", "expected_hash": HASH_A, "kind": "preserved"},
-                {"path": "changed.md", "expected_hash": HASH_A, "kind": "preserved"},
-                {"path": "absent.md", "expected_hash": HASH_A, "kind": "preserved"}
-            ])),
-        );
-        write_standard_glossary(&fixture);
-        fs::create_dir_all(fixture.join("styles")).unwrap();
-        fs::write(fixture.join("matching.md"), b"").unwrap();
-        fs::write(fixture.join("changed.md"), b"different content").unwrap();
-        let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        let entries = run.envelope.artefacts().unwrap();
-        assert_eq!(entries.len(), 3);
-        assert_eq!(entries[0].path(), "matching.md");
-        // `action: none` on every status entry (B.3).
-        let value = serde_json::to_value(&run.envelope).unwrap();
-        assert_eq!(value["artefacts"][0]["action"], "none");
-        assert_eq!(entries[0].state(), "match");
-        assert_eq!(entries[1].state(), "changed");
-        assert_eq!(entries[2].state(), "missing");
-        // Healthy states produce no findings.
-        assert!(run.envelope.findings().is_empty());
-    }
+    fn legacy_artefact_records_contribute_no_findings_or_entries() {
+        let legacy = json!([
+            {"path": "matching.md", "expected_hash": HASH_A, "kind": "preserved", "extra": true},
+            {"path": "changed.md", "expected_hash": HASH_A, "kind": "preserved"},
+            {"path": "absent.md", "expected_hash": HASH_A, "kind": "preserved"},
+            {"path": "../../outside.md", "expected_hash": HASH_A, "kind": "preserved"},
+            {"path": "/inside.md", "expected_hash": HASH_A, "kind": "preserved"}
+        ]);
 
-    #[test]
-    fn a_non_regular_artefact_is_reported_with_the_additive_state() {
-        for setup in ["symlink", "directory"] {
-            let fixture = unique_dir("status-nonregular-artefact");
-            write_manifest(
-                &fixture,
-                &manifest_with_records(json!([
-                    {"path": "odd.md", "expected_hash": HASH_A, "kind": "preserved"}
-                ])),
-            );
-            write_standard_glossary(&fixture);
-            match setup {
-                "symlink" => symlink("nowhere.md", fixture.join("odd.md")).unwrap(),
-                _ => fs::create_dir_all(fixture.join("odd.md")).unwrap(),
-            }
-            let run = run(fixture.as_os_str());
-            assert_eq!(run.envelope.outcome().as_str(), "success");
-            let entries = run.envelope.artefacts().unwrap();
-            assert_eq!(entries.len(), 1);
-            assert_eq!(entries[0].state(), "non-regular");
-            let findings = run.envelope.findings();
-            assert_eq!(findings.len(), 1);
-            assert_eq!(findings[0].domain(), "artefact");
-            assert_eq!(findings[0].severity(), "warning");
-            assert_eq!(findings[0].code(), "NON_REGULAR_ARTEFACT");
-            assert!(findings[0].message().contains("odd.md"));
-        }
-    }
+        let without = unique_dir("status-legacy-absent");
+        write_manifest(&without, &valid_manifest_json(6));
+        write_standard_glossary(&without);
+        let baseline = run(without.as_os_str());
 
-    #[test]
-    fn a_climbing_recorded_path_is_not_observed() {
-        // Health observation is bounded to within-root targets: a record
-        // whose canonical form climbs above the root with `..` segments is
-        // never observed; it takes the walk-error-class filesystem finding,
-        // reported non-failingly, with no artefact entry.
-        let fixture = unique_dir("status-climb");
-        write_manifest(
-            &fixture,
-            &manifest_with_records(json!([
-                {"path": "../../outside.md", "expected_hash": HASH_A, "kind": "preserved"}
-            ])),
-        );
-        write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        assert_eq!(
-            run.envelope.exit_category(),
-            crate::exit::ExitCategory::Success
-        );
-        assert!(run.envelope.artefacts().unwrap().is_empty());
-        let findings = run.envelope.findings();
-        let bound = findings
-            .iter()
-            .find(|finding| finding.code() == "RECORDED_PATH_WALK_ERROR")
-            .expect("the containment-bound finding");
-        assert_eq!(bound.domain(), "filesystem");
-        assert_eq!(bound.severity(), "error");
-        assert!(bound.message().contains("../../outside.md"));
-    }
+        let with = unique_dir("status-legacy-present");
+        write_manifest(&with, &manifest_with_legacy_records(legacy));
+        write_standard_glossary(&with);
+        fs::write(with.join("matching.md"), b"").unwrap();
+        fs::write(with.join("changed.md"), b"different content").unwrap();
+        let observed = run(with.as_os_str());
 
-    #[test]
-    fn an_absolute_recorded_path_observes_the_root_relative_target() {
-        // Recorded paths are root-relative by contract: a leading `/` is
-        // neutralised. A `match` state proves the root-relative file was
-        // the one read and hashed.
-        let fixture = unique_dir("status-absolute");
-        write_manifest(
-            &fixture,
-            &manifest_with_records(json!([
-                {"path": "/inside.md", "expected_hash": HASH_A, "kind": "preserved"}
-            ])),
-        );
-        write_standard_glossary(&fixture);
-        fs::write(fixture.join("inside.md"), b"").unwrap();
-        let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        let entries = run.envelope.artefacts().unwrap();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].state(), "match");
-        assert_eq!(entries[0].path(), "inside.md");
-    }
+        // Identical findings: the records are neither interpreted nor
+        // observed, even when their files exist, differ or climb out of the
+        // project root.
+        assert_eq!(baseline.envelope.findings(), observed.envelope.findings());
+        assert!(observed.envelope.findings().is_empty());
 
-    #[test]
-    fn artefact_entry_paths_carry_the_canonical_recorded_form() {
-        let fixture = unique_dir("status-canonical-path");
-        write_manifest(
-            &fixture,
-            &manifest_with_records(json!([
-                {"path": "./sub/../kept.md", "expected_hash": HASH_A, "kind": "preserved"}
-            ])),
-        );
-        write_standard_glossary(&fixture);
-        fs::create_dir_all(fixture.join("sub")).unwrap();
-        fs::write(fixture.join("kept.md"), b"").unwrap();
-        let run = run(fixture.as_os_str());
-        let entries = run.envelope.artefacts().unwrap();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].path(), "kept.md");
+        // No artefact entries are emitted.
+        let value = serde_json::to_value(&observed.envelope).unwrap();
+        assert!(value.get("artefacts").is_none());
+
+        cleanup(&without);
+        cleanup(&with);
     }
 
     // --- Version-gate mappings driven through the composition seam ---
 
     #[test]
-    fn status_ladder_generator_gated_reports_mismatch_full_health() {
+    fn status_ladder_generator_gated_reports_mismatch() {
         // The generator gate is one-directional for mutations; status
-        // reports the mismatch as informational staleness with full
-        // health, because the manifest itself is valid.
+        // reports the mismatch as informational staleness, because the
+        // manifest itself is valid.
         let fixture = unique_dir("status-generator-gated");
         write_manifest(&fixture, &valid_manifest_json(7));
         write_standard_glossary(&fixture);

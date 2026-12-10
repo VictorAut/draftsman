@@ -1,8 +1,8 @@
 //! The initial manifest content (§12.2): the manifest written at the
-//! initialisation commit point contains exactly the five normative fields
-//! — `schema_version`, `initialised`, `generator_version`, `glossary_hash`
-//! and an empty `artefacts` list — with no unknown fields. `generate` never
-//! adds a record to it.
+//! initialisation commit point contains exactly the four normative fields —
+//! `schema_version`, `initialised`, `generator_version` and `glossary_hash`
+//! — with no unknown fields. `generate` refreshes only the generation
+//! record.
 
 use serde_json::{Value, json};
 
@@ -27,7 +27,6 @@ pub fn initial_manifest(glossary_hash: &str) -> Value {
         },
         "generator_version": CORE_CONTRACT_VERSION,
         "glossary_hash": glossary_hash,
-        "artefacts": [],
     })
 }
 
@@ -44,24 +43,22 @@ pub fn serialise(value: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::Value as V;
 
     const HASH_A: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
     #[test]
-    fn the_initial_manifest_carries_exactly_the_five_fields() {
+    fn the_initial_manifest_carries_exactly_the_four_fields() {
         let manifest = initial_manifest(HASH_A);
         let object = manifest.as_object().expect("an object");
         assert_eq!(
             object.keys().cloned().collect::<Vec<_>>(),
             [
-                "artefacts",
                 "generator_version",
                 "glossary_hash",
                 "initialised",
                 "schema_version"
             ],
-            "exactly the five normative fields, in serde_json's sorted order"
+            "exactly the four normative fields, in serde_json's sorted order"
         );
         assert_eq!(manifest["schema_version"], 1);
         assert_eq!(manifest["initialised"]["state"], true);
@@ -69,7 +66,6 @@ mod tests {
         assert_eq!(manifest["initialised"].as_object().unwrap().len(), 2);
         assert_eq!(manifest["generator_version"], 6);
         assert_eq!(manifest["glossary_hash"], HASH_A);
-        assert_eq!(manifest["artefacts"], V::Array(vec![]));
     }
 
     #[test]

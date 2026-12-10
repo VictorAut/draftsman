@@ -161,7 +161,6 @@ fn hidden_subcommands_run_and_emit_envelopes() {
     assert_eq!(envelope["exit_category"], "operational_failure");
     assert_eq!(envelope["findings"][0]["code"], "INIT_INPUT_UNREADABLE");
     assert!(envelope["compatibility"].is_object());
-    assert!(envelope.get("artefacts").is_none());
     assert!(envelope.get("generation").is_none());
     assert!(!fixture.join(".draftsman").exists());
     cleanup(&fixture);

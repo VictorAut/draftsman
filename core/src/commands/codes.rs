@@ -1,8 +1,7 @@
 //! Command-level finding codes (Appendix B.2): the fixed Appendix B
 //! spellings this build reports, plus the additive codes the manifest
-//! states, canonical-file edges and preserved-record observation introduce.
-//! Codes evolve additively (B.4); integrations treat unknown codes
-//! generically.
+//! states and canonical-file edges introduce. Codes evolve additively
+//! (B.4); integrations treat unknown codes generically.
 
 // Fixed Appendix B codes (status staleness; `NOT_INITIALISED` is constructed
 // by the shared prelude helpers).
@@ -16,12 +15,6 @@ pub const UNKNOWN_SCHEMA_VERSION: &str = "UNKNOWN_SCHEMA_VERSION";
 // Canonical-file observation edges (§11.5 edge 5).
 pub const CANONICAL_FILE_MISSING: &str = "CANONICAL_FILE_MISSING";
 pub const CANONICAL_FILE_UNREADABLE: &str = "CANONICAL_FILE_UNREADABLE";
-
-// Preserved-record observation (§11.5 edge 8) and the observation bound
-// (§12.3).
-pub const NON_REGULAR_ARTEFACT: &str = "NON_REGULAR_ARTEFACT";
-pub const ARTEFACT_UNREADABLE: &str = "ARTEFACT_UNREADABLE";
-pub const RECORDED_PATH_WALK_ERROR: &str = "RECORDED_PATH_WALK_ERROR";
 
 // Generation-record write failure (§11.8) and the staging/initialisation
 // failures that reuse the filesystem codes.

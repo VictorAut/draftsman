@@ -329,8 +329,7 @@ mod tests {
             "schema_version": 1,
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": 1,
-            "glossary_hash": GLOSSARY_HASH,
-            "artefacts": []
+            "glossary_hash": GLOSSARY_HASH
         })
         .to_string()
     }
@@ -727,8 +726,7 @@ mod tests {
                 "schema_version": 1,
                 "initialised": {"state": true, "glossary_schema_version": 1},
                 "generator_version": 2,
-                "glossary_hash": GLOSSARY_HASH,
-                "artefacts": []
+                "glossary_hash": GLOSSARY_HASH
             })
             .to_string()
             .as_str(),
@@ -749,8 +747,7 @@ mod tests {
                 "schema_version": 2,
                 "initialised": {"state": true, "glossary_schema_version": 1},
                 "generator_version": 1,
-                "glossary_hash": GLOSSARY_HASH,
-                "artefacts": []
+                "glossary_hash": GLOSSARY_HASH
             })
             .to_string()
             .as_str(),
@@ -774,8 +771,7 @@ mod tests {
                 "schema_version": 0,
                 "initialised": {"state": true},
                 "generator_version": 1,
-                "glossary_hash": GLOSSARY_HASH,
-                "artefacts": []
+                "glossary_hash": GLOSSARY_HASH
             })
             .to_string()
             .as_str(),

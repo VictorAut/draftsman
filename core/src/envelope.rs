@@ -17,11 +17,10 @@ fn serialize_exit_category<S: serde::Serializer>(
 /// single source).
 pub const ENVELOPE_SCHEMA_VERSION: u64 = 4;
 
-/// Finding domains (Appendix B.2, stable set of seven).
+/// Finding domains (Appendix B.2, stable set of six).
 pub mod domain {
     pub const GLOSSARY: &str = "glossary";
     pub const MANIFEST: &str = "manifest";
-    pub const ARTEFACT: &str = "artefact";
     pub const FILESYSTEM: &str = "filesystem";
     pub const INVOCATION: &str = "invocation";
     pub const COMPATIBILITY: &str = "compatibility";
@@ -166,38 +165,6 @@ impl Generation {
     }
 }
 
-/// A per-artefact entry (Appendix B.3). `status` entries always carry
-/// `action: none` and the cheap health vocabulary. In v1 `generate` emits an
-/// empty `artefacts` array; there is no artefact state machine.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct ArtefactEntry {
-    path: String,
-    action: &'static str,
-    state: &'static str,
-}
-
-impl ArtefactEntry {
-    pub fn new(path: impl Into<String>, action: &'static str, state: &'static str) -> Self {
-        ArtefactEntry {
-            path: path.into(),
-            action,
-            state,
-        }
-    }
-
-    pub fn path(&self) -> &str {
-        &self.path
-    }
-
-    pub fn action(&self) -> &'static str {
-        self.action
-    }
-
-    pub fn state(&self) -> &'static str {
-        self.state
-    }
-}
-
 /// The Appendix B envelope. Field declaration order follows Appendix B's
 /// example; fields the presence table does not assign to a command are
 /// omitted via `skip_serializing_if`.
@@ -211,8 +178,6 @@ pub struct Envelope {
     #[serde(serialize_with = "serialize_exit_category")]
     exit_category: ExitCategory,
     findings: Vec<Finding>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    artefacts: Option<Vec<ArtefactEntry>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     generation: Option<Generation>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -234,7 +199,6 @@ impl Envelope {
             outcome: outcome.as_str(),
             exit_category,
             findings,
-            artefacts: None,
             generation: None,
             compatibility: None,
         }
@@ -269,15 +233,6 @@ impl Envelope {
             exit_category,
             findings,
         )
-    }
-
-    pub fn with_artefacts(mut self, artefacts: Vec<ArtefactEntry>) -> Self {
-        self.artefacts = Some(artefacts);
-        self
-    }
-
-    pub fn artefacts(&self) -> Option<&[ArtefactEntry]> {
-        self.artefacts.as_deref()
     }
 
     pub fn with_generation(mut self, generation: Generation) -> Self {
@@ -374,9 +329,8 @@ mod tests {
         assert_eq!(value["outcome"], "success");
         assert_eq!(value["exit_category"], "success");
         assert_eq!(value["findings"], serde_json::json!([]));
-        // project_root, artefacts, generation are not assigned to `version`.
+        // project_root and generation are not assigned to `version`.
         assert!(value.get("project_root").is_none());
-        assert!(value.get("artefacts").is_none());
         assert!(value.get("generation").is_none());
 
         let compatibility = &value["compatibility"];
@@ -410,30 +364,25 @@ mod tests {
         assert_eq!(value["findings"][0]["domain"], "invocation");
         assert_eq!(value["findings"][0]["severity"], "error");
         assert_eq!(value["findings"][0]["code"], "PROJECT_ROOT_UNRESOLVABLE");
-        // Presence table for validate: no artefacts or generation.
-        assert!(value.get("artefacts").is_none());
+        // Presence table for validate: no generation.
         assert!(value.get("generation").is_none());
     }
 
     #[test]
-    fn presence_table_status_has_compatibility_and_artefacts() {
+    fn presence_table_status_has_compatibility() {
         let envelope = Envelope::success("status", Some("/p".to_string()), Vec::new())
-            .with_artefacts(Vec::new())
             .with_compatibility(version_compatibility(true));
         let value: Value = serde_json::to_value(&envelope).unwrap();
         assert_eq!(value["project_root"], "/p");
-        assert_eq!(value["artefacts"], serde_json::json!([]));
         assert!(value["compatibility"].is_object());
         assert!(value.get("generation").is_none());
     }
 
     #[test]
-    fn presence_table_generate_has_generation_and_artefacts() {
+    fn presence_table_generate_has_generation() {
         let envelope = Envelope::success("generate", Some("/p".to_string()), Vec::new())
-            .with_artefacts(Vec::new())
             .with_generation(Generation::new(1));
         let value: Value = serde_json::to_value(&envelope).unwrap();
-        assert_eq!(value["artefacts"], serde_json::json!([]));
         assert_eq!(value["generation"]["generator_version"], 1);
         assert!(value.get("compatibility").is_none());
     }
@@ -442,7 +391,6 @@ mod tests {
     fn presence_table_validate_has_neither() {
         let envelope = Envelope::success("validate", Some("/p".to_string()), Vec::new());
         let value: Value = serde_json::to_value(&envelope).unwrap();
-        assert!(value.get("artefacts").is_none());
         assert!(value.get("generation").is_none());
         assert!(value.get("compatibility").is_none());
     }

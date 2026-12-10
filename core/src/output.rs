@@ -1,36 +1,9 @@
 //! Human-readable default output (architecture §11.4).
 //!
 //! Machine vocabulary is rendered in plain words so a direct user can act
-//! without learning contract tokens. This module owns the full translation
-//! table; future artefact-reporting commands reuse it.
+//! without learning contract tokens.
 
 use crate::envelope::{Compatibility, Envelope, Finding, Outcome};
-
-/// Renders a machine state/action token in plain words (§11.4). The table
-/// is exhaustive over the vocabulary the envelope can carry; unknown tokens
-/// cannot arise from this core but render defensively.
-pub fn plain_words(token: &str) -> &'static str {
-    match token {
-        "match" => "unchanged since generation",
-        "changed" => "changed since generation",
-        "missing" => "missing",
-        "non-regular" => "not a regular file (a directory or symbolic link)",
-        "retained" => "left untouched (conflict)",
-        "blocked" => "blocked (unsafe to touch)",
-        // Reserved state-machine vocabulary: v1 has no generation state
-        // machine, but the envelope contract retains these tokens and this
-        // table renders the full vocabulary.
-        "current" => "unchanged (content matches the manifest and the generator)",
-        "stale" => "out of date with the current inputs (regenerated)",
-        "modified" => "modified after generation (conflict)",
-        // Envelope action vocabulary (Appendix B.3).
-        "none" => "nothing to do",
-        "created" => "created",
-        "updated" => "updated (regenerated)",
-        "removed" => "removed",
-        _ => "unknown state",
-    }
-}
 
 /// The exit category summarised in plain words (§11.5 meanings).
 fn exit_category_words(category: &str) -> &'static str {
@@ -107,38 +80,10 @@ pub fn render_envelope(envelope: &Envelope) -> String {
     for finding in envelope.findings() {
         lines.push(render_finding(finding));
     }
-    // `generate` produces no artefacts in v1: make the successful run's
-    // no-artefact result explicit rather than a silent no-op.
-    if envelope.outcome() == Outcome::Success
-        && envelope.command() == "generate"
-        && envelope.artefacts().is_some_and(<[_]>::is_empty)
-    {
-        lines.push(
-            "generation: no artefacts are generated in this version; the manifest generation record was refreshed"
-                .to_string(),
-        );
-    }
-    // Per-artefact lines (§11.4): each entry on one line, its machine
-    // state rendered in plain words; a non-`none` action is rendered ahead
-    // of the state so the report carries the same substance as the JSON.
-    if let Some(artefacts) = envelope.artefacts()
-        && !artefacts.is_empty()
-    {
-        lines.push("artefacts:".to_string());
-        for artefact in artefacts {
-            let state_words = plain_words(artefact.state());
-            let line = if artefact.action() == "none" {
-                format!("  {}: {}", artefact.path(), state_words)
-            } else {
-                format!(
-                    "  {}: {}; {}",
-                    artefact.path(),
-                    plain_words(artefact.action()),
-                    state_words
-                )
-            };
-            lines.push(line);
-        }
+    // A successful `generate` refreshes only the manifest's generation
+    // record; state it explicitly rather than leaving a silent no-op.
+    if envelope.outcome() == Outcome::Success && envelope.command() == "generate" {
+        lines.push("generation: the manifest generation record was refreshed".to_string());
     }
     lines.join("\n") + "\n"
 }
@@ -150,99 +95,26 @@ fn command_of(envelope: &Envelope) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::envelope::{ArtefactEntry, Compatibility, Envelope, Finding, domain, severity};
+    use crate::envelope::{Compatibility, Envelope, Finding, domain, severity};
     use crate::exit::ExitCategory;
 
     #[test]
-    fn every_machine_token_renders_plain_words() {
-        assert_eq!(plain_words("match"), "unchanged since generation");
-        assert_eq!(plain_words("changed"), "changed since generation");
-        assert_eq!(plain_words("missing"), "missing");
-        assert_eq!(
-            plain_words("non-regular"),
-            "not a regular file (a directory or symbolic link)"
-        );
-        assert_eq!(plain_words("retained"), "left untouched (conflict)");
-        assert_eq!(plain_words("blocked"), "blocked (unsafe to touch)");
-        // Reserved state-machine/action vocabulary (the table renders the
-        // full envelope vocabulary; v1 has no generation state machine).
-        assert_eq!(
-            plain_words("current"),
-            "unchanged (content matches the manifest and the generator)"
-        );
-        assert_eq!(
-            plain_words("stale"),
-            "out of date with the current inputs (regenerated)"
-        );
-        assert_eq!(
-            plain_words("modified"),
-            "modified after generation (conflict)"
-        );
-        assert_eq!(plain_words("none"), "nothing to do");
-        assert_eq!(plain_words("created"), "created");
-        assert_eq!(plain_words("updated"), "updated (regenerated)");
-        assert_eq!(plain_words("removed"), "removed");
-    }
-
-    #[test]
-    fn generate_artefact_lines_render_action_and_state() {
-        // Human and JSON output convey the same substantive information
-        // (§11.4): one line per entry, the action ahead of the state.
+    fn generate_success_names_the_generation_refresh() {
         let envelope = Envelope::success("generate", Some("/p".to_string()), Vec::new())
-            .with_artefacts(vec![
-                ArtefactEntry::new("styles/Draftsman/A.yml", "updated", "stale"),
-                ArtefactEntry::new("styles/Draftsman/B.yml", "removed", "current"),
-                ArtefactEntry::new("styles/Draftsman/C.yml", "none", "match"),
-            ]);
-        let text = render_envelope(&envelope);
-        let lines: Vec<&str> = text.lines().collect();
-        assert!(lines.iter().any(|line| {
-            *line
-                == "  styles/Draftsman/A.yml: updated (regenerated); out of date with the current inputs (regenerated)"
-        }));
-        assert!(
-            lines.contains(&"  styles/Draftsman/B.yml: removed; unchanged (content matches the manifest and the generator)")
-        );
-        // A `none` action renders the state alone, as `status` does.
-        assert!(lines.contains(&"  styles/Draftsman/C.yml: unchanged since generation"));
-    }
-
-    #[test]
-    fn generate_success_names_the_no_artefact_result() {
-        let envelope = Envelope::success("generate", Some("/p".to_string()), Vec::new())
-            .with_artefacts(Vec::new())
             .with_generation(crate::envelope::Generation::new(6));
         let text = render_envelope(&envelope);
-        assert!(text.contains(
-            "generation: no artefacts are generated in this version; the manifest generation record was refreshed"
-        ));
-        // The line is specific to a successful no-artefact `generate`.
+        assert!(text.contains("generation: the manifest generation record was refreshed"));
+        // The line is specific to a successful `generate`.
         let failure = Envelope::failure(
             "generate",
             Some("/p".to_string()),
             ExitCategory::OperationalFailure,
             Vec::new(),
-        )
-        .with_artefacts(Vec::new());
-        assert!(!render_envelope(&failure).contains("generation: no artefacts are generated"));
-    }
-
-    #[test]
-    fn human_and_json_artefact_output_convey_the_same_substance() {
-        let artefacts = vec![ArtefactEntry::new("a.yml", "created", "missing")];
-        let json = serde_json::to_value(&artefacts).unwrap();
-        let envelope = Envelope::success("generate", None, Vec::new()).with_artefacts(artefacts);
-        let human = render_envelope(&envelope);
-        assert!(human.contains(&format!(
-            "  a.yml: {}; {}",
-            plain_words(json[0]["action"].as_str().unwrap()),
-            plain_words(json[0]["state"].as_str().unwrap())
-        )));
-    }
-
-    #[test]
-    fn unknown_token_renders_defensively() {
-        assert_eq!(plain_words("nonsense"), "unknown state");
+        );
+        assert!(!render_envelope(&failure).contains("generation:"));
+        // `status` success also renders no generation line.
+        let status = Envelope::success("status", Some("/p".to_string()), Vec::new());
+        assert!(!render_envelope(&status).contains("generation:"));
     }
 
     #[test]

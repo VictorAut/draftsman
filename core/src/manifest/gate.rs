@@ -198,17 +198,13 @@ mod tests {
     use serde_json::json;
 
     const HASH_A: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-    const HASH_B: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
     fn valid_manifest(generator_version: i64) -> String {
         serde_json::json!({
             "schema_version": 1,
             "initialised": {"state": true, "glossary_schema_version": 1},
             "generator_version": generator_version,
-            "glossary_hash": HASH_A,
-            "artefacts": [
-                {"path": "rules/Rule.md", "expected_hash": HASH_B, "kind": "future-kind"}
-            ]
+            "glossary_hash": HASH_A
         })
         .to_string()
     }
@@ -235,7 +231,6 @@ mod tests {
         let document = assessment.document().expect("valid manifest");
         assert_eq!(document.schema_version, 1);
         assert_eq!(document.generator_version, 1);
-        assert_eq!(document.artefacts.len(), 1);
         assert_eq!(assessment.mutation_gate(), Some(MutationGate::Allowed));
     }
 

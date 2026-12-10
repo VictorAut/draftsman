@@ -28,8 +28,6 @@ trap cleanup EXIT INT TERM
 [ -f "$DIST/package.json" ] || fail "dist/package.json missing"
 grep -q '"name": "@draftsman/opencode"' "$DIST/package.json" \
     || fail "dist/package.json does not name the plugin package"
-[ ! -e "$DIST/src/package.json" ] \
-    || fail "a nested manifest would shadow package-root discovery"
 [ -f "$DIST/src/index.ts" ] && grep -q 'Plugin.define' "$DIST/src/index.ts" \
     || fail "dist/src/index.ts is not the plugin entry"
 

@@ -142,7 +142,7 @@ If the manifest is missing or invalid, removal proceeds through the recovery inv
 
 Recovery from a missing or invalid manifest is user-directed. First, the user may restore the manifest from Git history or a backup. Otherwise, offer agent-assisted recovery with explicit user approval per step: inventory the `.draftsman/` files, explain what was found, and act on a destructive or re-initialising step only after that step is approved.
 
-Re-initialisation routes through the orphan-state flow of the seeding entry points, with the surviving glossary's disposition as the user's explicit choice: adopting the existing glossary is the default, and a fresh seed proposal is available only as an explicit alternative. When adoption fails candidate validation, name the continuations: the user corrects or splits the user-owned glossary and adoption is re-run, the manifest is restored from a backup, or the explicit fresh-seed alternative is chosen.
+Re-initialisation routes through the orphan-state flow of the seeding command, with the surviving glossary's disposition as the user's explicit choice: adopting the existing glossary is the default, and a fresh seed proposal is available only as an explicit alternative. When adoption fails candidate validation, name the continuations: the user corrects or splits the user-owned glossary and adoption is re-run, the manifest is restored from a backup, or the explicit fresh-seed alternative is chosen.
 
 ### Prioritisation and Communication
 

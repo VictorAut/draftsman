@@ -262,7 +262,7 @@ mod tests {
     fn fixture(label: &str) -> std::path::PathBuf {
         let dir = unique_dir(label);
         fs::create_dir_all(dir.join(".draftsman")).unwrap();
-        // A valid v1 manifest: the ladder's manifest-present branch.
+        // A valid manifest: the ladder's manifest-present branch.
         fs::write(
             dir.join(".draftsman/manifest.json"),
             valid_manifest_json().as_bytes(),

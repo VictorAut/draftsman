@@ -29,8 +29,8 @@ for d in skills commands templates metadata; do
 done
 top=$(listing "$PKG")
 case $top in
-    "README.md dist package.json scripts src test "|\
-    "README.md package.json scripts src test ") : ;;
+    "README.md dist package.json platform scripts src test "|\
+    "README.md package.json platform scripts src test ") : ;;
     *) fail "unexpected authored top-level entries: $top" ;;
 esac
 [ "$(listing "$PKG/src")" = "index.ts resources.ts " ] \

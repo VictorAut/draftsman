@@ -35,7 +35,7 @@ RULE_TEMPLATE="$tmp/rule-file.md"
     cat "$SHARED/rule-file-head.md"
     printf '\n'
     cat "$SHARED/rule-file-block-open.md"
-    cat "$SHARED/claude-code/rule-file-block-close.md"
+    cat "$HERE/../platform/rule-file-block-close.md"
 } > "$RULE_TEMPLATE" \
     || { printf 'FAIL: could not assemble the Claude rule template\n' >&2; exit 1; }
 

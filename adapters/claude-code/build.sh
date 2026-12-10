@@ -19,6 +19,7 @@ HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO=$(CDPATH= cd -- "$HERE/../.." && pwd)
 PACKAGED="$REPO/packaged"
 SHARED="$REPO/adapters/shared/platform"
+PLATFORM="$HERE/platform"
 OUT="$REPO/target/claude-code-plugin"
 
 version=
@@ -64,8 +65,8 @@ esac
 [ -d "$PACKAGED/templates" ] || { echo "build.sh: missing $PACKAGED/templates" >&2; exit 2; }
 [ -s "$SHARED/rule-file-head.md" ] || { echo "build.sh: missing or empty $SHARED/rule-file-head.md" >&2; exit 2; }
 [ -s "$SHARED/rule-file-block-open.md" ] || { echo "build.sh: missing or empty $SHARED/rule-file-block-open.md" >&2; exit 2; }
-[ -s "$SHARED/claude-code/rule-file-block-close.md" ] || { echo "build.sh: missing or empty $SHARED/claude-code/rule-file-block-close.md" >&2; exit 2; }
-[ -s "$SHARED/claude-code/seed-bootstrap.md" ] || { echo "build.sh: missing or empty $SHARED/claude-code/seed-bootstrap.md" >&2; exit 2; }
+[ -s "$PLATFORM/rule-file-block-close.md" ] || { echo "build.sh: missing or empty $PLATFORM/rule-file-block-close.md" >&2; exit 2; }
+[ -s "$PLATFORM/seed-bootstrap.md" ] || { echo "build.sh: missing or empty $PLATFORM/seed-bootstrap.md" >&2; exit 2; }
 
 # Fresh output tree.
 rm -rf "$OUT"
@@ -83,7 +84,7 @@ done
 for cmd in seed seed-auto seed-pedantic; do
     cp "$PACKAGED/commands/$cmd.md" "$OUT/commands/$cmd.md"
     printf '\n' >> "$OUT/commands/$cmd.md"
-    cat "$SHARED/claude-code/seed-bootstrap.md" >> "$OUT/commands/$cmd.md"
+    cat "$PLATFORM/seed-bootstrap.md" >> "$OUT/commands/$cmd.md"
 done
 
 # Templates: the two packaged templates byte-verbatim (the §8.4
@@ -95,7 +96,7 @@ cp "$PACKAGED/templates/glossary.md" "$OUT/templates/glossary.md"
     cat "$SHARED/rule-file-head.md"
     printf '\n'
     cat "$SHARED/rule-file-block-open.md"
-    cat "$SHARED/claude-code/rule-file-block-close.md"
+    cat "$PLATFORM/rule-file-block-close.md"
 } > "$OUT/templates/rule-file.md"
 
 # The bundled core.

@@ -82,7 +82,7 @@ manifest_range=$(sed -n 's/.*"core-contract-range": "\([^"]*\)".*/\1/p' "$MANIFE
     || fail "metadata: manifest core-contract-range ($manifest_range) is not the declared range ($declared_range)"
 
 # The bootstrap suffix: one blank-line separator plus the six-line fragment.
-bootstrap="$SHARED/claude-code/seed-bootstrap.md"
+bootstrap="$HERE/../platform/seed-bootstrap.md"
 [ -s "$bootstrap" ] || fail "bootstrap: the Claude seed bootstrap is missing or empty"
 suffix="$tmp/suffix"
 { printf '\n'; cat "$bootstrap"; } > "$suffix"
@@ -126,7 +126,7 @@ expected_rule="$tmp/rule-file.md"
     cat "$SHARED/rule-file-head.md"
     printf '\n'
     cat "$SHARED/rule-file-block-open.md"
-    cat "$SHARED/claude-code/rule-file-block-close.md"
+    cat "$HERE/../platform/rule-file-block-close.md"
 } > "$expected_rule"
 cmp -s "$expected_rule" "$RULE" \
     || fail "rule template: assembled copy differs from the head plus shared opening plus Claude closing"

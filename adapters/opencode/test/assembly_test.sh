@@ -32,7 +32,7 @@ cp "$core" "$tmp/core"
 core="$tmp/core"
 
 # The six-line bootstrap is the only suffix on a seeding command.
-bootstrap="$SHARED/opencode/seed-bootstrap.md"
+bootstrap="$HERE/../platform/seed-bootstrap.md"
 [ -s "$bootstrap" ] || fail "the OpenCode seed bootstrap is missing or empty"
 suffix="$tmp/suffix"
 { printf '\n'; cat "$bootstrap"; } > "$suffix"
@@ -61,7 +61,7 @@ expected_rule="$tmp/rule-file.md"
     cat "$SHARED/rule-file-head.md"
     printf '\n'
     cat "$SHARED/rule-file-block-open.md"
-    cat "$SHARED/opencode/rule-file-block-close.md"
+    cat "$HERE/../platform/rule-file-block-close.md"
 } > "$expected_rule"
 cmp -s "$expected_rule" "$DIST/templates/rule-file.md" \
     || fail "templates/rule-file.md is not the head plus shared opening plus OpenCode closing"

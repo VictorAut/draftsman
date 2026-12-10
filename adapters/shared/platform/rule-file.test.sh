@@ -3,7 +3,8 @@
 #
 # The packaged rule-file template is assembled from a stable head, one shared
 # block opening and one per-platform block closing. This suite checks the
-# authored parts directly: the marker grammar, the shared/platform split, the
+# authored parts directly: the marker grammar, the shared/platform split (the
+# shared parts live here, the platform parts in each adapter tree), the
 # composed shape, platform isolation, the six-line seeding bootstrap bound and
 # the absence of the retired composition machinery. POSIX sh + coreutils only.
 set -u
@@ -11,10 +12,10 @@ set -u
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 HEAD="$HERE/rule-file-head.md"
 OPEN="$HERE/rule-file-block-open.md"
-CLAUDE_CLOSE="$HERE/claude-code/rule-file-block-close.md"
-OPENCODE_CLOSE="$HERE/opencode/rule-file-block-close.md"
-CLAUDE_BOOT="$HERE/claude-code/seed-bootstrap.md"
-OPENCODE_BOOT="$HERE/opencode/seed-bootstrap.md"
+CLAUDE_CLOSE="$HERE/../../claude-code/platform/rule-file-block-close.md"
+OPENCODE_CLOSE="$HERE/../../opencode/platform/rule-file-block-close.md"
+CLAUDE_BOOT="$HERE/../../claude-code/platform/seed-bootstrap.md"
+OPENCODE_BOOT="$HERE/../../opencode/platform/seed-bootstrap.md"
 
 BEGIN='<!-- draftsman:platform-facts begin v1 -->'
 END='<!-- draftsman:platform-facts end -->'

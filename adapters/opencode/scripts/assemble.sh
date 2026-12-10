@@ -34,6 +34,7 @@ PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
 REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
 PACKAGED="$REPO/packaged"
 SHARED="$REPO/adapters/shared/platform"
+PLATFORM="$PKG/platform"
 DIST="$PKG/dist"
 
 SKILL_IDS="concise-communication structured-communication accessible-communication
@@ -104,8 +105,8 @@ fi
 [ -f "$PACKAGED/compatibility.json" ] || fail "missing $PACKAGED/compatibility.json"
 [ -s "$SHARED/rule-file-head.md" ] || fail "missing or empty $SHARED/rule-file-head.md"
 [ -s "$SHARED/rule-file-block-open.md" ] || fail "missing or empty $SHARED/rule-file-block-open.md"
-[ -s "$SHARED/opencode/rule-file-block-close.md" ] || fail "missing or empty $SHARED/opencode/rule-file-block-close.md"
-[ -s "$SHARED/opencode/seed-bootstrap.md" ] || fail "missing or empty $SHARED/opencode/seed-bootstrap.md"
+[ -s "$PLATFORM/rule-file-block-close.md" ] || fail "missing or empty $PLATFORM/rule-file-block-close.md"
+[ -s "$PLATFORM/seed-bootstrap.md" ] || fail "missing or empty $PLATFORM/seed-bootstrap.md"
 [ -f "$PKG/package.json" ] || fail "missing $PKG/package.json"
 [ -f "$PKG/README.md" ] || fail "missing $PKG/README.md"
 [ -f "$PKG/src/index.ts" ] || fail "missing $PKG/src/index.ts"
@@ -142,7 +143,7 @@ for id in $SKILL_IDS; do
     cp "$PACKAGED/skills/$id/SKILL.md" "$out/skills/$id/SKILL.md"
 done
 for name in $COMMAND_NAMES; do
-    { cat "$PACKAGED/commands/$name.md"; printf '\n'; cat "$SHARED/opencode/seed-bootstrap.md"; } \
+    { cat "$PACKAGED/commands/$name.md"; printf '\n'; cat "$PLATFORM/seed-bootstrap.md"; } \
         > "$out/commands/$name.md"
 done
 
@@ -152,7 +153,7 @@ cp "$PACKAGED/templates/glossary.md" "$out/templates/glossary.md"
     cat "$SHARED/rule-file-head.md"
     printf '\n'
     cat "$SHARED/rule-file-block-open.md"
-    cat "$SHARED/opencode/rule-file-block-close.md"
+    cat "$PLATFORM/rule-file-block-close.md"
 } > "$out/templates/rule-file.md"
 cp "$PACKAGED/compatibility.json" "$out/metadata/compatibility.json"
 

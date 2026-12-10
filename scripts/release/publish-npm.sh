@@ -1,14 +1,14 @@
 #!/bin/sh
 # Publishes the assembled OpenCode package to the public npm registry.
 #
-# Usage: publish-npm.sh --expect-version <version> [--dry-run]
+# Usage: publish-npm.sh <version>
 #
-# --dry-run performs npm's local publish pre-flight, including the package's
-# prepublishOnly guard, and uploads nothing; it needs no credentials.
+# <version> must equal the version in the assembled package.json; anything else
+# is refused before npm runs.
 #
-# Without --dry-run, NODE_AUTH_TOKEN must be non-empty (the workflow maps the
-# NPM_TOKEN repository secret to it). When it is empty the script exits before
-# any npm process runs, so an unconfigured secret cannot reach the registry.
+# NODE_AUTH_TOKEN must be non-empty (the workflow maps the NPM_TOKEN repository
+# secret to it). When it is empty the script exits before any npm process runs,
+# so an unconfigured secret cannot reach the registry.
 #
 # The token is written to a temporary npm configuration outside the repository,
 # as the literal ${NODE_AUTH_TOKEN} reference, so npm expands it from the
@@ -29,23 +29,9 @@ fail() {
     exit 1
 }
 
-expect=
-dry_run=no
-while [ "$#" -gt 0 ]; do
-    case $1 in
-        --expect-version)
-            [ "$#" -ge 2 ] || { printf 'publish-npm: --expect-version needs a value\n' >&2; exit 2; }
-            expect=$2
-            shift 2 ;;
-        --dry-run)
-            dry_run=yes
-            shift ;;
-        *)
-            printf 'publish-npm: unknown argument: %s\n' "$1" >&2
-            exit 2 ;;
-    esac
-done
-[ -n "$expect" ] || { printf 'publish-npm: --expect-version <version> is required\n' >&2; exit 2; }
+[ "$#" -eq 1 ] || { printf 'publish-npm: usage: publish-npm.sh <version>\n' >&2; exit 2; }
+expect=$1
+[ -n "$expect" ] || { printf 'publish-npm: <version> must not be empty\n' >&2; exit 2; }
 
 [ -f "$PACKAGE_DIR/package.json" ] \
     || fail "no assembled package: run adapters/opencode/scripts/assemble.sh --core-bin <path>"
@@ -56,12 +42,6 @@ version=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*
     "$PACKAGE_DIR/package.json" | head -n 1)
 [ "$version" = "$expect" ] \
     || fail "the assembled package version $version does not match the release version $expect"
-
-if [ "$dry_run" = yes ]; then
-    printf 'publish-npm: dry run: %s@%s\n' "$PACKAGE_NAME" "$version"
-    ( cd "$PACKAGE_DIR" && npm publish --dry-run --registry "$REGISTRY" )
-    exit 0
-fi
 
 if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
     printf 'publish-npm: refusing to publish: NODE_AUTH_TOKEN is empty\n' >&2

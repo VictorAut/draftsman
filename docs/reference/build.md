@@ -76,9 +76,9 @@ mise exec -- sh -c 'cd core && cargo test'
 
 ## Release Procedure
 
-`scripts/build-release.sh` performs the full release run: build, mechanical
-static-linking checks, a smoke run of `draftsman version`, and
-staging:
+`scripts/build-release.sh` builds and stages the release artifact: the build,
+mechanical static-linking checks, a smoke run of `draftsman version`, and
+staging. It is a local build step, not a release: it publishes nothing.
 
 ```sh
 sh scripts/build-release.sh
@@ -96,6 +96,30 @@ A release is one action: push a version tag. `.github/workflows/release.yml`
 builds the core, verifies everything, publishes the OpenCode package to npm and
 pushes the Claude Code plugin to its distribution branch. No branch push and no
 pull request publishes anything.
+
+The workflow is the whole release chain. `scripts/release/publish-npm.sh` is its
+only helper, and it exists for the npm credential and registry handling that
+does not belong in a workflow file.
+
+There is no local preflight. To run the non-publishing stages by hand, from the
+repository root:
+
+```sh
+sh scripts/build-release.sh
+( cd core && mise exec -- cargo fmt --check )
+( cd core && mise exec -- cargo clippy --all-targets -- -D warnings )
+( cd core && mise exec -- cargo test )
+sh adapters/claude-code/build.sh --version <version> --core-bin dist/draftsman-linux-x86_64
+sh adapters/claude-code/tests/package.test.sh
+DRAFTSMAN_BIN="$PWD/dist/draftsman-linux-x86_64" sh adapters/opencode/test/run.sh
+sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
+( cd adapters/opencode/dist && npm pack )
+( cd adapters/opencode/dist && npm publish --dry-run --registry https://registry.npmjs.org/ )
+```
+
+The tag/version agreement that the workflow's tag-validation step checks cannot
+be rehearsed this way without creating the tag; compare the two version numbers
+by hand before tagging.
 
 ### Before tagging
 

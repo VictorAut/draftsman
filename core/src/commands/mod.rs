@@ -1,20 +1,13 @@
 //! Shared command prelude and per-command bodies (architecture §11.5,
 //! §11.8 step 1, §14.2).
 
-pub mod generate;
 pub mod internal;
-pub mod status;
 pub mod validate;
 pub mod version;
 
-// The finding-code spellings are library code (shared with the staging
-// and init engines); the commands re-export them under their established
-// path.
-pub use draftsman_core::codes;
-
 use std::path::{Path, PathBuf};
 
-use crate::envelope::{Compatibility, Envelope, Finding, domain, severity};
+use crate::envelope::{Envelope, Finding, domain, severity};
 use crate::exit::ExitCategory;
 use crate::root;
 
@@ -86,17 +79,6 @@ pub fn unreadable_manifest_finding(path: &Path) -> Finding {
     )
 }
 
-/// The `compatibility` sub-object for this core (§11.10, Appendix B.1).
-/// Compatibility is a release property (each adapter bundles its core), so
-/// `compatible` is always `true`.
-pub fn compatibility() -> Compatibility {
-    Compatibility::new(
-        env!("CARGO_PKG_VERSION").to_string(),
-        true,
-        draftsman_core::glossary::unicode_version(),
-    )
-}
-
 /// The three-way manifest classification beneath the canonical root.
 pub fn probe_manifest(root: &Path) -> ManifestProbe {
     let path = root.join(".draftsman").join("manifest.json");
@@ -116,12 +98,7 @@ pub(crate) fn failure_envelope(
     findings: Vec<Finding>,
 ) -> Envelope {
     let root_text = root.map(|p| p.to_string_lossy().into_owned());
-    let envelope = Envelope::failure(command, root_text, exit_category, findings);
-    match command {
-        "status" => envelope.with_compatibility(compatibility()),
-        "init" => envelope.with_compatibility(compatibility()),
-        _ => envelope,
-    }
+    Envelope::failure(command, root_text, exit_category, findings)
 }
 
 /// The shared prelude, in order:
@@ -211,19 +188,6 @@ mod tests {
         assert!(error.project_root().is_none());
         assert_eq!(error.findings().len(), 1);
         assert_eq!(error.findings()[0].code(), "PROJECT_ROOT_UNRESOLVABLE");
-        cleanup(&missing);
-    }
-
-    #[test]
-    fn status_root_failure_carries_the_compatibility_object() {
-        // A root-resolution failure still carries the (always-true)
-        // compatibility object for `status`.
-        let missing = temp_dir().join("draftsman-status-missing");
-        cleanup(&missing);
-        let error = prelude("status", missing.as_os_str()).unwrap_err();
-        let value = serde_json::to_value(&error).unwrap();
-        assert_eq!(value["findings"][0]["code"], "PROJECT_ROOT_UNRESOLVABLE");
-        assert_eq!(value["compatibility"]["compatible"], true);
         cleanup(&missing);
     }
 

@@ -40,8 +40,6 @@ fn run_json(root: &Path) -> (Option<i32>, Value, String) {
     )
 }
 
-const HASH_EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-
 const GLOSSARY: &str = "## Term\n\n### Definition\n\nText.\n";
 
 fn write_manifest(dir: &Path, content: &str) {
@@ -55,8 +53,7 @@ fn write_glossary(dir: &Path, content: &str) {
 
 fn valid_manifest() -> String {
     serde_json::json!({
-        "initialised": {"state": true},
-        "glossary_hash": HASH_EMPTY
+        "initialised": {"state": true}
     })
     .to_string()
 }
@@ -67,7 +64,6 @@ fn legacy_manifest() -> String {
         "schema_version": 2,
         "initialised": {"state": true, "glossary_schema_version": 1},
         "generator_version": 7,
-        "glossary_hash": HASH_EMPTY,
         "artefacts": []
     })
     .to_string()
@@ -99,7 +95,7 @@ fn validate_legacy_artefacts_value_is_tolerated() {
     // A legacy `artefacts` value, array or not, is unknown data: the
     // manifest is valid and validate reports no manifest finding.
     for records in [
-        serde_json::json!([{"path": "a.md", "expected_hash": HASH_EMPTY, "kind": "preserved"}]),
+        serde_json::json!([{"path": "a.md", "expected_hash": "abc", "kind": "preserved"}]),
         serde_json::json!("not an array"),
     ] {
         let dir = unique_dir("legacy-artefacts");

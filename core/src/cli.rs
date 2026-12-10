@@ -1,5 +1,5 @@
-//! Command-line surface: four public commands plus the hidden internal
-//! subcommands and the fixed argument spellings
+//! Command-line surface: two public commands plus the hidden internal
+//! subcommand and the fixed argument spellings
 //! (architecture §11.2, §11.3, §11.6, §14.2).
 
 use std::path::PathBuf;
@@ -16,8 +16,8 @@ pub struct ProjectScope {
 }
 
 /// The `init` arguments (§8.4): the shared project scope plus the two
-/// staged input paths and the two initialisation parameters. The subcommand
-/// is hidden; these flags never appear in help output.
+/// staged input paths. The subcommand is hidden; these flags never appear in
+/// help output.
 #[derive(Debug, Args)]
 pub struct InitScope {
     #[command(flatten)]
@@ -30,16 +30,6 @@ pub struct InitScope {
     /// The staged governance content path.
     #[arg(long = "governance-file", value_name = "path")]
     pub governance_file: PathBuf,
-
-    /// Permit overwriting pre-existing canonical files with the handed
-    /// content; never lifts the valid-initialised-manifest refusal.
-    #[arg(long = "override")]
-    pub override_: bool,
-
-    /// Retain the pre-existing governance file: the governance input is the
-    /// retained governance content.
-    #[arg(long)]
-    pub retain_governance: bool,
 }
 
 #[derive(Debug, Parser)]
@@ -48,7 +38,7 @@ pub struct InitScope {
     version,
     about = "Deterministic linguistic-governance core",
     arg_required_else_help = true,
-    // The public command surface is exactly four commands (§11.2); the
+    // The public command surface is exactly two commands (§11.2); the
     // `--help` flag remains available at the top level and per command.
     disable_help_subcommand = true
 )]
@@ -62,13 +52,7 @@ pub enum Command {
     /// Validate glossary structure and integrity.
     Validate(ProjectScope),
 
-    /// Validate the glossary and refresh the manifest's recorded glossary hash.
-    Generate(ProjectScope),
-
-    /// Report initialisation and governance state.
-    Status(ProjectScope),
-
-    /// Report core version and compatibility information.
+    /// Report the product and Unicode normalisation versions.
     Version,
 
     /// Internal initialisation operation (not part of the public surface).
@@ -82,7 +66,7 @@ mod tests {
     use clap::CommandFactory;
     use clap::error::ErrorKind;
 
-    const PUBLIC_COMMANDS: [&str; 4] = ["validate", "generate", "status", "version"];
+    const PUBLIC_COMMANDS: [&str; 2] = ["validate", "version"];
     const HIDDEN_COMMANDS: [&str; 1] = ["init"];
 
     /// The command names listed in the `Commands:` section of the rendered
@@ -108,13 +92,13 @@ mod tests {
     }
 
     #[test]
-    fn top_level_help_lists_exactly_the_four_public_commands() {
+    fn top_level_help_lists_exactly_the_two_public_commands() {
         let help = Cli::command().render_help().to_string();
         let listed = listed_commands(&help);
         assert_eq!(
             listed,
-            ["validate", "generate", "status", "version"],
-            "the public surface is exactly the four commands"
+            ["validate", "version"],
+            "the public surface is exactly the two commands"
         );
         // Substring search is not enough (e.g. "initialisation" contains
         // "init"), so assert on the command-entry lines.
@@ -183,18 +167,16 @@ mod tests {
     fn contract_range_is_an_unknown_argument_on_every_command() {
         // The runtime negotiation is gone: the argument is a parse-level
         // failure on every command (the intended command-surface break).
-        for command in PUBLIC_COMMANDS {
-            let error = Cli::try_parse_from([
-                "draftsman",
-                command,
-                "--project-root",
-                "/p",
-                "--contract-range",
-                "2..2",
-            ])
-            .unwrap_err();
-            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{command}");
-        }
+        let error = Cli::try_parse_from([
+            "draftsman",
+            "validate",
+            "--project-root",
+            "/p",
+            "--contract-range",
+            "2..2",
+        ])
+        .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::UnknownArgument, "validate");
         // `version` and the hidden `init` take no project root either.
         let error =
             Cli::try_parse_from(["draftsman", "version", "--contract-range", "2..2"]).unwrap_err();
@@ -229,11 +211,9 @@ mod tests {
         // command, before or after the command name. It is assembled from
         // fragments so no retired token appears literally in the source.
         let flag = concat!("--", "json");
-        for command in ["validate", "generate", "status"] {
-            let error = Cli::try_parse_from(["draftsman", command, "--project-root", "/p", flag])
-                .unwrap_err();
-            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{command}");
-        }
+        let error = Cli::try_parse_from(["draftsman", "validate", "--project-root", "/p", flag])
+            .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::UnknownArgument, "validate");
         let error = Cli::try_parse_from(["draftsman", flag, "version"]).unwrap_err();
         assert_eq!(error.kind(), ErrorKind::UnknownArgument, "before version");
         let error = Cli::try_parse_from(["draftsman", "version", flag]).unwrap_err();
@@ -254,36 +234,22 @@ mod tests {
     }
 
     #[test]
-    fn generate_parses_only_the_project_root() {
-        let cli = Cli::try_parse_from(["draftsman", "generate", "--project-root", "/p"])
-            .expect("valid invocation");
-        match cli.command {
-            Command::Generate(scope) => {
-                assert_eq!(scope.project_root.to_str(), Some("/p"));
-            }
-            _ => panic!("wrong command parsed"),
-        }
-    }
-
-    #[test]
-    fn the_removed_generate_arguments_are_unknown_on_every_command() {
-        // The two former `generate` parameters are gone: the spellings are
+    fn the_removed_style_arguments_are_unknown_on_every_command() {
+        // The two former style parameters are gone: the spellings are
         // clap unknown arguments on every command (exit 2, no envelope).
         // They are assembled from fragments so no retired contract token
         // appears literally in the source.
         let styles = concat!("--va", "le-styles-path");
         let discontinue = concat!("--va", "le-discontinue");
-        for command in ["validate", "generate", "status"] {
-            for argument in [styles, discontinue] {
-                let error =
-                    Cli::try_parse_from(["draftsman", command, "--project-root", "/p", argument])
-                        .unwrap_err();
-                assert_eq!(
-                    error.kind(),
-                    ErrorKind::UnknownArgument,
-                    "{command} {argument}"
-                );
-            }
+        for argument in [styles, discontinue] {
+            let error =
+                Cli::try_parse_from(["draftsman", "validate", "--project-root", "/p", argument])
+                    .unwrap_err();
+            assert_eq!(
+                error.kind(),
+                ErrorKind::UnknownArgument,
+                "validate {argument}"
+            );
         }
         for argument in [styles, discontinue] {
             let error = Cli::try_parse_from(["draftsman", "version", argument]).unwrap_err();
@@ -309,7 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn init_parses_the_override_and_retention_flags() {
+    fn init_parses_the_project_root_and_two_input_paths() {
         let cli = Cli::try_parse_from([
             "draftsman",
             "init",
@@ -319,14 +285,10 @@ mod tests {
             "/staged/glossary.md",
             "--governance-file",
             "/staged/governance.md",
-            "--override",
-            "--retain-governance",
         ])
         .expect("valid invocation");
         match cli.command {
             Command::Init(scope) => {
-                assert!(scope.override_);
-                assert!(scope.retain_governance);
                 assert_eq!(scope.scope.project_root.to_str(), Some("/p"));
                 assert_eq!(scope.glossary_file.to_str(), Some("/staged/glossary.md"));
                 assert_eq!(
@@ -394,29 +356,20 @@ mod tests {
     }
 
     #[test]
-    fn the_init_flags_belong_to_init_only() {
-        for command in ["validate", "generate", "status"] {
+    fn the_retired_init_flags_are_unknown_on_every_command() {
+        // The two initialisation parameters were removed: their spellings
+        // are clap unknown arguments on every command. They are assembled
+        // from fragments so no retired token appears literally in the
+        // source.
+        let override_flag = concat!("--", "override");
+        let retention_flag = concat!("--retain-", "governance");
+        for flag in [override_flag, retention_flag] {
             let error =
-                Cli::try_parse_from(["draftsman", command, "--project-root", "/p", "--override"])
+                Cli::try_parse_from(["draftsman", "validate", "--project-root", "/p", flag])
                     .unwrap_err();
-            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{command}");
-            let error = Cli::try_parse_from([
-                "draftsman",
-                command,
-                "--project-root",
-                "/p",
-                "--retain-governance",
-            ])
-            .unwrap_err();
-            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{command}");
-        }
-    }
-
-    #[test]
-    fn the_init_flags_use_the_pinned_spellings() {
-        // The user-facing spellings are exactly `--override` and
-        // `--retain-governance`.
-        for bad in ["--override_", "--retention", "--retain"] {
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "validate {flag}");
+            let error = Cli::try_parse_from(["draftsman", "version", flag]).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "version {flag}");
             let error = Cli::try_parse_from([
                 "draftsman",
                 "init",
@@ -426,10 +379,10 @@ mod tests {
                 "/g",
                 "--governance-file",
                 "/gov",
-                bad,
+                flag,
             ])
             .unwrap_err();
-            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{bad}");
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "init {flag}");
         }
     }
 

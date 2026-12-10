@@ -6,15 +6,15 @@
 
 use serde_json::Value;
 
-use crate::manifest::model::{ManifestProblem, is_hash_string};
+use crate::manifest::model::ManifestProblem;
 
 /// Validates a parsed manifest object against the shape rules.
 ///
 /// The value must be a JSON object; `initialised` an object with `state`
-/// literally `true`; `glossary_hash` well-formed. Every other field —
-/// including a legacy `schema_version`, `generator_version`,
-/// `glossary_schema_version` or `artefacts` value of any shape — is unknown
-/// data and is tolerated. All problems are collected and reported.
+/// literally `true`. Every other field — including a legacy `schema_version`,
+/// `generator_version`, `glossary_schema_version`, `artefacts` or any other
+/// value of any shape — is unknown data and is tolerated. All problems are
+/// collected and reported.
 pub fn validate(value: &Value) -> Result<(), Vec<ManifestProblem>> {
     let mut problems = Vec::new();
     if !value.is_object() {
@@ -42,13 +42,6 @@ pub fn validate(value: &Value) -> Result<(), Vec<ManifestProblem>> {
         }
     }
 
-    if !value.get("glossary_hash").is_some_and(is_hash_string) {
-        problems.push(ManifestProblem::new(
-            "glossary_hash",
-            "must be 64 lowercase hexadecimal characters".to_string(),
-        ));
-    }
-
     if problems.is_empty() {
         Ok(())
     } else {
@@ -61,12 +54,9 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    const HASH_A: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-
     fn valid_manifest() -> Value {
         json!({
-            "initialised": {"state": true},
-            "glossary_hash": HASH_A
+            "initialised": {"state": true}
         })
     }
 
@@ -137,32 +127,6 @@ mod tests {
     }
 
     #[test]
-    fn rule_missing_glossary_hash_invalid() {
-        let mut value = valid_manifest();
-        value.as_object_mut().unwrap().remove("glossary_hash");
-        assert_single_problem(&value, "glossary_hash");
-    }
-
-    #[test]
-    fn rule_hash_malformed_invalid() {
-        let malformed: Vec<String> = vec![
-            // 63 characters.
-            HASH_A[..63].to_string(),
-            // 65 characters.
-            format!("{HASH_A}0"),
-            // Uppercase hex.
-            HASH_A.to_uppercase(),
-            // A non-hex character.
-            format!("{}g", &HASH_A[..63]),
-        ];
-        for hash in malformed {
-            let mut value = valid_manifest();
-            set(&mut value, "glossary_hash", json!(hash));
-            assert_single_problem(&value, "glossary_hash");
-        }
-    }
-
-    #[test]
     fn legacy_version_fields_are_tolerated_as_unknown_data() {
         let mut value = valid_manifest();
         set(&mut value, "schema_version", json!(2));
@@ -182,8 +146,8 @@ mod tests {
             &mut value,
             "artefacts",
             json!([
-                {"path": "rules/Rule.md", "expected_hash": HASH_A, "kind": "preserved"},
-                {"path": "odd.json", "expected_hash": HASH_A, "kind": "future-kind", "extra": [1, 2]}
+                {"path": "rules/Rule.md", "expected_hash": "abc", "kind": "preserved"},
+                {"path": "odd.json", "expected_hash": "def", "kind": "future-kind", "extra": [1, 2]}
             ]),
         );
         assert_eq!(validate(&value), Ok(()));

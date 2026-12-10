@@ -11,9 +11,7 @@ The facts below are the integration's platform mechanics; where an instruction e
 
 - The project root is `<project root>`. Pass it explicitly on every core invocation as `--project-root <project root>`. Never infer it and never search parent directories.
 - The command prints one JSON envelope; consume it and never parse terminal prose. A missing or non-JSON result is an operational failure: report it, never simulate a result.
-- Status: `<core executable> status --project-root <project root>`
 - Validate: `<core executable> validate --project-root <project root>`
-- Generate: `<core executable> generate --project-root <project root>`
 - Version: `<core executable> version`
 - There is no second implementation of core logic anywhere in this integration, and no project-specific semantic reasoning belongs in its invocation steps.
 
@@ -22,9 +20,7 @@ The facts below are the integration's platform mechanics; where an instruction e
 - Stage both files as two regular files under `.draftsman-staging/agent/`, each with a `transport` sidecar; never under `.draftsman/`. The staged candidate glossary is passed with `--glossary-file`; the staged governance content with `--governance-file`.
 - Initialisation (never a public command):
   `<core executable> init --project-root <project root> --glossary-file <staged-glossary> --governance-file <staged-governance>`
-  - Add `--override` only after the orphan-state choice or a recovery approval has been given.
-  - Add `--retain-governance` only when the approved disposition was retention of the pre-existing governance file (pass its staged bytes as `--governance-file`). Never pass either flag otherwise.
-- The core validates and reads both files before writing anything. A refused path or an unreadable/non-regular file is reported in the envelope; nothing was written.
+- The core validates and reads both files before writing anything. It refuses when any canonical file already exists, so leftover files are removed by the user or with explicit approval before the operation runs. A refused path or an unreadable/non-regular file is reported in the envelope; nothing was written.
 
 ### Project Rule File and Governance Delivery
 

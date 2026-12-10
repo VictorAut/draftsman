@@ -8,6 +8,7 @@
 use std::path::Path;
 
 use draftsman_core::glossary::{GlossaryFinding, codes, validate_glossary};
+use draftsman_core::manifest::{ManifestState, assess};
 
 use crate::commands::{
     Context, ManifestProbe, failure_envelope, non_regular_canonical_path_finding,
@@ -119,18 +120,13 @@ fn body(context: Context) -> Envelope {
                 }
                 Ok(bytes) => bytes,
             };
-            let assessment = draftsman_core::manifest::assess(&bytes);
-            body_with_assessment(context, &assessment)
+            body_with_assessment(context, assess(&bytes))
         }
     }
 }
 
-/// The manifest-present body, driven by an assessment. The caller supplies
-/// the assessment.
-fn body_with_assessment(
-    context: Context,
-    assessment: &draftsman_core::manifest::Assessment,
-) -> Envelope {
+/// The manifest-present body, driven by the assessed state.
+fn body_with_assessment(context: Context, state: ManifestState) -> Envelope {
     let draftsman = context.root.join(".draftsman");
     let glossary = draftsman.join("glossary.md");
     let mut findings = Vec::new();
@@ -138,8 +134,8 @@ fn body_with_assessment(
     // The manifest-assessment findings (§11.7): manifest problems are
     // warnings — validate never fails on them. Returns whether the project
     // counts as initialised.
-    let initialised = match &assessment.state {
-        draftsman_core::manifest::ManifestState::NotAnObject => {
+    let initialised = match &state {
+        ManifestState::NotAnObject => {
             findings.push(Finding::new(
                 domain::MANIFEST,
                 severity::WARNING,
@@ -148,7 +144,7 @@ fn body_with_assessment(
             ));
             false
         }
-        draftsman_core::manifest::ManifestState::ShapeInvalid { problems } => {
+        ManifestState::ShapeInvalid { problems } => {
             let named = problems
                 .iter()
                 .map(std::string::ToString::to_string)
@@ -162,11 +158,7 @@ fn body_with_assessment(
             ));
             false
         }
-        draftsman_core::manifest::ManifestState::Valid { .. } => true,
-        // The probe classified the manifest as present; the ladder handles
-        // the absent and I/O states before the assessment.
-        draftsman_core::manifest::ManifestState::Absent
-        | draftsman_core::manifest::ManifestState::Unreadable => false,
+        ManifestState::Valid => true,
     };
 
     // Then the glossary. The missing-glossary condition (§11.5 edge 4) is
@@ -267,8 +259,6 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    const GLOSSARY_HASH: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-
     fn fixture(label: &str) -> std::path::PathBuf {
         let dir = unique_dir(label);
         fs::create_dir_all(dir.join(".draftsman")).unwrap();
@@ -285,8 +275,7 @@ mod tests {
     /// starts from.
     fn valid_manifest_json() -> String {
         serde_json::json!({
-            "initialised": {"state": true},
-            "glossary_hash": GLOSSARY_HASH
+            "initialised": {"state": true}
         })
         .to_string()
     }
@@ -636,7 +625,6 @@ mod tests {
             &fixture,
             serde_json::json!({
                 "initialised": {"state": true},
-                "glossary_hash": GLOSSARY_HASH,
                 "future_section": {"preserved": true}
             })
             .to_string()

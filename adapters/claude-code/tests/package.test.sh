@@ -179,12 +179,10 @@ retired_flag=$(printf -- '--%s' json)
 grep -q 'never parse terminal prose' "$RULE" \
     || fail "prose parsing: the envelope-only consumption rule is missing"
 
-# Parity addition: validate/generate/version appear exactly once each on the
+# Parity addition: validate and version appear exactly once each on the
 # bare invocation lines.
-for verb in validate generate; do
-    [ "$(grep -c -F -- "$verb --project-root <project root>" "$RULE")" -eq 1 ] \
-        || fail "parity: the $verb invocation line is not present exactly once"
-done
+[ "$(grep -c -F -- 'validate --project-root <project root>' "$RULE")" -eq 1 ] \
+    || fail "parity: the validate invocation line is not present exactly once"
 [ "$(grep -c -F -- '<core executable> version' "$RULE")" -eq 1 ] \
     || fail "parity: the version invocation line is not present exactly once"
 # No unresolved tokens remain.
@@ -225,8 +223,8 @@ grep -Fq '${CLAUDE_PROJECT_DIR}' "$RULE" \
     || fail "executable: core/draftsman version failed"
 grep -q '"command":"version"' "$tmp/envelope" \
     || fail "executable: version output is not a version envelope"
-grep -q '"compatible":true' "$tmp/envelope" \
-    || fail "executable: version envelope does not report compatible: true"
+grep -q '"version":"0.1.0"' "$tmp/envelope" \
+    || fail "executable: version envelope does not report the product version"
 
 printf 'package tests: all checks passed\n'
 exit 0

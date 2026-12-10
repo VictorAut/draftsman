@@ -18,13 +18,13 @@ Install the plugin through Claude Code's native plugin mechanism. A Draftsman re
 
 ## Verify
 
-After installation, run the bundled core to confirm the version and compatibility:
+After installation, run the bundled core to confirm the installed version:
 
 ```sh
 <installed plugin>/core/draftsman version
 ```
 
-The command reports the core version and its compatibility information. Command details and exit codes are in the [CLI reference](../reference/cli.md); there is nothing else you need to run by hand.
+The command reports the core version and the Unicode normalisation version. Command details and exit codes are in the [CLI reference](../reference/cli.md); there is nothing else you need to run by hand.
 
 ## Platform Support
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Executable test: the bundled core runs and reports compatibility
+# Executable test: the bundled core runs and reports its version
 # (acceptance criterion 4, mechanical).
 set -u
 
@@ -23,8 +23,8 @@ trap cleanup EXIT INT TERM
     || fail "draftsman version failed"
 grep -q '"command":"version"' "$tmp/env" \
     || fail "version is not a version envelope"
-grep -q '"compatible":true' "$tmp/env" \
-    || fail "version envelope does not report compatible: true"
+grep -q '"version":"0.1.0"' "$tmp/env" \
+    || fail "version envelope does not report the product version"
 
 if command -v file > /dev/null 2>&1; then
     desc=$(file -b "$BIN")

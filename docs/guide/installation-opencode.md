@@ -49,7 +49,7 @@ package on a consumer machine; install it from npm instead.
 
 ## Verify
 
-After installation, run the bundled core from the installed package to confirm the version and compatibility:
+After installation, run the bundled core from the installed package to confirm the installed version:
 
 ```sh
 <package root>/bin/draftsman version

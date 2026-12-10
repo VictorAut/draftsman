@@ -22,8 +22,6 @@ OPENCODE_BOOT="$HERE/../../opencode/platform/seed-bootstrap.md"
 # split delivery channel.
 SHARED_LITERALS='--glossary-file
 --governance-file
---override
---retain-governance
 .draftsman-staging/agent/
 --project-root'
 
@@ -136,7 +134,7 @@ done <<EOF
 $SHARED_LITERALS
 EOF
 
-for verb in status validate generate; do
+for verb in validate; do
     n=$(count_fixed "$OPEN" "<core executable> $verb --project-root <project root>")
     if [ "$n" -eq 1 ]; then
         ok "3 shared opening carries the generic $verb invocation line"
@@ -281,7 +279,7 @@ check_composed() { # label path
     else
         bad "5 $label composed template does not open with the generated-by disclaimer"
     fi
-    if has_fixed "$path" '<core executable> status --project-root <project root>'; then
+    if has_fixed "$path" '<core executable> validate --project-root <project root>'; then
         ok "5 $label composed template carries the shared invocation lines"
     else
         bad "5 $label composed template is missing the shared invocation lines"
@@ -298,7 +296,7 @@ check_composed OpenCode "$tmp/opencode.md"
 
 for required in '.claude/rules/draftsman.md' '${CLAUDE_PLUGIN_ROOT}/core/draftsman' \
     '${CLAUDE_PROJECT_DIR}' \
-    '--glossary-file' '--retain-governance' '.draftsman-staging/agent/'; do
+    '--glossary-file' '.draftsman-staging/agent/'; do
     if has_fixed "$tmp/claude.md" "$required"; then
         ok "5 Claude composed template carries: $required"
     else
@@ -307,7 +305,7 @@ for required in '.claude/rules/draftsman.md' '${CLAUDE_PLUGIN_ROOT}/core/draftsm
 done
 for required in '.opencode/rules/draftsman.md' '<package root>/bin/draftsman' \
     '<root>' \
-    '--glossary-file' '--retain-governance' '.draftsman-staging/agent/'; do
+    '--glossary-file' '.draftsman-staging/agent/'; do
     if has_fixed "$tmp/opencode.md" "$required"; then
         ok "5 OpenCode composed template carries: $required"
     else

@@ -1,6 +1,6 @@
 //! The internal initialisation engine (§8.4, §6.6): the refusal ladder,
-//! the staged input files, candidate-glossary validation, the staged
-//! manifest-last write sequence and the outcome composition.
+//! the staged input files, candidate-glossary validation, the manifest-last
+//! write sequence and the outcome composition.
 //!
 //! The engine is a library surface: it performs no rendering and no
 //! prelude — the command wiring resolves the project root, hands the
@@ -14,8 +14,8 @@
 //! exits as an operational failure; the governance-content and
 //! candidate-validation findings exit as a **validation failure** regardless
 //! of their invocation domain — an architecture-stated domain-to-category
-//! override of the same kind as the §11.5 pinned edges; staged-write and
-//! rollback failures exit as an operational failure.
+//! override of the same kind as the §11.5 pinned edges; write and rollback
+//! failures exit as an operational failure.
 
 pub mod inputs;
 pub mod manifest_init;
@@ -39,12 +39,6 @@ pub struct InitParams {
     pub glossary_path: PathBuf,
     /// The staged governance content path.
     pub governance_path: PathBuf,
-    /// The override parameter (§8.4): permits overwriting pre-existing
-    /// canonical files, never the valid-initialised-manifest refusal.
-    pub override_: bool,
-    /// The retention parameter (§8.4): the governance input is the retained
-    /// governance content.
-    pub retention: bool,
 }
 
 /// What one initialisation run produced: the findings in emission order
@@ -64,14 +58,12 @@ pub fn run(params: InitParams) -> InitOutcome {
         root,
         glossary_path,
         governance_path,
-        override_,
-        retention,
     } = params;
 
-    // The refusal ladder: parameter validation, the regular-file probe,
-    // the manifest assessment and the exists classification. No input file
-    // is resolved or read before every refusal has been classified.
-    let probe = match refusals::classify(&root, override_, retention) {
+    // The refusal ladder: the regular-file probe, the manifest assessment
+    // and the exists classification. No input file is resolved or read
+    // before every refusal has been classified.
+    let probe = match refusals::classify(&root) {
         Err(findings) => {
             return InitOutcome {
                 findings,
@@ -86,8 +78,6 @@ pub fn run(params: InitParams) -> InitOutcome {
         }
         Ok(Classification::Proceed(probe)) => probe,
     };
-    let pre_existing = probe.pre_existing();
-
     // The input files: resolve, validate and read the candidate glossary,
     // then the governance content. The first failure wins.
     let glossary_bytes = match inputs::read_input(&root, &glossary_path, "--glossary-file") {
@@ -112,10 +102,9 @@ pub fn run(params: InitParams) -> InitOutcome {
     };
 
     // The governance-content check (§8.4): the marker prefix on the
-    // replacement path, the non-empty check on the retention path. A content
-    // defect is an invocation-domain finding exiting as a validation
-    // failure.
-    if let Err(error) = inputs::check_governance(&governance_bytes, retention) {
+    // candidate content. A content defect is an invocation-domain finding
+    // exiting as a validation failure.
+    if let Err(error) = inputs::check_governance(&governance_bytes) {
         return InitOutcome {
             findings: vec![inputs::governance_finding(error)],
             exit: ExitCategory::ValidationFailure,
@@ -142,14 +131,12 @@ pub fn run(params: InitParams) -> InitOutcome {
         };
     }
 
-    // The staged writes: the manifest last, the single commit point.
+    // The writes: the manifest last, the single commit point.
     let draftsman_dir_present = probe.draftsman_dir == DirState::Directory;
     let report = write::write_sequence(
         &root,
         &glossary_bytes,
         &governance_bytes,
-        pre_existing,
-        override_,
         draftsman_dir_present,
     );
     findings.extend(report.findings);
@@ -201,7 +188,7 @@ mod tests {
     const GLOSSARY: &[u8] = b"## Term\n\n### Definition\n\nText.\n";
     const GOVERNANCE: &[u8] = b"<!-- draftsman:governance-template v1 -->\n\nGovernance.\n";
 
-    /// Stages the two inputs under the §12.5 staging convention and returns
+    /// Stages the two inputs under the staging convention and returns
     /// their paths.
     fn stage(root: &Path, glossary: &[u8], governance: &[u8]) -> (PathBuf, PathBuf) {
         let dir = root.join(".draftsman-staging/agent");
@@ -218,8 +205,6 @@ mod tests {
             root: root.to_path_buf(),
             glossary_path,
             governance_path,
-            override_: false,
-            retention: false,
         }
     }
 
@@ -244,8 +229,8 @@ mod tests {
         );
         let manifest = fs::read_to_string(fixture.join(refusals::MANIFEST_RELATIVE)).unwrap();
         let value: serde_json::Value = serde_json::from_str(&manifest).unwrap();
-        let expected = crate::manifest::sha256_hex(GLOSSARY);
-        assert_eq!(value["glossary_hash"], expected);
+        assert_eq!(value["initialised"]["state"], true);
+        assert_eq!(value.as_object().unwrap().len(), 1);
         cleanup(&fixture);
     }
 
@@ -325,50 +310,13 @@ mod tests {
     }
 
     #[test]
-    fn retention_writes_the_retained_governance_content_verbatim() {
-        let fixture = unique_dir("retention");
-        fs::create_dir_all(fixture.join(".draftsman")).unwrap();
-        fs::write(
-            fixture.join(refusals::GOVERNANCE_RELATIVE),
-            b"user-approved governance content",
-        )
-        .unwrap();
-        let (glossary_path, governance_path) =
-            stage(&fixture, GLOSSARY, b"retained governance bytes");
-        let mut init_params = params(&fixture, glossary_path, governance_path);
-        init_params.override_ = true;
-        init_params.retention = true;
-        let outcome = run(init_params);
-        assert_eq!(outcome.exit, ExitCategory::Success, "{outcome:?}");
-        assert_eq!(
-            fs::read(fixture.join(refusals::GOVERNANCE_RELATIVE)).unwrap(),
-            b"retained governance bytes"
-        );
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn override_on_a_fresh_project_behaves_like_plain_initialisation() {
-        let fixture = unique_dir("override-fresh");
-        let mut init_params = staged_params(&fixture);
-        init_params.override_ = true;
-        let outcome = run(init_params);
-        assert_eq!(outcome.exit, ExitCategory::Success, "{outcome:?}");
-        assert!(outcome.findings.is_empty(), "{outcome:?}");
-        assert!(fixture.join(refusals::MANIFEST_RELATIVE).exists());
-        // No staging was engaged: nothing pre-existed.
-        assert!(!fixture.join(".draftsman-staging/core").exists());
-        cleanup(&fixture);
-    }
-
-    #[test]
     fn refusal_findings_exit_invocation_failure() {
         let fixture = unique_dir("refusal-exit");
-        let mut init_params = staged_params(&fixture);
-        init_params.retention = true;
-        let outcome = run(init_params);
+        fs::create_dir_all(fixture.join(".draftsman")).unwrap();
+        fs::write(fixture.join(refusals::GOVERNANCE_RELATIVE), b"prior").unwrap();
+        let outcome = run(staged_params(&fixture));
         assert_eq!(outcome.exit, ExitCategory::InvocationFailure);
-        assert_eq!(outcome.findings[0].code(), "RETENTION_REQUIRES_OVERRIDE");
+        assert_eq!(outcome.findings[0].code(), "ALREADY_EXISTS");
         cleanup(&fixture);
     }
 

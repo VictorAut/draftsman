@@ -248,28 +248,19 @@ pub fn read_input(
         .map_err(|error| InputError::unreadable(argument, given, Some(error.to_string())))
 }
 
-/// A governance-content defect (§8.4): the marker check on the replacement
-/// path, the non-empty check on the retention path.
+/// A governance-content defect (§8.4): the candidate governance file lacks
+/// the template marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GovernanceError {
-    /// The replacement path's governance file lacks the template marker.
+    /// The governance file lacks the template marker.
     MarkerMissing,
-    /// The retention path's governance file is empty.
-    EmptyFile,
 }
 
-/// Checks the governance file's content (§8.4): on the replacement path it
-/// must begin with the fixed governance-template marker token (a byte prefix,
-/// with no trimming and no BOM handling); on the retention path it must
-/// merely be non-empty and is written as the retained governance content.
-pub fn check_governance(bytes: &[u8], retention: bool) -> Result<(), GovernanceError> {
-    if retention {
-        if bytes.is_empty() {
-            Err(GovernanceError::EmptyFile)
-        } else {
-            Ok(())
-        }
-    } else if bytes.starts_with(GOVERNANCE_MARKER_PREFIX.as_bytes()) {
+/// Checks the governance file's content (§8.4): it must begin with the
+/// fixed governance-template marker token (a byte prefix, with no trimming
+/// and no BOM handling).
+pub fn check_governance(bytes: &[u8]) -> Result<(), GovernanceError> {
+    if bytes.starts_with(GOVERNANCE_MARKER_PREFIX.as_bytes()) {
         Ok(())
     } else {
         Err(GovernanceError::MarkerMissing)
@@ -284,10 +275,6 @@ pub fn governance_finding(error: GovernanceError) -> Finding {
         GovernanceError::MarkerMissing => (
             codes::GOVERNANCE_MARKER_MISSING,
             "the governance file does not begin with the governance-template marker",
-        ),
-        GovernanceError::EmptyFile => (
-            codes::EMPTY_GOVERNANCE_STREAM,
-            "the governance file is empty on the retention path",
         ),
     };
     Finding::new(domain::INVOCATION, severity::ERROR, code, message)
@@ -730,51 +717,25 @@ mod tests {
 
     #[test]
     fn marker_prefix_is_checked_as_exact_bytes() {
-        assert!(check_governance(GOVERNANCE, false).is_ok());
+        assert!(check_governance(GOVERNANCE).is_ok());
         // The marker must begin the file: leading whitespace, a BOM and
-        // near-miss tokens are rejected.
-        assert_eq!(
-            check_governance(b"  <!-- draftsman:governance-template", false),
-            Err(GovernanceError::MarkerMissing)
-        );
-        assert_eq!(
-            check_governance(b"\xEF\xBB\xBF<!-- draftsman:governance-template", false),
-            Err(GovernanceError::MarkerMissing)
-        );
-        assert_eq!(
-            check_governance(b"<!-- draftsman:governance-templeXt", false),
-            Err(GovernanceError::MarkerMissing)
-        );
-        assert_eq!(
-            check_governance(b"x<!-- draftsman:governance-template", false),
-            Err(GovernanceError::MarkerMissing)
-        );
-        assert_eq!(
-            check_governance(b"", false),
-            Err(GovernanceError::MarkerMissing)
-        );
-        // The marker in the middle of the file is not a prefix.
-        assert_eq!(
-            check_governance(b"\n<!-- draftsman:governance-template", false),
-            Err(GovernanceError::MarkerMissing)
-        );
+        // near-miss tokens are rejected. An empty file has no marker.
+        for bytes in [
+            b"  <!-- draftsman:governance-template".as_slice(),
+            b"\xEF\xBB\xBF<!-- draftsman:governance-template".as_slice(),
+            b"<!-- draftsman:governance-templeXt".as_slice(),
+            b"x<!-- draftsman:governance-template".as_slice(),
+            b"".as_slice(),
+            b"\n<!-- draftsman:governance-template".as_slice(),
+        ] {
+            assert_eq!(check_governance(bytes), Err(GovernanceError::MarkerMissing));
+        }
     }
 
     #[test]
-    fn retention_requires_merely_a_non_empty_file() {
-        assert!(check_governance(b"any user-approved content", true).is_ok());
-        assert!(check_governance(b" ", true).is_ok());
-        assert_eq!(check_governance(b"", true), Err(GovernanceError::EmptyFile));
-    }
-
-    #[test]
-    fn the_governance_defect_findings_are_invocation_domain() {
+    fn the_governance_defect_finding_is_invocation_domain() {
         let marker = governance_finding(GovernanceError::MarkerMissing);
         assert_eq!(marker.domain(), "invocation");
         assert_eq!(marker.code(), "GOVERNANCE_MARKER_MISSING");
-        let empty = governance_finding(GovernanceError::EmptyFile);
-        assert_eq!(empty.domain(), "invocation");
-        assert_eq!(empty.code(), "EMPTY_GOVERNANCE_STREAM");
-        assert!(empty.message().contains("file is empty"));
     }
 }

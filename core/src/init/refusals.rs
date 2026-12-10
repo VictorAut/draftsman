@@ -1,7 +1,6 @@
 //! The refusal ladder of the internal initialisation operation (§8.4):
-//! the parameter validation, the regular-file probe within the operation's
-//! file scope (§11.5 edge 7), the manifest assessment and the refusal
-//! classification.
+//! the regular-file probe within the operation's file scope (§11.5 edge 7),
+//! the manifest assessment and the refusal classification.
 //!
 //! Every refusal check precedes the input reads entirely: neither staged
 //! input file is resolved or read before the refusal checks resolve.
@@ -103,22 +102,16 @@ impl ProbeOutcome {
     }
 }
 
-/// Why the operation refuses to run (§8.4). The override never lifts the
-/// valid-initialised-manifest refusal; it lifts only the
-/// canonical-file-exists refusal, and only for projects without a valid
-/// initialised manifest.
+/// Why the operation refuses to run (§8.4). Neither refusal can be lifted:
+/// the core never overwrites a user-owned canonical file, and orphan-state
+/// cleanup is the user's explicit action before the operation runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     /// A valid initialised manifest already exists (§6.5): any valid
     /// manifest, legacy fields included.
     AlreadyInitialised,
-    /// A canonical file or manifest pre-exists without the override.
+    /// A canonical file or manifest pre-exists.
     AlreadyExists { paths: Vec<&'static str> },
-    /// The retention parameter was passed without the override parameter.
-    RetentionRequiresOverride,
-    /// The retention parameter was passed but no governance file
-    /// pre-exists.
-    RetentionWithoutExistingGovernance,
 }
 
 impl Refusal {
@@ -140,18 +133,6 @@ impl Refusal {
                     format!("the canonical files already exist: {named}"),
                 )
             }
-            Refusal::RetentionRequiresOverride => Finding::new(
-                domain::INVOCATION,
-                severity::ERROR,
-                codes::RETENTION_REQUIRES_OVERRIDE,
-                "the retention parameter requires the override parameter",
-            ),
-            Refusal::RetentionWithoutExistingGovernance => Finding::new(
-                domain::INVOCATION,
-                severity::ERROR,
-                codes::RETENTION_WITHOUT_EXISTING_GOVERNANCE,
-                format!("the retention parameter requires a pre-existing {GOVERNANCE_RELATIVE}"),
-            ),
         }
     }
 }
@@ -164,22 +145,11 @@ pub enum Classification {
     Refused(Refusal),
 }
 
-/// Runs the refusal ladder (§8.4): the parameter validation, the
-/// regular-file probe, the manifest assessment and the refusal
-/// classification, in order. `Err` carries the `filesystem`-domain error
-/// findings of the probe and the manifest read (exiting as an operational
-/// failure); `Ok` carries the classification.
-pub fn classify(
-    root: &Path,
-    override_: bool,
-    retention: bool,
-) -> Result<Classification, Vec<Finding>> {
-    // The parameter validation precedes every filesystem check: the
-    // retention parameter exists only on the override path (§8.4).
-    if retention && !override_ {
-        return Ok(Classification::Refused(Refusal::RetentionRequiresOverride));
-    }
-
+/// Runs the refusal ladder (§8.4): the regular-file probe, the manifest
+/// assessment and the refusal classification, in order. `Err` carries the
+/// `filesystem`-domain error findings of the probe and the manifest read
+/// (exiting as an operational failure); `Ok` carries the classification.
+pub fn classify(root: &Path) -> Result<Classification, Vec<Finding>> {
     let probe = probe(root)?;
 
     // The manifest is assessed only when it is present and regular
@@ -194,21 +164,13 @@ pub fn classify(
                 format!("the manifest cannot be read: {}", manifest_path.display()),
             )]
         })?;
-        if let ManifestState::Valid { .. } = assess(&bytes).state {
+        if assess(&bytes) == ManifestState::Valid {
             return Ok(Classification::Refused(Refusal::AlreadyInitialised));
         }
-        // An invalid manifest counts only as pre-existing: the project is
-        // not initialised (§6.5), and the override can lift the
-        // exists-refusal over it.
     }
 
     let pre_existing = probe.pre_existing();
-    if retention && !pre_existing.governance {
-        return Ok(Classification::Refused(
-            Refusal::RetentionWithoutExistingGovernance,
-        ));
-    }
-    if pre_existing.any() && !override_ {
+    if pre_existing.any() {
         return Ok(Classification::Refused(Refusal::AlreadyExists {
             paths: pre_existing.paths(),
         }));
@@ -330,13 +292,10 @@ mod tests {
         let _ = fs::remove_file(path);
     }
 
-    const HASH_A: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-
     /// A valid manifest (§12.2).
     fn valid_manifest() -> String {
         serde_json::json!({
-            "initialised": {"state": true},
-            "glossary_hash": HASH_A
+            "initialised": {"state": true}
         })
         .to_string()
     }
@@ -348,14 +307,14 @@ mod tests {
         fs::write(path, bytes).unwrap();
     }
 
-    fn classify_ok(root: &Path, override_: bool, retention: bool) -> Classification {
-        classify(root, override_, retention).expect("no filesystem findings")
+    fn classify_ok(root: &Path) -> Classification {
+        classify(root).expect("no filesystem findings")
     }
 
     #[test]
     fn a_fresh_project_proceeds() {
         let fixture = unique_dir("fresh");
-        let probe = match classify_ok(&fixture, false, false) {
+        let probe = match classify_ok(&fixture) {
             Classification::Proceed(probe) => probe,
             other => panic!("expected Proceed, got {other:?}"),
         };
@@ -365,19 +324,13 @@ mod tests {
     }
 
     #[test]
-    fn a_valid_initialised_manifest_refuses_and_excludes_the_exists_refusal() {
+    fn a_valid_initialised_manifest_refuses() {
         let fixture = unique_dir("valid-manifest");
         write_file(
             &fixture.join(MANIFEST_RELATIVE),
             valid_manifest().as_bytes(),
         );
-        let refusal = match classify_ok(&fixture, false, false) {
-            Classification::Refused(refusal) => refusal,
-            other => panic!("expected Refused, got {other:?}"),
-        };
-        assert_eq!(refusal, Refusal::AlreadyInitialised);
-        // The refusal is never lifted by the override.
-        let refusal = match classify_ok(&fixture, true, false) {
+        let refusal = match classify_ok(&fixture) {
             Classification::Refused(refusal) => refusal,
             other => panic!("expected Refused, got {other:?}"),
         };
@@ -393,22 +346,16 @@ mod tests {
     }
 
     #[test]
-    fn an_invalid_manifest_counts_only_as_pre_existing() {
-        // A shape-invalid manifest is invalidity: the project is not
-        // initialised, the exists-refusal applies, and the override can
-        // lift it.
+    fn an_invalid_manifest_is_an_exists_refusal() {
+        // A shape-invalid manifest is not a valid initialised manifest, but
+        // the file still pre-exists: the core never overwrites it.
         let fixture = unique_dir("invalid-manifest");
         write_file(&fixture.join(MANIFEST_RELATIVE), b"not json");
-        let paths = match classify_ok(&fixture, false, false) {
+        let paths = match classify_ok(&fixture) {
             Classification::Refused(Refusal::AlreadyExists { paths }) => paths,
             other => panic!("expected AlreadyExists, got {other:?}"),
         };
         assert_eq!(paths, vec![MANIFEST_RELATIVE]);
-        // The override lifts the exists-refusal over the invalid manifest.
-        assert!(matches!(
-            classify_ok(&fixture, true, false),
-            Classification::Proceed(_)
-        ));
         cleanup(&fixture);
     }
 
@@ -417,17 +364,12 @@ mod tests {
         let fixture = unique_dir("exists-order");
         write_file(&fixture.join(GOVERNANCE_RELATIVE), b"governance");
         write_file(&fixture.join(GLOSSARY_RELATIVE), b"glossary");
-        let paths = match classify_ok(&fixture, false, false) {
+        let paths = match classify_ok(&fixture) {
             Classification::Refused(Refusal::AlreadyExists { paths }) => paths,
             other => panic!("expected AlreadyExists, got {other:?}"),
         };
         // Fixed order: glossary, governance, manifest.
         assert_eq!(paths, vec![GLOSSARY_RELATIVE, GOVERNANCE_RELATIVE]);
-        // With the override the operation proceeds.
-        assert!(matches!(
-            classify_ok(&fixture, true, false),
-            Classification::Proceed(_)
-        ));
         cleanup(&fixture);
     }
 
@@ -435,41 +377,7 @@ mod tests {
     fn an_empty_draftsman_directory_does_not_refuse() {
         let fixture = unique_dir("empty-dir");
         fs::create_dir_all(fixture.join(".draftsman")).unwrap();
-        assert!(matches!(
-            classify_ok(&fixture, false, false),
-            Classification::Proceed(_)
-        ));
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn retention_without_override_refuses_before_the_filesystem() {
-        // The parameter validation precedes the probe: the refusal holds
-        // even against a fresh project.
-        let fixture = unique_dir("retention-needs-override");
-        let refusal = match classify(&fixture, false, true).expect("no filesystem findings") {
-            Classification::Refused(Refusal::RetentionRequiresOverride) => true,
-            other => panic!("expected RetentionRequiresOverride, got {other:?}"),
-        };
-        assert!(refusal);
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn retention_without_a_pre_existing_governance_file_refuses() {
-        let fixture = unique_dir("retention-no-governance");
-        let refusal = match classify_ok(&fixture, true, true) {
-            Classification::Refused(Refusal::RetentionWithoutExistingGovernance) => true,
-            other => panic!("wrong classification: {other:?}"),
-        };
-        assert!(refusal);
-        // With a pre-existing governance file the retention parameter is
-        // coherent.
-        write_file(&fixture.join(GOVERNANCE_RELATIVE), b"prior governance");
-        assert!(matches!(
-            classify_ok(&fixture, true, true),
-            Classification::Proceed(_)
-        ));
+        assert!(matches!(classify_ok(&fixture), Classification::Proceed(_)));
         cleanup(&fixture);
     }
 
@@ -479,7 +387,7 @@ mod tests {
         write_file(&fixture.join("target.md"), b"content");
         fs::create_dir_all(fixture.join(".draftsman")).unwrap();
         symlink(fixture.join("target.md"), fixture.join(GLOSSARY_RELATIVE)).unwrap();
-        let findings = classify(&fixture, false, false).expect_err("non-regular");
+        let findings = classify(&fixture).expect_err("non-regular");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].code(), codes::NON_REGULAR_CANONICAL_PATH);
         assert!(findings[0].message().contains(GLOSSARY_RELATIVE));
@@ -492,7 +400,7 @@ mod tests {
         let fixture = unique_dir("symlink-dir");
         let target = unique_dir("symlink-target");
         symlink(&target, fixture.join(".draftsman")).unwrap();
-        let findings = classify(&fixture, false, false).expect_err("non-regular");
+        let findings = classify(&fixture).expect_err("non-regular");
         assert!(findings.iter().any(
             |finding| finding.code() == codes::NON_REGULAR_CANONICAL_PATH
                 && finding.message().contains(".draftsman")
@@ -505,7 +413,7 @@ mod tests {
     fn a_directory_at_a_canonical_path_fails_operationally() {
         let fixture = unique_dir("dir-at-path");
         fs::create_dir_all(fixture.join(GOVERNANCE_RELATIVE)).unwrap();
-        let findings = classify(&fixture, false, false).expect_err("non-regular");
+        let findings = classify(&fixture).expect_err("non-regular");
         assert!(
             findings
                 .iter()
@@ -527,7 +435,7 @@ mod tests {
             fs::Permissions::from_mode(0o000),
         )
         .unwrap();
-        let result = classify(&fixture, false, false);
+        let result = classify(&fixture);
         fs::set_permissions(
             fixture.join(".draftsman"),
             fs::Permissions::from_mode(0o755),
@@ -555,7 +463,7 @@ mod tests {
         fs::create_dir_all(fixture.join(GLOSSARY_RELATIVE)).unwrap();
         write_file(&fixture.join("target.md"), b"content");
         symlink(fixture.join("target.md"), fixture.join(GOVERNANCE_RELATIVE)).unwrap();
-        let findings = classify(&fixture, false, false).expect_err("two violations");
+        let findings = classify(&fixture).expect_err("two violations");
         assert_eq!(findings.len(), 2);
         cleanup(&fixture);
         cleanup(&fixture.join("target.md"));

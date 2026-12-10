@@ -10,7 +10,7 @@ After seeding, an initialised project carries three canonical files under `.draf
 
 - `glossary.md`: the authoritative record of the project's terminology;
 - `governance.md`: the contract for how that terminology is applied and maintained; and
-- `manifest.json`: the machine-managed record of initialisation state and the recorded glossary hash.
+- `manifest.json`: the machine-managed record of initialisation state.
 
 The integration also creates one platform rule file that points the agent at the canonical files. That file carries the governance pointer and one marker-delimited platform-facts block; the block is the only region an approved refresh may replace. All of these are ordinary, user-editable files: you may edit `glossary.md` and `governance.md` directly at any time.
 
@@ -26,27 +26,27 @@ Interruption has a sharp edge: there is no provisional persisted state and no re
 
 Once governance is active, the agent loads both canonical files completely at session entry, never working from a summary or a partial load. There is no file watcher, so freshness has two fixed moments: the agent refreshes the canonical files after observing a change, and re-reads them in full before making any glossary edit and before writing persistent user-facing documents such as documentation and reports. Conversational output relies on the session-loaded glossary; high-frequency writes like commit messages are covered by the session-loaded glossary together with the refresh rule.
 
-If a canonical file is missing, unreadable or cannot be read in full, governance fails closed: the agent does not claim governance is being applied, suspends governed work and the production of governed artefacts, explains what it found, and keeps ordinary conversation available. It never silently falls back to ungoverned output. A missing or incompatible core is a separate condition and never suspends governance by itself: governed work continues, while operations that need the core, such as validation and generation, fail clearly instead of being simulated.
+If a canonical file is missing, unreadable or cannot be read in full, governance fails closed: the agent does not claim governance is being applied, suspends governed work and the production of governed artefacts, explains what it found, and keeps ordinary conversation available. It never silently falls back to ungoverned output. A missing or incompatible core is a separate condition and never suspends governance by itself: governed work continues, while operations that need the core, such as validation, fail clearly instead of being simulated.
 
 Keep the glossary compact. The complete load is what makes the whole model work, and a glossary that outgrows the session context is a load failure. A few hundred entries is the soft guideline.
 
-One detection gap to know about: a glossary that lost its entries but kept valid document structure is indistinguishable, at load time, from an intentionally empty one. Content loss is detected through the `status` command's inputs-changed signal and the agent's attention, not through a load failure. If you edit the glossary outside an agent session, say so at the start of the next session so the change is checked. The mechanics are in [the limitations catalogue](limitations.md#8-content-loss-is-detected-by-signal-not-by-load-failure).
+One detection gap to know about: a glossary that lost its entries but kept valid document structure is indistinguishable, at load time, from an intentionally empty one. No content fingerprint survives, so content loss has no signal to consult. Review the glossary after an unexpected change, and if you edit it outside an agent session, say so at the start of the next session so the change is checked. The mechanics are in [the limitations catalogue](limitations.md#7-content-loss-leaves-no-record).
 
 ## Maintain the Glossary
 
 Substantive changes require your explicit approval: adding a concept, changing a definition, changing the canonical term, adding an alias, or replacing the glossary wholesale. Proposals are evidence-based: they state what was observed and where, and your decision governs even when the agent argues otherwise.
 
-Every edit follows the same protocol: the approved edit is written, validated immediately, and on success generation runs so the recorded glossary hash is current. If validation fails with glossary findings, the edit is reverted and the failure is reported; the recorded hash is never claimed current after a failed edit. Several approved edits from one interaction may share a single validate-and-generate cycle.
+Every edit follows the same protocol: the approved edit is written and validated immediately. If validation fails with glossary findings, the edit is reverted and the failure is reported. Several approved edits from one interaction may share a single validate cycle.
 
-One formatting consequence is worth knowing in advance: reformatting the glossary without changing any content, for example an editor that rewrites line endings, still changes the recorded hash, so the staleness signal fires again and settles after one regeneration run. Files named by records from earlier versions are ordinary user files; the core does not read, rewrite or report them. It is described in [the limitations catalogue](limitations.md#6-formatting-only-glossary-changes-re-fire-staleness).
+Files named by records from earlier versions are ordinary user files; the core does not read, rewrite or report them. It is described in [the limitations catalogue](limitations.md#9-records-and-version-fields-from-earlier-versions-are-inert).
 
 ## Work in Nested Workspaces
 
-Governance belongs to the project root the session is opened at. A session opened at a subdirectory of an initialised project, a package directory inside a monorepo for example, does not receive the enclosing project's governance. When the opened root looks like a subdirectory of an initialised project, the agent confirms with you that this root is the intended one before offering seeding, because seeding a nested root would create a second governance instance. See [the limitations catalogue](limitations.md#7-nested-workspaces-do-not-inherit-governance).
+Governance belongs to the project root the session is opened at. A session opened at a subdirectory of an initialised project, a package directory inside a monorepo for example, does not receive the enclosing project's governance. When the opened root looks like a subdirectory of an initialised project, the agent confirms with you that this root is the intended one before offering seeding, because seeding a nested root would create a second governance instance. See [the limitations catalogue](limitations.md#6-nested-workspaces-do-not-inherit-governance).
 
 ## Run Things at the Same Time
 
-Do not run simultaneous mutating Draftsman operations against the same project from two sessions, and avoid using the core by hand while an agent session is mutating project artefacts. There is no locking across sessions. If operations are interleaved anyway, the manifest stays consistent with the last completed write, the interleaved run's report may be misleading, and Git plus a subsequent generation run is the resolution. See [the limitations catalogue](limitations.md#4-simultaneous-operations-are-not-serialised).
+Do not run simultaneous mutating Draftsman operations against the same project from two sessions, and avoid using the core by hand while an agent session is mutating project artefacts. There is no locking across sessions. If operations are interleaved anyway, the manifest stays consistent with the last completed write, the interleaved run's report may be misleading, and Git history plus the files' current content is the resolution. See [the limitations catalogue](limitations.md#4-simultaneous-operations-are-not-serialised).
 
 ## Project Files and Git
 

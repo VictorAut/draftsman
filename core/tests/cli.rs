@@ -93,7 +93,7 @@ fn assert_envelope_keys(text: &str, expected: &[&str]) {
     expected_sorted.sort();
     assert_eq!(parsed_keys, expected_sorted, "exact key set: {text}");
     for key in expected {
-        let needle = format!("\"{key}\"");
+        let needle = format!("\"{key}\":");
         let position = text
             .find(&needle)
             .unwrap_or_else(|| panic!("key {key} present in {text}"));
@@ -117,7 +117,7 @@ fn top_level_help_exits_zero_on_stdout() {
 
 #[test]
 fn each_command_help_exits_zero_on_stdout() {
-    for name in ["validate", "generate", "status", "version"] {
+    for name in ["validate", "version"] {
         let (code, stdout, stderr) = run(&[name, "--help"]);
         assert_eq!(code, Some(0), "--help for {name}");
         assert!(stderr.is_empty(), "--help for {name} writes to stderr");
@@ -136,10 +136,8 @@ fn version_command_reports_the_version_envelope() {
     let envelope = assert_one_envelope_line(&stdout);
     assert_eq!(envelope["command"], "version");
     assert_eq!(envelope["outcome"], "success");
-    assert_eq!(
-        envelope["compatibility"]["core_version"],
-        env!("CARGO_PKG_VERSION")
-    );
+    assert_eq!(envelope["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(envelope["unicode_version"], "15.0.0");
 }
 
 #[test]
@@ -161,10 +159,10 @@ fn no_arguments_prints_top_level_help_to_stderr_and_exits_two() {
     assert!(stderr.contains("Usage: draftsman"));
 }
 
-// --- Criterion 2: exactly the four public commands -----------------------
+// --- Criterion 2: exactly the two public commands ------------------------
 
 #[test]
-fn top_level_help_lists_exactly_the_four_public_commands() {
+fn top_level_help_lists_exactly_the_two_public_commands() {
     let (_, stdout, _) = run(&["--help"]);
     let listed: Vec<&str> = stdout
         .lines()
@@ -178,10 +176,7 @@ fn top_level_help_lists_exactly_the_four_public_commands() {
             }
         })
         .collect();
-    assert!(listed.contains(&"validate"));
-    assert!(listed.contains(&"generate"));
-    assert!(listed.contains(&"status"));
-    assert!(listed.contains(&"version"));
+    assert_eq!(listed, ["validate", "version"]);
     assert!(
         !listed.contains(&"init"),
         "hidden command init must not be listed"
@@ -211,8 +206,7 @@ fn hidden_subcommands_run_and_emit_envelopes() {
     assert_eq!(envelope["outcome"], "failure");
     assert_eq!(envelope["exit_category"], "operational_failure");
     assert_eq!(envelope["findings"][0]["code"], "INIT_INPUT_UNREADABLE");
-    assert!(envelope["compatibility"].is_object());
-    assert!(envelope.get("generation").is_none());
+    assert!(envelope.get("version").is_none());
     assert!(!fixture.join(".draftsman").exists());
     cleanup(&fixture);
 }
@@ -299,11 +293,12 @@ fn version_envelope_matches_the_appendix_b_shape() {
     // Field declaration order follows Appendix B's example; assert it on
     // the raw text (parsed JSON maps are sorted).
     let positions = [
-        "\"command\"",
-        "\"outcome\"",
-        "\"exit_category\"",
-        "\"findings\"",
-        "\"compatibility\"",
+        "\"command\":",
+        "\"outcome\":",
+        "\"exit_category\":",
+        "\"findings\":",
+        "\"version\":",
+        "\"unicode_version\":",
     ]
     .map(|needle| stdout.find(needle).expect("key present in output"));
     let mut sorted = positions;
@@ -314,18 +309,25 @@ fn version_envelope_matches_the_appendix_b_shape() {
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["exit_category"], "success");
     assert_eq!(envelope["findings"], serde_json::json!([]));
-
-    let compatibility = &envelope["compatibility"];
-    assert_eq!(compatibility["core_version"], env!("CARGO_PKG_VERSION"));
-    assert_eq!(compatibility["compatible"], true);
-    assert_eq!(compatibility["unicode_version"], "15.0.0");
-    let keys: Vec<&str> = compatibility
+    assert_eq!(envelope["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(envelope["unicode_version"], "15.0.0");
+    let keys: Vec<&str> = envelope
         .as_object()
         .unwrap()
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(keys, ["compatible", "core_version", "unicode_version"]);
+    assert_eq!(
+        keys,
+        [
+            "command",
+            "exit_category",
+            "findings",
+            "outcome",
+            "unicode_version",
+            "version"
+        ]
+    );
 }
 
 #[test]
@@ -368,12 +370,12 @@ fn canonicalisation_failure_envelope_omits_project_root() {
 }
 
 #[test]
-fn version_reports_compatible_always() {
+fn version_reports_the_product_version() {
     let (code, stdout, _) = run(&["version"]);
     assert_eq!(code, Some(0));
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["outcome"], "success");
-    assert_eq!(envelope["compatibility"]["compatible"], true);
+    assert_eq!(envelope["version"], env!("CARGO_PKG_VERSION"));
 }
 
 // --- Criterion 5 support: one envelope on stdout, success and failure ----
@@ -449,12 +451,7 @@ fn every_command_keeps_the_one_envelope_stream_discipline() {
         governance.to_str().unwrap(),
     ]);
     assert_stream(code, &stdout, &stderr, 0);
-    for args in [
-        vec!["validate", "--project-root", root],
-        vec!["generate", "--project-root", root],
-        vec!["status", "--project-root", root],
-        vec!["version"],
-    ] {
+    for args in [vec!["validate", "--project-root", root], vec!["version"]] {
         let (code, stdout, stderr) = run(&args);
         assert_stream(code, &stdout, &stderr, 0);
     }
@@ -464,10 +461,8 @@ fn every_command_keeps_the_one_envelope_stream_discipline() {
     let missing = std::env::temp_dir().join("draftsman-cli-stream-missing-root");
     cleanup(&missing);
     let missing_root = missing.to_str().unwrap();
-    for command in ["validate", "generate", "status"] {
-        let (code, stdout, stderr) = run(&[command, "--project-root", missing_root]);
-        assert_stream(code, &stdout, &stderr, 2);
-    }
+    let (code, stdout, stderr) = run(&["validate", "--project-root", missing_root]);
+    assert_stream(code, &stdout, &stderr, 2);
     let (code, stdout, stderr) = run(&[
         "init",
         "--project-root",
@@ -490,6 +485,19 @@ fn unknown_command_is_a_parse_level_failure_without_an_envelope() {
     assert_eq!(code, Some(2));
     assert!(stdout.is_empty(), "no envelope exists");
     assert!(stderr.contains("error"));
+}
+
+#[test]
+fn the_retired_commands_are_parse_level_failures_without_an_envelope() {
+    // The two removed commands are unknown subcommands on a real binary.
+    // Their spellings are assembled from fragments so no retired command
+    // name appears literally in the source.
+    for command in [concat!("gener", "ate"), concat!("sta", "tus")] {
+        let (code, stdout, stderr) = run(&[command]);
+        assert_eq!(code, Some(2), "{command}");
+        assert!(stdout.is_empty(), "{command} produces no envelope");
+        assert!(!stderr.is_empty(), "{command} reports the error on stderr");
+    }
 }
 
 #[test]
@@ -543,38 +551,10 @@ fn every_command_emits_exactly_its_presence_table_keys_in_order() {
             "outcome",
             "exit_category",
             "findings",
-            "compatibility",
-        ],
-    );
-
-    let (code, stdout, _) = run(&["status", "--project-root", root]);
-    assert_eq!(code, Some(0), "{stdout}");
-    assert_envelope_keys(
-        &stdout,
-        &[
-            "command",
-            "project_root",
-            "outcome",
-            "exit_category",
-            "findings",
-            "compatibility",
         ],
     );
 
     let (code, stdout, _) = run(&["validate", "--project-root", root]);
-    assert_eq!(code, Some(0), "{stdout}");
-    assert_envelope_keys(
-        &stdout,
-        &[
-            "command",
-            "project_root",
-            "outcome",
-            "exit_category",
-            "findings",
-        ],
-    );
-
-    let (code, stdout, _) = run(&["generate", "--project-root", root]);
     assert_eq!(code, Some(0), "{stdout}");
     assert_envelope_keys(
         &stdout,
@@ -596,7 +576,8 @@ fn every_command_emits_exactly_its_presence_table_keys_in_order() {
             "outcome",
             "exit_category",
             "findings",
-            "compatibility",
+            "version",
+            "unicode_version",
         ],
     );
 

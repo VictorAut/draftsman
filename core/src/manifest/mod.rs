@@ -6,13 +6,11 @@
 //! property).
 
 pub mod assessment;
-pub mod hash;
 pub mod model;
 pub mod validity;
 
 /// The governance directory holding the canonical files (§6.1).
 pub const GOVERNANCE_DIRECTORY: &str = ".draftsman";
 
-pub use assessment::{Assessment, ManifestState, assess};
-pub use hash::sha256_hex;
+pub use assessment::{ManifestState, assess};
 pub use model::ManifestProblem;

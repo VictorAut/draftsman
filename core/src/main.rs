@@ -3,7 +3,6 @@
 
 mod cli;
 mod commands;
-mod generate;
 mod root;
 
 // The shared envelope and exit modules are library code (the init engine is
@@ -29,16 +28,12 @@ fn main() -> ExitCode {
     let envelope = match cli.command {
         Command::Version => commands::version::run(),
         Command::Validate(scope) => commands::validate::run(scope.project_root.as_os_str()),
-        Command::Generate(scope) => commands::generate::run(scope.project_root.as_os_str()),
-        Command::Status(scope) => commands::status::run(scope.project_root.as_os_str()),
         Command::Init(scope) => {
             let root = scope.scope.project_root;
             commands::internal::run_init(
                 root.as_os_str(),
                 scope.glossary_file,
                 scope.governance_file,
-                scope.override_,
-                scope.retain_governance,
             )
         }
     };

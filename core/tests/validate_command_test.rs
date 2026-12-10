@@ -54,10 +54,7 @@ fn initialise(dir: &Path) {
     // A valid manifest (§12.2): the manifest-present ladder branch.
     std::fs::write(
         dir.join(".draftsman/manifest.json"),
-        format!(
-            "{{\"initialised\":{{\"state\":true}},\"glossary_hash\":\"{}\"}}\n",
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-        ),
+        "{\"initialised\":{\"state\":true}}\n",
     )
     .unwrap();
 }
@@ -309,5 +306,5 @@ fn version_reports_the_unicode_version_from_the_module_constant() {
     assert_eq!(code, Some(0));
     assert!(stderr.is_empty(), "the envelope is the only output");
     let envelope = parse_json(&stdout);
-    assert_eq!(envelope["compatibility"]["unicode_version"], "15.0.0");
+    assert_eq!(envelope["unicode_version"], "15.0.0");
 }

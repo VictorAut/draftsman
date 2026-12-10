@@ -63,7 +63,7 @@ assembly.
 <package root>/bin/draftsman version
 ```
 
-`version` prints the JSON envelope, which reports compatibility.
+`version` prints the JSON envelope, which reports the product and Unicode normalisation versions.
 
 ## What Installation Does and Does Not Do
 
@@ -77,8 +77,7 @@ assembly.
   created until you explicitly seed.
 - The bundled core executable is a Linux x86-64 binary. On other hosts it is
   present but cannot execute; the skills remain usable and every operation
-  that needs the core reports the incompatibility instead of simulating a
-  result.
+  that needs the core reports the failure instead of simulating a result.
 - Your own skills and commands with the same IDs or names take precedence
   under OpenCode's native rules; the Draftsman defaults are ordinary
   replaceable skills.

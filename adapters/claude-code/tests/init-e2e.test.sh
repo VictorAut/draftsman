@@ -72,7 +72,7 @@ proj="$tmp/s1"
 stage_and_prepare "$proj" seed-success
 cp "$proj/.claude/rules/draftsman.md" "$tmp/s1-rule-before"
 
-"$CORE" --json init --project-root "$proj" \
+"$CORE" init --project-root "$proj" \
     --glossary-file "$proj/.draftsman-staging/agent/seed-success/glossary.md" \
     --governance-file "$proj/.draftsman-staging/agent/seed-success/governance.md" \
     > "$tmp/s1-envelope" 2> /dev/null
@@ -125,7 +125,7 @@ fi
 # and nothing is written.
 proj="$tmp/s2a"
 mkdir -p "$proj"
-"$CORE" --json init --project-root "$proj" \
+"$CORE" init --project-root "$proj" \
     --glossary-file "$proj/.draftsman-staging/agent/missing/glossary.md" \
     --governance-file "$PACKAGED/templates/governance.md" \
     > "$tmp/s2a-envelope" 2> /dev/null
@@ -150,7 +150,7 @@ mkdir -p "$proj/.draftsman-staging/agent/seed-unmarked"
 cp "$PACKAGED/templates/glossary.md" "$proj/.draftsman-staging/agent/seed-unmarked/glossary.md"
 printf 'governance content without the marker\n' \
     > "$proj/.draftsman-staging/agent/seed-unmarked/governance.md"
-"$CORE" --json init --project-root "$proj" \
+"$CORE" init --project-root "$proj" \
     --glossary-file "$proj/.draftsman-staging/agent/seed-unmarked/glossary.md" \
     --governance-file "$proj/.draftsman-staging/agent/seed-unmarked/governance.md" \
     > "$tmp/s2b-envelope" 2> /dev/null
@@ -173,7 +173,7 @@ proj="$tmp/s3"
 stage_and_prepare "$proj" seed-prior
 cp "$proj/.claude/rules/draftsman.md" "$tmp/s3-rule-before"
 
-"$CORE" --json init --project-root "$proj" \
+"$CORE" init --project-root "$proj" \
     --glossary-file "$proj/.draftsman-staging/agent/seed-prior/glossary.md" \
     --governance-file "$proj/.draftsman-staging/agent/seed-prior/governance.md" \
     > "$tmp/s3-envelope" 2> /dev/null

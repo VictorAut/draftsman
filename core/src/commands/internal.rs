@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use draftsman_core::init::{InitParams, run as run_init_engine};
 
-use crate::commands::{Run, compatibility, human, prelude};
+use crate::commands::{compatibility, prelude};
 use crate::envelope::Envelope;
 use crate::exit::ExitCategory;
 
@@ -19,10 +19,10 @@ pub fn run_init(
     governance_file: PathBuf,
     override_: bool,
     retain_governance: bool,
-) -> Run {
+) -> Envelope {
     let context = match prelude("init", raw_root) {
         Ok(context) => context,
-        Err(envelope) => return human(&envelope),
+        Err(envelope) => return *envelope,
     };
     let params = InitParams {
         root: context.root.clone(),
@@ -33,12 +33,11 @@ pub fn run_init(
     };
     let outcome = run_init_engine(params);
     let root_text = context.root.to_string_lossy().into_owned();
-    let envelope = match outcome.exit {
+    match outcome.exit {
         ExitCategory::Success => Envelope::success("init", Some(root_text), outcome.findings),
         category => Envelope::failure("init", Some(root_text), category, outcome.findings),
     }
-    .with_compatibility(compatibility());
-    human(&envelope)
+    .with_compatibility(compatibility())
 }
 
 #[cfg(test)]
@@ -61,16 +60,10 @@ mod tests {
             false,
             true,
         );
-        assert_eq!(run.envelope.command(), "init");
-        assert_eq!(
-            run.envelope.exit_category(),
-            ExitCategory::InvocationFailure
-        );
-        assert_eq!(
-            run.envelope.findings()[0].code(),
-            "RETENTION_REQUIRES_OVERRIDE"
-        );
-        let value = serde_json::to_value(&run.envelope).unwrap();
+        assert_eq!(run.command(), "init");
+        assert_eq!(run.exit_category(), ExitCategory::InvocationFailure);
+        assert_eq!(run.findings()[0].code(), "RETENTION_REQUIRES_OVERRIDE");
+        let value = serde_json::to_value(&run).unwrap();
         assert!(value["compatibility"].is_object());
         assert!(value.get("generation").is_none());
     }

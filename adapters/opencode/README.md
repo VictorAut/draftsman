@@ -63,11 +63,7 @@ assembly.
 <package root>/bin/draftsman version
 ```
 
-The JSON envelope also reports compatibility:
-
-```sh
-<package root>/bin/draftsman --json version
-```
+`version` prints the JSON envelope, which reports compatibility.
 
 ## What Installation Does and Does Not Do
 

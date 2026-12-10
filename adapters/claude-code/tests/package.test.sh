@@ -169,18 +169,24 @@ grep -Eq '"(hooks|mcpServers|lspServers|userConfig|experimental|monitors|channel
     || fail "auto-init: unexpected executable file in the package"
 
 # ---------------------------------------------------------------- check 7
-# No prose parsing: the rule template requests --json everywhere and states the
-# envelope-only consumption rule.
-[ "$(grep -c -- '--json' "$RULE")" -ge 6 ] \
-    || fail "prose parsing: the rule template does not request --json on every invocation line"
+# No prose parsing: the envelope is the only output format, the flag that
+# selected a second rendering is gone, and the rule template states the
+# envelope-only consumption rule. The retired token is assembled from
+# fragments so this suite carries no literal spelling of it.
+retired_flag=$(printf -- '--%s' json)
+[ "$(grep -c -F -- "$retired_flag" "$RULE")" -eq 0 ] \
+    || fail "prose parsing: the rule template still names the retired output flag"
 grep -q 'never parse terminal prose' "$RULE" \
     || fail "prose parsing: the envelope-only consumption rule is missing"
 
-# Parity addition: validate/generate/version appear exactly once each.
-for verb in validate generate version; do
-    [ "$(grep -c -F -- "--json $verb" "$RULE")" -eq 1 ] \
-        || fail "parity: --json $verb is not present exactly once"
+# Parity addition: validate/generate/version appear exactly once each on the
+# bare invocation lines.
+for verb in validate generate; do
+    [ "$(grep -c -F -- "$verb --project-root <project root>" "$RULE")" -eq 1 ] \
+        || fail "parity: the $verb invocation line is not present exactly once"
 done
+[ "$(grep -c -F -- '<core executable> version' "$RULE")" -eq 1 ] \
+    || fail "parity: the version invocation line is not present exactly once"
 # No unresolved tokens remain.
 grep -Eq '__[A-Z][A-Z0-9_]*__' "$RULE" \
     && fail "tokens: an unsubstituted __TOKEN__ remains"
@@ -215,14 +221,12 @@ grep -Fq '${CLAUDE_PROJECT_DIR}' "$RULE" \
 # Bundled executable: present, executable, and runs.
 [ -f "$PLUGIN/core/draftsman" ] && [ -x "$PLUGIN/core/draftsman" ] \
     || fail "executable: core/draftsman missing or not executable"
-"$PLUGIN/core/draftsman" version > "$tmp/version" 2>&1 \
+"$PLUGIN/core/draftsman" version > "$tmp/envelope" 2>&1 \
     || fail "executable: core/draftsman version failed"
-grep -q 'draftsman' "$tmp/version" \
-    || fail "executable: version output has no version line"
-"$PLUGIN/core/draftsman" --json version > "$tmp/envelope" 2>&1 \
-    || fail "executable: core/draftsman --json version failed"
 grep -q '"command":"version"' "$tmp/envelope" \
-    || fail "executable: --json version is not a version envelope"
+    || fail "executable: version output is not a version envelope"
+grep -q '"compatible":true' "$tmp/envelope" \
+    || fail "executable: version envelope does not report compatible: true"
 
 printf 'package tests: all checks passed\n'
 exit 0

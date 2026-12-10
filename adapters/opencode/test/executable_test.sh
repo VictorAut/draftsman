@@ -19,15 +19,10 @@ trap cleanup EXIT INT TERM
 
 [ -f "$BIN" ] && [ -x "$BIN" ] || fail "bin/draftsman missing or not executable"
 
-"$BIN" version > "$tmp/out" 2>&1 \
+"$BIN" version > "$tmp/env" 2>&1 \
     || fail "draftsman version failed"
-grep -q 'draftsman' "$tmp/out" \
-    || fail "version output has no version line"
-
-"$BIN" --json version > "$tmp/env" 2>&1 \
-    || fail "draftsman --json version failed"
 grep -q '"command":"version"' "$tmp/env" \
-    || fail "--json version is not a version envelope"
+    || fail "version is not a version envelope"
 grep -q '"compatible":true' "$tmp/env" \
     || fail "version envelope does not report compatible: true"
 

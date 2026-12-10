@@ -72,7 +72,7 @@ every run. The canonical output path is
 ## Release Procedure
 
 `scripts/build-release.sh` performs the full release run: build, mechanical
-static-linking checks, a smoke run of `draftsman version --json`, and
+static-linking checks, a smoke run of `draftsman version`, and
 staging:
 
 ```sh

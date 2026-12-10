@@ -31,9 +31,12 @@ if grep -rn -E 'child_process|node:child_process|\bspawn\(|\bexec\(|\bexecFile\(
     fail "the plugin server part contains process-execution machinery"
 fi
 
-# The instruction content directs JSON consumption only.
-[ "$(grep -c -- '--json' "$rule")" -ge 5 ] \
-    || fail "the rule template does not request --json on every invocation line"
+# The instruction content directs envelope consumption only. The retired
+# output-flag token is assembled from fragments so this suite carries no
+# literal spelling of it.
+retired_flag=$(printf -- '--%s' json)
+[ "$(grep -c -F -- "$retired_flag" "$rule")" -eq 0 ] \
+    || fail "the rule template still names the retired output flag"
 grep -q 'never parse terminal prose' "$rule" \
     || fail "the envelope-only consumption rule is missing"
 

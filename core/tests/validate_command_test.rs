@@ -1,8 +1,7 @@
 //! End-to-end `validate` command tests (spec §8, todos 4.1–4.9): the built
 //! binary is spawned in temp project trees, verifying the §11.5/§11.7
-//! behaviour, the Appendix B envelope shape, the human output equivalence,
-//! the A.7 example, supplementary-content preservation and the Unicode
-//! version reporting.
+//! behaviour, the Appendix B envelope shape, the A.7 example,
+//! supplementary-content preservation and the Unicode version reporting.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -46,23 +45,8 @@ fn parse_json(text: &str) -> Value {
 }
 
 fn run_json(root: &Path) -> (Option<i32>, Value, String) {
-    let (code, stdout, stderr) = run(&[
-        "--json",
-        "validate",
-        "--project-root",
-        root.to_str().unwrap(),
-    ]);
-    (code, parse_json(&stdout), stderr)
-}
-
-fn run_human(root: &Path) -> (Option<i32>, String) {
     let (code, stdout, stderr) = run(&["validate", "--project-root", root.to_str().unwrap()]);
-    // Human output goes to stdout on success and stderr on failure.
-    if code == Some(0) {
-        (code, stdout)
-    } else {
-        (code, stderr)
-    }
+    (code, parse_json(&stdout), stderr)
 }
 
 fn initialise(dir: &Path) {
@@ -217,17 +201,19 @@ fn an_unreadable_manifest_exits_operational_failure() {
     cleanup(&dir);
 }
 
-// --- AC 3: JSON envelope findings and human output equivalence ---
+// --- AC 3: envelope findings ---
 
 #[test]
-fn json_findings_carry_all_five_fields_and_human_output_conveys_the_same() {
+fn findings_carry_all_five_fields_on_a_single_envelope_line() {
     let dir = unique_dir("envelope");
     initialise(&dir);
     write_glossary(
         &dir,
         "## Term\n\n### Definition\n\nT.\n\n### Aliases\n\n- Term\n",
     );
-    let (_, envelope, _) = run_json(&dir);
+    let (code, envelope, stderr) = run_json(&dir);
+    assert_eq!(code, Some(3));
+    assert!(stderr.is_empty(), "the envelope is the only output");
     let finding = &envelope["findings"][0];
     for key in ["domain", "severity", "code", "message", "location"] {
         assert!(
@@ -235,35 +221,25 @@ fn json_findings_carry_all_five_fields_and_human_output_conveys_the_same() {
             "finding carries {key}: {finding}"
         );
     }
-    // The human output names the same severity, domain, code, message and
-    // location (§11.4; integrations must not parse it).
-    let (_, human) = run_human(&dir);
-    let line = human
-        .lines()
-        .find(|l| l.contains("ALIAS_COLLIDES_CANONICAL"))
-        .expect("the finding is rendered");
-    assert!(line.starts_with("error (glossary) [ALIAS_COLLIDES_CANONICAL]:"));
-    assert!(line.ends_with("(.draftsman/glossary.md:9)"));
-    assert!(human.contains("validate: failed"));
+    assert_eq!(finding["domain"], "glossary");
+    assert_eq!(finding["severity"], "error");
+    assert_eq!(finding["code"], "ALIAS_COLLIDES_CANONICAL");
+    assert_eq!(finding["location"], ".draftsman/glossary.md:9");
     cleanup(&dir);
 }
 
 #[test]
-fn the_manifest_warning_appears_in_both_output_modes() {
+fn the_manifest_warning_is_carried_in_the_envelope() {
     let dir = unique_dir("manifest-warning");
     initialise(&dir);
     std::fs::write(dir.join(".draftsman/manifest.json"), b"not json").unwrap();
     write_glossary(&dir, "## Term\n\n### Definition\n\nT.\n");
-    let (code, envelope, _) = run_json(&dir);
+    let (code, envelope, stderr) = run_json(&dir);
     assert_eq!(code, Some(0));
+    assert!(stderr.is_empty(), "the envelope is the only output");
     assert_eq!(envelope["findings"][0]["domain"], "manifest");
     assert_eq!(envelope["findings"][0]["severity"], "warning");
     assert_eq!(envelope["findings"][0]["code"], "INVALID_MANIFEST");
-    let (_, human) = run_human(&dir);
-    assert!(
-        human.contains("warning (manifest) [INVALID_MANIFEST]"),
-        "human output conveys the same information: {human}"
-    );
     cleanup(&dir);
 }
 
@@ -329,10 +305,9 @@ fn unknown_sections_and_supplementary_prose_never_cause_rejection() {
 
 #[test]
 fn version_reports_the_unicode_version_from_the_module_constant() {
-    let (code, stdout, _) = run(&["--json", "version"]);
+    let (code, stdout, stderr) = run(&["version"]);
     assert_eq!(code, Some(0));
+    assert!(stderr.is_empty(), "the envelope is the only output");
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["compatibility"]["unicode_version"], "15.0.0");
-    let (_, stdout, _) = run(&["version"]);
-    assert!(stdout.contains("unicode version: 15.0.0"), "{stdout}");
 }

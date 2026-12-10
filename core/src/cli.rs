@@ -1,5 +1,5 @@
 //! Command-line surface: four public commands plus the hidden internal
-//! subcommands, the fixed argument spellings, and the global JSON flag
+//! subcommands and the fixed argument spellings
 //! (architecture §11.2, §11.3, §11.6, §14.2).
 
 use std::path::PathBuf;
@@ -53,10 +53,6 @@ pub struct InitScope {
     disable_help_subcommand = true
 )]
 pub struct Cli {
-    /// Emit the JSON contract envelope on stdout.
-    #[arg(long, global = true)]
-    pub json: bool,
-
     #[command(subcommand)]
     pub command: Command,
 }
@@ -167,31 +163,14 @@ mod tests {
 
     #[test]
     fn full_valid_invocation_parses_to_typed_values() {
-        let cli = Cli::try_parse_from([
-            "draftsman",
-            "--json",
-            "validate",
-            "--project-root",
-            "/tmp/some dir",
-        ])
-        .expect("valid invocation");
-        assert!(cli.json);
+        let cli = Cli::try_parse_from(["draftsman", "validate", "--project-root", "/tmp/some dir"])
+            .expect("valid invocation");
         match cli.command {
             Command::Validate(scope) => {
                 assert_eq!(scope.project_root.to_str(), Some("/tmp/some dir"));
             }
             _ => panic!("wrong command parsed"),
         }
-    }
-
-    #[test]
-    fn json_flag_is_accepted_before_or_after_the_subcommand() {
-        let after = Cli::try_parse_from(["draftsman", "status", "--json", "--project-root", "/p"])
-            .expect("flag after subcommand");
-        assert!(after.json);
-        let before = Cli::try_parse_from(["draftsman", "--json", "status", "--project-root", "/p"])
-            .expect("flag before subcommand");
-        assert!(before.json);
     }
 
     #[test]
@@ -244,15 +223,34 @@ mod tests {
     }
 
     #[test]
-    fn version_parses_with_only_the_global_json_flag() {
-        for args in [
-            vec!["draftsman", "version"],
-            vec!["draftsman", "--json", "version"],
-            vec!["draftsman", "version", "--json"],
-        ] {
-            let cli = Cli::try_parse_from(args).expect("version parses without a range");
-            assert!(matches!(cli.command, Command::Version));
+    fn the_retired_output_flag_is_unknown_on_every_command() {
+        // The one-format change retired the flag that selected the second
+        // rendering: the spelling is now a parse-level failure on every
+        // command, before or after the command name. It is assembled from
+        // fragments so no retired token appears literally in the source.
+        let flag = concat!("--", "json");
+        for command in ["validate", "generate", "status"] {
+            let error = Cli::try_parse_from(["draftsman", command, "--project-root", "/p", flag])
+                .unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::UnknownArgument, "{command}");
         }
+        let error = Cli::try_parse_from(["draftsman", flag, "version"]).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::UnknownArgument, "before version");
+        let error = Cli::try_parse_from(["draftsman", "version", flag]).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::UnknownArgument, "after version");
+        let error = Cli::try_parse_from([
+            "draftsman",
+            "init",
+            "--project-root",
+            "/p",
+            "--glossary-file",
+            "/g",
+            "--governance-file",
+            "/gov",
+            flag,
+        ])
+        .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::UnknownArgument, "init");
     }
 
     #[test]

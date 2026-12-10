@@ -16,21 +16,7 @@ use std::path::{Path, PathBuf};
 
 use crate::envelope::{Compatibility, Envelope, Finding, domain, severity};
 use crate::exit::ExitCategory;
-use crate::output::render_envelope;
 use crate::root;
-
-/// What a command produces: the envelope (always built, used for JSON mode
-/// and the exit category) and the human-mode rendering.
-pub struct Run {
-    pub envelope: Envelope,
-    pub human: String,
-}
-
-impl Run {
-    pub fn exit_code(&self) -> i32 {
-        self.envelope.exit_category().code()
-    }
-}
 
 /// The three-way classification of the manifest probe (lstat semantics).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,14 +151,6 @@ pub fn prelude(
         root: resolved.clone(),
         probe: probe_manifest(&resolved),
     })
-}
-
-/// Builds the human rendering for a project-scoped command's envelope.
-pub fn human(envelope: &Envelope) -> Run {
-    Run {
-        human: render_envelope(envelope),
-        envelope: envelope.clone(),
-    }
 }
 
 #[cfg(test)]

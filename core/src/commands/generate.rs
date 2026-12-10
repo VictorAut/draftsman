@@ -10,19 +10,18 @@ use draftsman_core::manifest::{Assessment, ManifestState};
 
 use crate::commands::codes as commands_codes;
 use crate::commands::{
-    Context, ManifestProbe, Run, failure_envelope, human, non_regular_canonical_path_finding,
+    Context, ManifestProbe, failure_envelope, non_regular_canonical_path_finding,
     non_regular_manifest_finding, not_initialised_finding, prelude, unreadable_manifest_finding,
 };
 use crate::envelope::{Envelope, Finding, domain, severity};
 use crate::exit::ExitCategory;
 use crate::generate::manifest_write::{build_updated_manifest, write_if_changed};
 
-pub fn run(raw_root: &std::ffi::OsStr) -> Run {
-    let context = match prelude("generate", raw_root) {
-        Ok(context) => context,
-        Err(envelope) => return human(&envelope),
-    };
-    human(&body(context))
+pub fn run(raw_root: &std::ffi::OsStr) -> Envelope {
+    match prelude("generate", raw_root) {
+        Ok(context) => body(context),
+        Err(envelope) => *envelope,
+    }
 }
 
 /// The three-way lstat classification of one canonical file path (§11.5
@@ -324,7 +323,7 @@ mod tests {
         dir
     }
 
-    fn run_with(root: &std::path::Path) -> Run {
+    fn run_with(root: &std::path::Path) -> Envelope {
         run(root.as_os_str())
     }
 
@@ -334,16 +333,13 @@ mod tests {
         // an operational failure carrying the informational finding.
         let fixture = unique_dir("generate-absent");
         let run = run_with(&fixture);
-        assert_eq!(run.envelope.outcome().as_str(), "failure");
-        assert_eq!(
-            run.envelope.exit_category(),
-            ExitCategory::OperationalFailure
-        );
-        assert_eq!(run.envelope.findings().len(), 1);
-        assert_eq!(run.envelope.findings()[0].code(), "NOT_INITIALISED");
-        assert_eq!(run.envelope.findings()[0].severity(), "info");
-        assert_eq!(run.envelope.project_root(), fixture.to_str());
-        let value = serde_json::to_value(&run.envelope).unwrap();
+        assert_eq!(run.outcome().as_str(), "failure");
+        assert_eq!(run.exit_category(), ExitCategory::OperationalFailure);
+        assert_eq!(run.findings().len(), 1);
+        assert_eq!(run.findings()[0].code(), "NOT_INITIALISED");
+        assert_eq!(run.findings()[0].severity(), "info");
+        assert_eq!(run.project_root(), fixture.to_str());
+        let value = serde_json::to_value(&run).unwrap();
         assert!(value.get("generation").is_none());
         cleanup(&fixture);
     }
@@ -353,15 +349,12 @@ mod tests {
         let fixture = fixture("generate-invalid-manifest");
         fs::write(fixture.join(".draftsman/manifest.json"), b"not json").unwrap();
         let run = run_with(&fixture);
-        assert_eq!(
-            run.envelope.exit_category(),
-            ExitCategory::ValidationFailure
-        );
-        let finding = &run.envelope.findings()[0];
+        assert_eq!(run.exit_category(), ExitCategory::ValidationFailure);
+        let finding = &run.findings()[0];
         assert_eq!(finding.domain(), "manifest");
         assert_eq!(finding.severity(), "error");
         assert_eq!(finding.code(), "INVALID_MANIFEST");
-        assert_eq!(run.exit_code(), 3);
+        assert_eq!(run.exit_category().code(), 3);
         cleanup(&fixture);
     }
 
@@ -378,11 +371,8 @@ mod tests {
         }
         let run = run_with(&fixture);
         fs::set_permissions(&manifest, fs::Permissions::from_mode(0o644)).unwrap();
-        assert_eq!(
-            run.envelope.exit_category(),
-            ExitCategory::OperationalFailure
-        );
-        assert_eq!(run.envelope.findings()[0].code(), "MANIFEST_UNREADABLE");
+        assert_eq!(run.exit_category(), ExitCategory::OperationalFailure);
+        assert_eq!(run.findings()[0].code(), "MANIFEST_UNREADABLE");
         cleanup(&fixture);
     }
 
@@ -392,11 +382,8 @@ mod tests {
         fs::remove_file(fixture.join(".draftsman/manifest.json")).unwrap();
         fs::create_dir(fixture.join(".draftsman/manifest.json")).unwrap();
         let run = run_with(&fixture);
-        assert_eq!(
-            run.envelope.exit_category(),
-            ExitCategory::OperationalFailure
-        );
-        let finding = &run.envelope.findings()[0];
+        assert_eq!(run.exit_category(), ExitCategory::OperationalFailure);
+        let finding = &run.findings()[0];
         assert_eq!(finding.code(), "NON_REGULAR_CANONICAL_PATH");
         assert!(finding.message().contains("manifest"));
         cleanup(&fixture);
@@ -408,11 +395,8 @@ mod tests {
         fs::remove_file(fixture.join(".draftsman/glossary.md")).unwrap();
         fs::create_dir(fixture.join(".draftsman/glossary.md")).unwrap();
         let run = run_with(&fixture);
-        assert_eq!(
-            run.envelope.exit_category(),
-            ExitCategory::OperationalFailure
-        );
-        let finding = &run.envelope.findings()[0];
+        assert_eq!(run.exit_category(), ExitCategory::OperationalFailure);
+        let finding = &run.findings()[0];
         assert_eq!(finding.code(), "NON_REGULAR_CANONICAL_PATH");
         assert!(finding.message().contains("glossary"));
         cleanup(&fixture);
@@ -428,11 +412,8 @@ mod tests {
         fs::create_dir_all(&target).unwrap();
         std::os::unix::fs::symlink(&target, fixture.join(".draftsman")).unwrap();
         let run = run_with(&fixture);
-        assert_eq!(
-            run.envelope.exit_category(),
-            ExitCategory::OperationalFailure
-        );
-        let finding = &run.envelope.findings()[0];
+        assert_eq!(run.exit_category(), ExitCategory::OperationalFailure);
+        let finding = &run.findings()[0];
         assert_eq!(finding.code(), "NON_REGULAR_CANONICAL_PATH");
         assert!(finding.message().contains(".draftsman"));
         cleanup(&fixture);
@@ -444,11 +425,8 @@ mod tests {
         let fixture = fixture("generate-missing-glossary");
         fs::remove_file(fixture.join(".draftsman/glossary.md")).unwrap();
         let run = run_with(&fixture);
-        assert_eq!(
-            run.envelope.exit_category(),
-            ExitCategory::ValidationFailure
-        );
-        let finding = &run.envelope.findings()[0];
+        assert_eq!(run.exit_category(), ExitCategory::ValidationFailure);
+        let finding = &run.findings()[0];
         assert_eq!(finding.domain(), "glossary");
         assert_eq!(finding.code(), "MISSING_GLOSSARY");
         cleanup(&fixture);
@@ -468,16 +446,8 @@ mod tests {
         fs::write(&preserved_file, b"existing content").unwrap();
         let before = fs::read(fixture.join(".draftsman/manifest.json")).unwrap();
         let run = run_with(&fixture);
-        assert_eq!(
-            run.envelope.exit_category(),
-            ExitCategory::ValidationFailure
-        );
-        assert!(
-            run.envelope
-                .findings()
-                .iter()
-                .any(|f| f.domain() == "glossary")
-        );
+        assert_eq!(run.exit_category(), ExitCategory::ValidationFailure);
+        assert!(run.findings().iter().any(|f| f.domain() == "glossary"));
         assert_eq!(
             fs::read(fixture.join(".draftsman/manifest.json")).unwrap(),
             before
@@ -500,9 +470,9 @@ mod tests {
         )
         .unwrap();
         let run = run_with(&fixture);
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        assert_eq!(run.envelope.exit_category(), ExitCategory::Success);
-        assert!(run.envelope.findings().is_empty());
+        assert_eq!(run.outcome().as_str(), "success");
+        assert_eq!(run.exit_category(), ExitCategory::Success);
+        assert!(run.findings().is_empty());
         let written: serde_json::Value =
             serde_json::from_slice(&fs::read(fixture.join(".draftsman/manifest.json")).unwrap())
                 .unwrap();
@@ -538,11 +508,8 @@ mod tests {
         }
         let run = run_with(&fixture);
         fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(
-            run.envelope.exit_category(),
-            ExitCategory::OperationalFailure
-        );
-        let finding = &run.envelope.findings()[0];
+        assert_eq!(run.exit_category(), ExitCategory::OperationalFailure);
+        let finding = &run.findings()[0];
         assert_eq!(finding.domain(), "filesystem");
         assert_eq!(finding.severity(), "error");
         assert_eq!(finding.code(), "FILESYSTEM_ERROR");

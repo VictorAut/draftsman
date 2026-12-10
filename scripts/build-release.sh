@@ -3,7 +3,7 @@
 # (architecture §14.3, §20.1).
 #
 # Verifies that the release binary is fully static (no dynamic linker, no
-# shared libc), smoke-runs `draftsman version --json`, then stages the
+# shared libc), smoke-runs `draftsman version`, then stages the
 # artifact under dist/. Fails loudly (non-zero exit) on any step failure;
 # nothing is staged unless every check passes.
 set -eu
@@ -32,7 +32,7 @@ ldd "$BIN" 2>&1 | grep -Eq 'not a dynamic executable|statically linked' || {
 }
 
 # 3. Smoke: the release binary runs and reports its version envelope.
-"$BIN" version --json > /dev/null
+"$BIN" version > /dev/null
 
 # 4. Stage the artifact.
 mkdir -p dist

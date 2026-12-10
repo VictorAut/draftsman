@@ -29,12 +29,7 @@ fn cleanup(path: &Path) {
 
 fn run_json(root: &Path) -> (Option<i32>, Value, String) {
     let output: Output = Command::new(env!("CARGO_BIN_EXE_draftsman"))
-        .args([
-            "--json",
-            "validate",
-            "--project-root",
-            root.to_str().unwrap(),
-        ])
+        .args(["validate", "--project-root", root.to_str().unwrap()])
         .output()
         .expect("the binary can be spawned");
     (

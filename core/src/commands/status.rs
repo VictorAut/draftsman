@@ -11,17 +11,16 @@ use draftsman_core::manifest::{Assessment, ManifestState, sha256_hex};
 
 use crate::commands::codes;
 use crate::commands::{
-    Context, ManifestProbe, Run, compatibility, human, non_regular_canonical_path_finding,
+    Context, ManifestProbe, compatibility, non_regular_canonical_path_finding,
     non_regular_manifest_finding, not_initialised_finding, prelude, unreadable_manifest_finding,
 };
 use crate::envelope::{Envelope, Finding, domain, severity};
 
-pub fn run(raw_root: &std::ffi::OsStr) -> Run {
-    let context = match prelude("status", raw_root) {
-        Ok(context) => context,
-        Err(envelope) => return human(&envelope),
-    };
-    human(&body(context))
+pub fn run(raw_root: &std::ffi::OsStr) -> Envelope {
+    match prelude("status", raw_root) {
+        Ok(context) => body(context),
+        Err(envelope) => *envelope,
+    }
 }
 
 /// The manifest-domain warning for a manifest that is present but not
@@ -258,19 +257,16 @@ mod tests {
         fs::write(fixture.join(".draftsman/glossary.md"), content).unwrap();
     }
 
-    fn code(run: &Run, index: usize) -> String {
-        run.envelope.findings()[index].code().to_string()
+    fn code(envelope: &Envelope, index: usize) -> String {
+        envelope.findings()[index].code().to_string()
     }
 
     #[test]
     fn no_manifest_is_success_with_the_informational_finding() {
         let fixture = unique_dir("status-absent");
         let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        assert_eq!(
-            run.envelope.exit_category(),
-            crate::exit::ExitCategory::Success
-        );
+        assert_eq!(run.outcome().as_str(), "success");
+        assert_eq!(run.exit_category(), crate::exit::ExitCategory::Success);
         assert_eq!(code(&run, 0), "NOT_INITIALISED");
     }
 
@@ -279,7 +275,7 @@ mod tests {
         let fixture = unique_dir("status-nonregular");
         fs::create_dir_all(fixture.join(".draftsman/manifest.json")).unwrap();
         let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
+        assert_eq!(run.outcome().as_str(), "success");
         assert_eq!(code(&run, 0), "NON_REGULAR_CANONICAL_PATH");
     }
 
@@ -287,7 +283,7 @@ mod tests {
     fn status_envelope_carries_compatibility_and_no_generation() {
         let fixture = unique_dir("status-shape");
         let run = run(fixture.as_os_str());
-        let value = serde_json::to_value(&run.envelope).unwrap();
+        let value = serde_json::to_value(&run).unwrap();
         assert_eq!(value["compatibility"]["compatible"], true);
         assert!(value.get("generation").is_none());
         // No artefact key, and no additive `initialised` field:
@@ -305,11 +301,11 @@ mod tests {
         fs::create_dir_all(&target).unwrap();
         symlink(&target, fixture.join(".draftsman")).unwrap();
         let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        assert_eq!(run.envelope.findings().len(), 1);
+        assert_eq!(run.outcome().as_str(), "success");
+        assert_eq!(run.findings().len(), 1);
         assert_eq!(code(&run, 0), "NON_REGULAR_CANONICAL_PATH");
         assert!(
-            run.envelope.findings()[0].message().contains(".draftsman"),
+            run.findings()[0].message().contains(".draftsman"),
             "the message names the directory"
         );
     }
@@ -320,9 +316,9 @@ mod tests {
         write_manifest(&fixture, &valid_manifest_json());
         write_standard_glossary(&fixture);
         let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
+        assert_eq!(run.outcome().as_str(), "success");
         assert!(
-            run.envelope.findings().is_empty(),
+            run.findings().is_empty(),
             "no staleness: the glossary matches the recorded hash"
         );
     }
@@ -335,7 +331,7 @@ mod tests {
         write_manifest(&fixture, &valid_manifest_json());
         write_standard_glossary(&fixture);
         let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
+        assert_eq!(run.outcome().as_str(), "success");
     }
 
     // --- Suppression on invalid manifests ---
@@ -351,8 +347,8 @@ mod tests {
         );
         write_standard_glossary(&fixture);
         let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        let findings = run.envelope.findings();
+        assert_eq!(run.outcome().as_str(), "success");
+        let findings = run.findings();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].severity(), "warning");
         assert_eq!(findings[0].code(), "INVALID_MANIFEST");
@@ -368,8 +364,8 @@ mod tests {
         write_manifest(&fixture, "[]");
         write_standard_glossary(&fixture);
         let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        assert_eq!(run.envelope.findings().len(), 1);
+        assert_eq!(run.outcome().as_str(), "success");
+        assert_eq!(run.findings().len(), 1);
         assert_eq!(code(&run, 0), "INVALID_MANIFEST");
     }
 
@@ -381,7 +377,7 @@ mod tests {
         write_manifest(&fixture, &valid_manifest_json());
         write_glossary(&fixture, "## Term\n\n### Definition\n\nDifferent text.\n");
         let run = run(fixture.as_os_str());
-        let findings = run.envelope.findings();
+        let findings = run.findings();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].code(), "INPUTS_CHANGED");
         assert_eq!(findings[0].severity(), "info");
@@ -392,8 +388,8 @@ mod tests {
         let fixture = unique_dir("status-missing-glossary");
         write_manifest(&fixture, &valid_manifest_json());
         let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        let findings = run.envelope.findings();
+        assert_eq!(run.outcome().as_str(), "success");
+        let findings = run.findings();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].domain(), "filesystem");
         assert_eq!(findings[0].severity(), "error");
@@ -415,7 +411,7 @@ mod tests {
         write_standard_glossary(&fixture);
         fs::remove_file(fixture.join(".draftsman/governance.md")).unwrap();
         let run = run(fixture.as_os_str());
-        let findings = run.envelope.findings();
+        let findings = run.findings();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].code(), "CANONICAL_FILE_MISSING");
         assert!(findings[0].message().contains("governance.md"));
@@ -427,7 +423,7 @@ mod tests {
         write_manifest(&fixture, &valid_manifest_json());
         fs::create_dir_all(fixture.join(".draftsman/glossary.md")).unwrap();
         let run = run(fixture.as_os_str());
-        let findings = run.envelope.findings();
+        let findings = run.findings();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].code(), "NON_REGULAR_CANONICAL_PATH");
         assert!(!findings.iter().any(|f| f.code() == "INPUTS_CHANGED"));
@@ -460,11 +456,11 @@ mod tests {
         // Identical findings: the records are neither interpreted nor
         // observed, even when their files exist, differ or climb out of the
         // project root.
-        assert_eq!(baseline.envelope.findings(), observed.envelope.findings());
-        assert!(observed.envelope.findings().is_empty());
+        assert_eq!(baseline.findings(), observed.findings());
+        assert!(observed.findings().is_empty());
 
         // No artefact entries are emitted.
-        let value = serde_json::to_value(&observed.envelope).unwrap();
+        let value = serde_json::to_value(&observed).unwrap();
         assert!(value.get("artefacts").is_none());
 
         cleanup(&without);
@@ -480,13 +476,10 @@ mod tests {
         let fixture = unique_dir("status-edge10");
         write_manifest(&fixture, &valid_manifest_json());
         let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        assert_eq!(
-            run.envelope.exit_category(),
-            crate::exit::ExitCategory::Success
-        );
-        assert_eq!(run.envelope.findings()[0].severity(), "error");
-        assert_eq!(run.exit_code(), 0);
+        assert_eq!(run.outcome().as_str(), "success");
+        assert_eq!(run.exit_category(), crate::exit::ExitCategory::Success);
+        assert_eq!(run.findings()[0].severity(), "error");
+        assert_eq!(run.exit_category().code(), 0);
     }
 
     #[test]
@@ -510,7 +503,7 @@ mod tests {
         write_manifest(&fixture, &valid_manifest_json());
         write_standard_glossary(&fixture);
         let run = run(fixture.as_os_str());
-        let compatibility = &serde_json::to_value(&run.envelope).unwrap()["compatibility"];
+        let compatibility = &serde_json::to_value(&run).unwrap()["compatibility"];
         let keys: Vec<&str> = compatibility
             .as_object()
             .unwrap()

@@ -58,6 +58,25 @@ fn parse_json(text: &str) -> Value {
     serde_json::from_str(text).expect("output is valid JSON")
 }
 
+/// Asserts the one-format stream discipline: exactly one compact envelope
+/// object, terminated by a single newline, with nothing else on the stream.
+fn assert_one_envelope_line(stdout: &str) -> Value {
+    assert!(
+        stdout.ends_with("}\n"),
+        "the output ends with one newline: {stdout:?}"
+    );
+    assert!(
+        !stdout.ends_with("\n\n"),
+        "there is no blank second line: {stdout:?}"
+    );
+    assert_eq!(
+        stdout.lines().count(),
+        1,
+        "the envelope is one line of compact JSON: {stdout:?}"
+    );
+    parse_json(stdout)
+}
+
 /// Asserts the envelope's top-level keys are exactly `expected`, in the
 /// given declaration order, using the raw serialised text (parsed JSON maps
 /// are sorted).
@@ -110,11 +129,17 @@ fn each_command_help_exits_zero_on_stdout() {
 }
 
 #[test]
-fn version_command_reports_the_core_version() {
+fn version_command_reports_the_version_envelope() {
     let (code, stdout, stderr) = run(&["version"]);
     assert_eq!(code, Some(0));
     assert!(stderr.is_empty());
-    assert!(stdout.starts_with("draftsman "));
+    let envelope = assert_one_envelope_line(&stdout);
+    assert_eq!(envelope["command"], "version");
+    assert_eq!(envelope["outcome"], "success");
+    assert_eq!(
+        envelope["compatibility"]["core_version"],
+        env!("CARGO_PKG_VERSION")
+    );
 }
 
 #[test]
@@ -172,7 +197,6 @@ fn hidden_subcommands_run_and_emit_envelopes() {
     let missing_glossary = fixture.join("absent-glossary.md");
     let missing_governance = fixture.join("absent-governance.md");
     let (code, stdout, _) = run(&[
-        "--json",
         "init",
         "--project-root",
         fixture.to_str().unwrap(),
@@ -199,7 +223,6 @@ fn init_missing_input_argument_is_a_parse_failure_without_an_envelope() {
     // envelope.
     let fixture = unique_dir("init-missing-arg");
     let (code, stdout, stderr) = run(&[
-        "--json",
         "init",
         "--project-root",
         fixture.to_str().unwrap(),
@@ -218,12 +241,7 @@ fn init_missing_input_argument_is_a_parse_failure_without_an_envelope() {
 fn missing_directory_fails_with_invocation_failure_and_no_project_root() {
     let missing = std::env::temp_dir().join("draftsman-cli-missing-root");
     cleanup(&missing);
-    let (code, stdout, _) = run(&[
-        "--json",
-        "validate",
-        "--project-root",
-        missing.to_str().unwrap(),
-    ]);
+    let (code, stdout, _) = run(&["validate", "--project-root", missing.to_str().unwrap()]);
     assert_eq!(code, Some(2));
     let envelope = parse_json(&stdout);
     assert!(envelope.get("project_root").is_none());
@@ -238,10 +256,7 @@ fn relative_path_resolves_against_the_working_directory() {
     let fixture = unique_dir("relative-root");
     let inner = fixture.join("the project");
     std::fs::create_dir_all(&inner).unwrap();
-    let (code, stdout, _) = run_in_cwd(
-        &["--json", "validate", "--project-root", "./the project"],
-        &fixture,
-    );
+    let (code, stdout, _) = run_in_cwd(&["validate", "--project-root", "./the project"], &fixture);
     assert_eq!(code, Some(0));
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["project_root"], inner.to_str().unwrap());
@@ -255,12 +270,7 @@ fn symlinked_root_canonicalises_to_the_target() {
     std::fs::create_dir_all(&target).unwrap();
     let link = fixture.join("link");
     std::os::unix::fs::symlink(&target, &link).unwrap();
-    let (code, stdout, _) = run(&[
-        "--json",
-        "validate",
-        "--project-root",
-        link.to_str().unwrap(),
-    ]);
+    let (code, stdout, _) = run(&["validate", "--project-root", link.to_str().unwrap()]);
     assert_eq!(code, Some(0));
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["project_root"], target.to_str().unwrap());
@@ -272,12 +282,7 @@ fn spaces_and_unicode_paths_are_accepted_and_echoed() {
     let fixture = unique_dir("unicode-root");
     let spaced = fixture.join("Ωmega — プロジェクト dir");
     std::fs::create_dir_all(&spaced).unwrap();
-    let (code, stdout, _) = run(&[
-        "--json",
-        "validate",
-        "--project-root",
-        spaced.to_str().unwrap(),
-    ]);
+    let (code, stdout, _) = run(&["validate", "--project-root", spaced.to_str().unwrap()]);
     assert_eq!(code, Some(0));
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["project_root"], spaced.to_str().unwrap());
@@ -288,7 +293,7 @@ fn spaces_and_unicode_paths_are_accepted_and_echoed() {
 
 #[test]
 fn version_envelope_matches_the_appendix_b_shape() {
-    let (_, stdout, _) = run(&["--json", "version"]);
+    let (_, stdout, _) = run(&["version"]);
     let envelope = parse_json(&stdout);
 
     // Field declaration order follows Appendix B's example; assert it on
@@ -327,12 +332,7 @@ fn version_envelope_matches_the_appendix_b_shape() {
 fn canonicalisation_failure_envelope_omits_project_root() {
     let missing = std::env::temp_dir().join("draftsman-cli-shape-missing");
     cleanup(&missing);
-    let (_, stdout, _) = run(&[
-        "--json",
-        "validate",
-        "--project-root",
-        missing.to_str().unwrap(),
-    ]);
+    let (_, stdout, _) = run(&["validate", "--project-root", missing.to_str().unwrap()]);
     let envelope = parse_json(&stdout);
 
     // Field declaration order follows Appendix B's example; assert it on
@@ -369,59 +369,121 @@ fn canonicalisation_failure_envelope_omits_project_root() {
 
 #[test]
 fn version_reports_compatible_always() {
-    let (code, stdout, _) = run(&["--json", "version"]);
+    let (code, stdout, _) = run(&["version"]);
     assert_eq!(code, Some(0));
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["compatibility"]["compatible"], true);
 }
 
-// --- Criterion 5 support: human-mode captures ----------------------------
+// --- Criterion 5 support: one envelope on stdout, success and failure ----
 
 #[test]
-fn human_success_output_goes_to_stdout() {
-    let fixture = unique_dir("human-success");
+fn success_envelope_goes_to_stdout_and_nothing_to_stderr() {
+    let fixture = unique_dir("success-stream");
     let (code, stdout, stderr) = run(&["validate", "--project-root", fixture.to_str().unwrap()]);
     assert_eq!(code, Some(0));
-    assert!(stderr.is_empty());
-    assert!(stdout.contains("validate: success"));
-    assert!(stdout.contains(&format!("project root: {}", fixture.to_str().unwrap())));
-    assert!(stdout.contains("info (manifest) [NOT_INITIALISED]"));
+    assert!(stderr.is_empty(), "the envelope is the only output");
+    let envelope = assert_one_envelope_line(&stdout);
+    assert_eq!(envelope["command"], "validate");
+    assert_eq!(envelope["outcome"], "success");
+    assert_eq!(envelope["project_root"], fixture.to_str().unwrap());
+    assert_eq!(envelope["findings"][0]["code"], "NOT_INITIALISED");
     cleanup(&fixture);
 }
 
 #[test]
-fn human_failure_output_goes_to_stderr() {
-    let missing = std::env::temp_dir().join("draftsman-cli-human-failure");
+fn failure_envelope_goes_to_stdout_and_nothing_to_stderr() {
+    let missing = std::env::temp_dir().join("draftsman-cli-failure-stream");
     cleanup(&missing);
     let (code, stdout, stderr) = run(&["validate", "--project-root", missing.to_str().unwrap()]);
     assert_eq!(code, Some(2));
-    assert!(stdout.is_empty());
-    assert!(stderr.starts_with("error: "));
-    assert!(stderr.contains("error (invocation) [PROJECT_ROOT_UNRESOLVABLE]"));
-    assert!(stderr.contains(missing.to_str().unwrap()));
+    assert!(stderr.is_empty(), "envelopes never go to stderr");
+    let envelope = assert_one_envelope_line(&stdout);
+    assert_eq!(envelope["command"], "validate");
+    assert_eq!(envelope["outcome"], "failure");
+    assert_eq!(envelope["exit_category"], "invocation_failure");
+    assert_eq!(envelope["findings"][0]["code"], "PROJECT_ROOT_UNRESOLVABLE");
     cleanup(&missing);
+}
+
+/// Asserts one command execution obeys the stream discipline: the expected
+/// exit code, one envelope line on stdout, nothing on stderr.
+fn assert_stream(code: Option<i32>, stdout: &str, stderr: &str, expected_exit: i32) {
+    assert_eq!(
+        code,
+        Some(expected_exit),
+        "stdout: {stdout}\nstderr: {stderr}"
+    );
+    assert!(
+        stderr.is_empty(),
+        "the envelope is the only output: {stderr}"
+    );
+    assert_one_envelope_line(stdout);
 }
 
 #[test]
-fn json_envelopes_go_to_stdout_even_on_failure() {
-    let missing = std::env::temp_dir().join("draftsman-cli-json-failure");
-    cleanup(&missing);
+fn every_command_keeps_the_one_envelope_stream_discipline() {
+    let fixture = unique_dir("every-command-stream");
+    let staging = fixture.join(".draftsman-staging/agent");
+    std::fs::create_dir_all(&staging).unwrap();
+    let glossary = staging.join("glossary.md");
+    let governance = staging.join("governance.md");
+    std::fs::write(&glossary, "## Term\n\n### Definition\n\nText.\n").unwrap();
+    std::fs::write(
+        &governance,
+        "<!-- draftsman:governance-template v1 -->\n\nGovernance.\n",
+    )
+    .unwrap();
+    let root = fixture.to_str().unwrap();
+
+    // Success: `init` writes the project; the scoped commands and `version`
+    // then read it.
     let (code, stdout, stderr) = run(&[
-        "--json",
-        "validate",
+        "init",
         "--project-root",
-        missing.to_str().unwrap(),
+        root,
+        "--glossary-file",
+        glossary.to_str().unwrap(),
+        "--governance-file",
+        governance.to_str().unwrap(),
     ]);
-    assert_eq!(code, Some(2));
-    assert!(stderr.is_empty(), "JSON envelopes never go to stderr");
-    let envelope = parse_json(&stdout);
-    assert_eq!(envelope["exit_category"], "invocation_failure");
+    assert_stream(code, &stdout, &stderr, 0);
+    for args in [
+        vec!["validate", "--project-root", root],
+        vec!["generate", "--project-root", root],
+        vec!["status", "--project-root", root],
+        vec!["version"],
+    ] {
+        let (code, stdout, stderr) = run(&args);
+        assert_stream(code, &stdout, &stderr, 0);
+    }
+
+    // Failure: an unresolvable root yields one envelope for each scoped
+    // command, and a second `init` on the initialised project refuses.
+    let missing = std::env::temp_dir().join("draftsman-cli-stream-missing-root");
     cleanup(&missing);
+    let missing_root = missing.to_str().unwrap();
+    for command in ["validate", "generate", "status"] {
+        let (code, stdout, stderr) = run(&[command, "--project-root", missing_root]);
+        assert_stream(code, &stdout, &stderr, 2);
+    }
+    let (code, stdout, stderr) = run(&[
+        "init",
+        "--project-root",
+        root,
+        "--glossary-file",
+        glossary.to_str().unwrap(),
+        "--governance-file",
+        governance.to_str().unwrap(),
+    ]);
+    assert_stream(code, &stdout, &stderr, 2);
+
+    cleanup(&missing);
+    cleanup(&fixture);
 }
 
 // --- Criterion 7 support: parse-level failures produce no envelope -------
-
 #[test]
 fn unknown_command_is_a_parse_level_failure_without_an_envelope() {
     let (code, stdout, stderr) = run(&["frobnicate"]);
@@ -434,7 +496,6 @@ fn unknown_command_is_a_parse_level_failure_without_an_envelope() {
 fn contract_range_is_a_parse_level_failure_without_an_envelope() {
     let fixture = unique_dir("parse-contract-range");
     let (code, stdout, stderr) = run(&[
-        "--json",
         "validate",
         "--project-root",
         fixture.to_str().unwrap(),
@@ -465,7 +526,6 @@ fn every_command_emits_exactly_its_presence_table_keys_in_order() {
 
     let root = fixture.to_str().unwrap();
     let (code, stdout, _) = run(&[
-        "--json",
         "init",
         "--project-root",
         root,
@@ -487,7 +547,7 @@ fn every_command_emits_exactly_its_presence_table_keys_in_order() {
         ],
     );
 
-    let (code, stdout, _) = run(&["--json", "status", "--project-root", root]);
+    let (code, stdout, _) = run(&["status", "--project-root", root]);
     assert_eq!(code, Some(0), "{stdout}");
     assert_envelope_keys(
         &stdout,
@@ -501,7 +561,7 @@ fn every_command_emits_exactly_its_presence_table_keys_in_order() {
         ],
     );
 
-    let (code, stdout, _) = run(&["--json", "validate", "--project-root", root]);
+    let (code, stdout, _) = run(&["validate", "--project-root", root]);
     assert_eq!(code, Some(0), "{stdout}");
     assert_envelope_keys(
         &stdout,
@@ -514,7 +574,7 @@ fn every_command_emits_exactly_its_presence_table_keys_in_order() {
         ],
     );
 
-    let (code, stdout, _) = run(&["--json", "generate", "--project-root", root]);
+    let (code, stdout, _) = run(&["generate", "--project-root", root]);
     assert_eq!(code, Some(0), "{stdout}");
     assert_envelope_keys(
         &stdout,
@@ -527,7 +587,7 @@ fn every_command_emits_exactly_its_presence_table_keys_in_order() {
         ],
     );
 
-    let (code, stdout, _) = run(&["--json", "version"]);
+    let (code, stdout, _) = run(&["version"]);
     assert_eq!(code, Some(0), "{stdout}");
     assert_envelope_keys(
         &stdout,

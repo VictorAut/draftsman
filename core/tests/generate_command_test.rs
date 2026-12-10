@@ -50,22 +50,8 @@ fn parse_json(text: &str) -> Value {
 }
 
 fn generate_json(root: &Path) -> (Option<i32>, Value, String) {
-    let (code, stdout, stderr) = run(&[
-        "--json",
-        "generate",
-        "--project-root",
-        root.to_str().unwrap(),
-    ]);
-    (code, parse_json(&stdout), stderr)
-}
-
-fn generate_human(root: &Path) -> (Option<i32>, String) {
     let (code, stdout, stderr) = run(&["generate", "--project-root", root.to_str().unwrap()]);
-    if code == Some(0) {
-        (code, stdout)
-    } else {
-        (code, stderr)
-    }
+    (code, parse_json(&stdout), stderr)
 }
 
 /// The glossary content the standard fixtures use.
@@ -502,28 +488,6 @@ fn generate_envelope_presence_table() {
         ],
         "no artefacts, generation or compatibility key on generate"
     );
-    cleanup(&tree.root);
-}
-
-#[test]
-fn generate_human_output_names_the_glossary_hash_refresh() {
-    let tree = Tree::new("human-generate", &manifest_json());
-    let (code, human) = generate_human(&tree.root);
-    assert_eq!(code, Some(0));
-    assert!(human.contains("generate: success"), "{human}");
-    assert!(
-        human.contains("generation: the manifest's recorded glossary hash was refreshed"),
-        "{human}"
-    );
-    cleanup(&tree.root);
-}
-
-#[test]
-fn generate_human_failure_has_no_generation_line() {
-    let tree = Tree::new("human-generate-failure", "not json");
-    let (code, output) = generate_human(&tree.root);
-    assert_eq!(code, Some(3));
-    assert!(!output.contains("generation:"));
     cleanup(&tree.root);
 }
 

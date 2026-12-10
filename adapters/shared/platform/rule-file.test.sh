@@ -20,13 +20,17 @@ OPENCODE_BOOT="$HERE/../../opencode/platform/seed-bootstrap.md"
 # Shared fact literals: every one belongs in the shared opening and in neither
 # closing. A literal that drifts into a closing turns the two files into a
 # split delivery channel.
-SHARED_LITERALS='--json
---glossary-file
+SHARED_LITERALS='--glossary-file
 --governance-file
 --override
 --retain-governance
 .draftsman-staging/agent/
 --project-root'
+
+# The retired output-flag token, assembled from fragments so no tracked file
+# carries the spelling literally. The one-format change removed it: it must
+# stay absent from every authored part and every composed template.
+retired_flag=$(printf -- '--%s' json)
 
 # Platform tokens and names that must never appear in the shared opening.
 PLATFORM_TOKENS='${CLAUDE_PLUGIN_ROOT}
@@ -132,14 +136,30 @@ done <<EOF
 $SHARED_LITERALS
 EOF
 
-for verb in status validate generate version; do
-    n=$(count_fixed "$OPEN" "<core executable> --json $verb")
+for verb in status validate generate; do
+    n=$(count_fixed "$OPEN" "<core executable> $verb --project-root <project root>")
     if [ "$n" -eq 1 ]; then
         ok "3 shared opening carries the generic $verb invocation line"
     else
         bad "3 shared opening generic $verb invocation line occurs $n times, expected 1"
     fi
 done
+n=$(count_fixed "$OPEN" '<core executable> version')
+if [ "$n" -eq 1 ]; then
+    ok "3 shared opening carries the generic version invocation line"
+else
+    bad "3 shared opening generic version invocation line occurs $n times, expected 1"
+fi
+if has_fixed "$OPEN" "$retired_flag"; then
+    bad "3 shared opening carries the retired output flag: $retired_flag"
+else
+    ok "3 shared opening carries no retired output flag"
+fi
+if [ "$(count_fixed "$OPEN" 'The command prints one JSON envelope')" -eq 1 ]; then
+    ok "3 shared opening keeps the envelope-only consumption rule"
+else
+    bad "3 shared opening does not keep the envelope-only consumption rule once"
+fi
 if has_fixed "$OPEN" 'is never modified by Draftsman'; then
     ok "3 shared opening carries the generic user-owned-file invariant"
 else
@@ -261,10 +281,15 @@ check_composed() { # label path
     else
         bad "5 $label composed template does not open with the generated-by disclaimer"
     fi
-    if has_fixed "$path" '<core executable> --json status'; then
+    if has_fixed "$path" '<core executable> status --project-root <project root>'; then
         ok "5 $label composed template carries the shared invocation lines"
     else
         bad "5 $label composed template is missing the shared invocation lines"
+    fi
+    if has_fixed "$path" "$retired_flag"; then
+        bad "5 $label composed template carries the retired output flag: $retired_flag"
+    else
+        ok "5 $label composed template carries no retired output flag"
     fi
 }
 
@@ -325,7 +350,7 @@ check_bootstrap() { # label path template-expression conventional-path
     else
         bad "8 $label bootstrap is longer than ten lines"
     fi
-    for forbidden in '--json' '--glossary-file' '--project-root' "$4"; do
+    for forbidden in '--glossary-file' '--project-root' "$4"; do
         if has_fixed "$path" "$forbidden"; then
             bad "8 $label bootstrap contains a forbidden literal: $forbidden"
         fi

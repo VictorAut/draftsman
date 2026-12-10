@@ -46,18 +46,8 @@ fn parse_json(text: &str) -> Value {
 }
 
 fn run_json(root: &Path) -> (Option<i32>, Value, String) {
-    let (code, stdout, stderr) =
-        run(&["--json", "status", "--project-root", root.to_str().unwrap()]);
-    (code, parse_json(&stdout), stderr)
-}
-
-fn run_human(root: &Path) -> (Option<i32>, String) {
     let (code, stdout, stderr) = run(&["status", "--project-root", root.to_str().unwrap()]);
-    if code == Some(0) {
-        (code, stdout)
-    } else {
-        (code, stderr)
-    }
+    (code, parse_json(&stdout), stderr)
 }
 
 /// The glossary content the standard fixtures use.
@@ -157,12 +147,7 @@ fn status_no_manifest_success_not_initialised() {
 fn status_unresolvable_root_invocation_failure() {
     let missing = std::env::temp_dir().join("draftsman-status-test-nowhere");
     cleanup(&missing);
-    let (code, stdout, _) = run(&[
-        "--json",
-        "status",
-        "--project-root",
-        missing.to_str().unwrap(),
-    ]);
+    let (code, stdout, _) = run(&["status", "--project-root", missing.to_str().unwrap()]);
     assert_eq!(code, Some(2));
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["exit_category"], "invocation_failure");
@@ -549,17 +534,5 @@ fn status_envelope_key_set_is_exact() {
         ],
         "no artefacts or generation key on status"
     );
-    cleanup(&dir);
-}
-
-#[test]
-fn status_human_output_conveys_the_report() {
-    let dir = unique_dir("human");
-    write_manifest(&dir, &manifest_json(GLOSSARY));
-    write_glossary(&dir, "## Term\n\n### Definition\n\nDifferent.\n");
-    let (code, human) = run_human(&dir);
-    assert_eq!(code, Some(0));
-    assert!(human.contains("status: success"), "the outcome line");
-    assert!(human.contains("INPUTS_CHANGED"), "the finding line");
     cleanup(&dir);
 }

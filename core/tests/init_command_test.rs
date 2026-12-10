@@ -32,7 +32,7 @@ fn cleanup(path: &Path) {
     let _ = std::fs::remove_file(path);
 }
 
-/// Runs `draftsman --json init` against `root` with the two staged paths.
+/// Runs `draftsman init` against `root` with the two staged paths.
 fn run_init(
     root: &Path,
     glossary: &Path,
@@ -40,7 +40,6 @@ fn run_init(
     extra_args: &[&str],
 ) -> (Option<i32>, Value) {
     let output = Command::new(env!("CARGO_BIN_EXE_draftsman"))
-        .arg("--json")
         .arg("init")
         .arg("--project-root")
         .arg(root)
@@ -766,7 +765,6 @@ fn init_missing_argument_is_a_parse_failure_without_an_envelope() {
     let fixture = unique_dir("missing-argument");
     let (glossary, _governance) = stage(&fixture, GLOSSARY, GOVERNANCE);
     let output = Command::new(env!("CARGO_BIN_EXE_draftsman"))
-        .arg("--json")
         .arg("init")
         .arg("--project-root")
         .arg(&fixture)
@@ -865,9 +863,9 @@ fn init_a_non_utf8_root_path_round_trips() {
 }
 
 #[test]
-fn init_human_mode_reports_the_findings() {
-    // Human output renders the findings (the refusal case).
-    let fixture = unique_dir("human-refusal");
+fn init_refusal_envelope_goes_to_stdout() {
+    // The refusal case puts one envelope on stdout and nothing on stderr.
+    let fixture = unique_dir("refusal-envelope");
     write_file(&fixture.join(GLOSSARY_RELATIVE), b"pre-existing");
     let missing_glossary = fixture.join("absent-glossary.md");
     let missing_governance = fixture.join("absent-governance.md");
@@ -883,7 +881,14 @@ fn init_human_mode_reports_the_findings() {
         .expect("the binary can be spawned");
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-    assert!(stderr.contains("ALREADY_EXISTS"), "{stderr}");
-    assert!(String::from_utf8_lossy(&output.stdout).is_empty());
+    assert!(stderr.is_empty(), "the envelope is the only output");
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(stdout.ends_with("}\n"), "{stdout}");
+    assert_eq!(stdout.lines().count(), 1, "{stdout}");
+    let envelope: Value = serde_json::from_str(&stdout).expect("one envelope object");
+    assert_eq!(envelope["command"], "init");
+    assert_eq!(envelope["outcome"], "failure");
+    assert_eq!(envelope["exit_category"], "invocation_failure");
+    assert_eq!(envelope["findings"][0]["code"], "ALREADY_EXISTS");
     cleanup(&fixture);
 }

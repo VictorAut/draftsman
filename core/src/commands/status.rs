@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use draftsman_core::manifest::{Assessment, ManifestState, SUPPORTED_SCHEMA_VERSION, sha256_hex};
+use draftsman_core::manifest::{Assessment, ManifestState, sha256_hex};
 
 use crate::commands::codes;
 use crate::commands::{
@@ -101,30 +101,6 @@ pub(crate) fn compose_report(root: &Path, assessment: &Assessment) -> Envelope {
                 "the manifest is not valid: {named}"
             )));
         }
-        ManifestState::UnknownOlder { recorded } => findings.push(Finding::new(
-            domain::MANIFEST,
-            severity::INFO,
-            codes::UNKNOWN_SCHEMA_VERSION,
-            format!(
-                "the manifest's schema version {recorded} is older than this core's supported version {SUPPORTED_SCHEMA_VERSION}; the project is not initialised for this core and needs recovery"
-            ),
-        )),
-        ManifestState::NewerSchema { recorded, supported } => {
-            findings.push(Finding::new(
-                domain::MANIFEST,
-                severity::INFO,
-                codes::SCHEMA_VERSION_NEWER,
-                format!(
-                    "the manifest's schema version {recorded} is newer than this core's supported version {supported}"
-                ),
-            ));
-            if !assessment.is_initialised() {
-                findings.push(invalid_manifest_finding(
-                    "the newer-schema manifest does not have the shape of an initialised project"
-                        .to_string(),
-                ));
-            }
-        }
         ManifestState::Absent => findings.push(not_initialised_finding()),
         ManifestState::Unreadable => {
             // The ladder classifies an unreadable manifest before the
@@ -152,38 +128,22 @@ pub(crate) fn compose_report(root: &Path, assessment: &Assessment) -> Envelope {
         findings.extend(governance_findings);
     }
 
-    // The readable generation record: the parsed document for a valid
-    // manifest.
+    // The typed view of a valid manifest: its recorded glossary hash.
     let document = assessment.document();
 
     // Step 5: staleness. A missing, unreadable or non-regular glossary is
     // indeterminate — the canonical-file finding above is the carrier —
     // and no glossary parsing happens here: hash only.
-    if let Some(document) = document {
-        if let Some(bytes) = &glossary_bytes
-            && sha256_hex(bytes) != document.glossary_hash
-        {
-            findings.push(Finding::new(
-                domain::MANIFEST,
-                severity::INFO,
-                codes::INPUTS_CHANGED,
-                "generation inputs changed since the last generation: the glossary content differs from the recorded hash",
-            ));
-        }
-        // A mismatch in either direction means generation inputs changed;
-        // the mutation gate itself is one-directional (§12.2 rule 5).
-        if document.generator_version != draftsman_core::manifest::CORE_CONTRACT_VERSION {
-            findings.push(Finding::new(
-                domain::MANIFEST,
-                severity::INFO,
-                codes::GENERATOR_VERSION_MISMATCH,
-                format!(
-                    "the recorded generator version {} differs from this core's contract version {}",
-                    document.generator_version,
-                    draftsman_core::manifest::CORE_CONTRACT_VERSION
-                ),
-            ));
-        }
+    if let Some(document) = document
+        && let Some(bytes) = &glossary_bytes
+        && sha256_hex(bytes) != document.glossary_hash
+    {
+        findings.push(Finding::new(
+            domain::MANIFEST,
+            severity::INFO,
+            codes::INPUTS_CHANGED,
+            "generation inputs changed since the last generation: the glossary content differs from the recorded hash",
+        ));
     }
 
     // Step 7: a legacy `artefacts` array in the manifest is unknown data.
@@ -257,26 +217,21 @@ mod tests {
     /// record its hash so the standard runs report no staleness.
     const GLOSSARY: &str = "## Term\n\n### Definition\n\nText.\n";
 
-    /// A valid v1 manifest whose recorded glossary hash matches
-    /// [`GLOSSARY`].
-    fn valid_manifest_json(generator_version: i64) -> String {
+    /// A valid manifest whose recorded glossary hash matches [`GLOSSARY`].
+    fn valid_manifest_json() -> String {
         json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": generator_version,
+            "initialised": {"state": true},
             "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
         })
         .to_string()
     }
 
-    /// A valid v1 manifest carrying the given legacy `artefacts` value,
+    /// A valid manifest carrying the given legacy `artefacts` value,
     /// whose recorded glossary hash matches [`GLOSSARY`]. The value is
     /// unknown data to this core.
     fn manifest_with_legacy_records(records: serde_json::Value) -> String {
         json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 6,
+            "initialised": {"state": true},
             "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
             "artefacts": records
         })
@@ -334,7 +289,6 @@ mod tests {
         let run = run(fixture.as_os_str());
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["compatibility"]["compatible"], true);
-        assert_eq!(value["compatibility"]["manifest_schema_version"], 1);
         assert!(value.get("generation").is_none());
         // No artefact key, and no additive `initialised` field:
         // initialisation is finding-driven.
@@ -363,7 +317,7 @@ mod tests {
     #[test]
     fn a_valid_manifest_reports_no_manifest_findings() {
         let fixture = unique_dir("status-valid");
-        write_manifest(&fixture, &valid_manifest_json(6));
+        write_manifest(&fixture, &valid_manifest_json());
         write_standard_glossary(&fixture);
         let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
@@ -378,7 +332,7 @@ mod tests {
         // The manifest-present case is fully implemented: it no longer
         // fails.
         let fixture = unique_dir("status-present");
-        write_manifest(&fixture, &valid_manifest_json(6));
+        write_manifest(&fixture, &valid_manifest_json());
         write_standard_glossary(&fixture);
         let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
@@ -391,7 +345,7 @@ mod tests {
         let fixture = unique_dir("status-shape-invalid");
         write_manifest(
             &fixture,
-            json!({"schema_version": 1, "initialised": {"state": false}})
+            json!({"initialised": {"state": false}})
                 .to_string()
                 .as_str(),
         );
@@ -419,60 +373,12 @@ mod tests {
         assert_eq!(code(&run, 0), "INVALID_MANIFEST");
     }
 
-    #[test]
-    fn an_older_schema_manifest_is_informational() {
-        let fixture = unique_dir("status-unknown-older");
-        write_manifest(
-            &fixture,
-            json!({"schema_version": 0, "initialised": {"state": true}, "generator_version": 2, "glossary_hash": HASH_A}).to_string().as_str(),
-        );
-        write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        assert_eq!(run.envelope.findings().len(), 1);
-        let finding = &run.envelope.findings()[0];
-        assert_eq!(finding.domain(), "manifest");
-        assert_eq!(finding.severity(), "info");
-        assert_eq!(finding.code(), "UNKNOWN_SCHEMA_VERSION");
-    }
-
-    // --- Newer-schema state ---
-
-    #[test]
-    fn a_newer_schema_manifest_reports_the_mismatch_and_stays_initialised() {
-        let fixture = unique_dir("status-newer");
-        write_manifest(
-            &fixture,
-            json!({"schema_version": 2, "initialised": {"state": true}, "generator_version": 2, "glossary_hash": HASH_A}).to_string().as_str(),
-        );
-        write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        let findings = run.envelope.findings();
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].severity(), "info");
-        assert_eq!(findings[0].code(), "SCHEMA_VERSION_NEWER");
-    }
-
-    #[test]
-    fn a_newer_schema_manifest_without_plausibility_adds_the_invalid_finding() {
-        let fixture = unique_dir("status-newer-implausible");
-        write_manifest(&fixture, json!({"schema_version": 2}).to_string().as_str());
-        write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        let findings = run.envelope.findings();
-        assert_eq!(findings.len(), 2);
-        assert_eq!(findings[0].code(), "SCHEMA_VERSION_NEWER");
-        assert_eq!(findings[1].code(), "INVALID_MANIFEST");
-    }
-
     // --- Staleness ---
 
     #[test]
     fn a_changed_glossary_fires_inputs_changed() {
         let fixture = unique_dir("status-inputs-changed");
-        write_manifest(&fixture, &valid_manifest_json(6));
+        write_manifest(&fixture, &valid_manifest_json());
         write_glossary(&fixture, "## Term\n\n### Definition\n\nDifferent text.\n");
         let run = run(fixture.as_os_str());
         let findings = run.envelope.findings();
@@ -484,7 +390,7 @@ mod tests {
     #[test]
     fn a_missing_glossary_is_an_error_with_indeterminate_staleness() {
         let fixture = unique_dir("status-missing-glossary");
-        write_manifest(&fixture, &valid_manifest_json(6));
+        write_manifest(&fixture, &valid_manifest_json());
         let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         let findings = run.envelope.findings();
@@ -505,7 +411,7 @@ mod tests {
     #[test]
     fn a_missing_governance_file_is_reported() {
         let fixture = unique_dir("status-missing-governance");
-        write_manifest(&fixture, &valid_manifest_json(6));
+        write_manifest(&fixture, &valid_manifest_json());
         write_standard_glossary(&fixture);
         fs::remove_file(fixture.join(".draftsman/governance.md")).unwrap();
         let run = run(fixture.as_os_str());
@@ -518,27 +424,13 @@ mod tests {
     #[test]
     fn a_non_regular_glossary_is_reported_with_indeterminate_staleness() {
         let fixture = unique_dir("status-nonregular-glossary");
-        write_manifest(&fixture, &valid_manifest_json(6));
+        write_manifest(&fixture, &valid_manifest_json());
         fs::create_dir_all(fixture.join(".draftsman/glossary.md")).unwrap();
         let run = run(fixture.as_os_str());
         let findings = run.envelope.findings();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].code(), "NON_REGULAR_CANONICAL_PATH");
         assert!(!findings.iter().any(|f| f.code() == "INPUTS_CHANGED"));
-    }
-
-    #[test]
-    fn the_generator_mismatch_fires_in_both_directions() {
-        for generator_version in [7, 0] {
-            let fixture = unique_dir("status-generator-mismatch");
-            write_manifest(&fixture, &valid_manifest_json(generator_version));
-            write_standard_glossary(&fixture);
-            let run = run(fixture.as_os_str());
-            let findings = run.envelope.findings();
-            assert_eq!(findings.len(), 1, "generator version {generator_version}");
-            assert_eq!(findings[0].code(), "GENERATOR_VERSION_MISMATCH");
-            assert_eq!(findings[0].severity(), "info");
-        }
     }
 
     // --- Legacy record data is unknown and inert ---
@@ -554,7 +446,7 @@ mod tests {
         ]);
 
         let without = unique_dir("status-legacy-absent");
-        write_manifest(&without, &valid_manifest_json(6));
+        write_manifest(&without, &valid_manifest_json());
         write_standard_glossary(&without);
         let baseline = run(without.as_os_str());
 
@@ -579,24 +471,6 @@ mod tests {
         cleanup(&with);
     }
 
-    // --- Version-gate mappings driven through the composition seam ---
-
-    #[test]
-    fn status_ladder_generator_gated_reports_mismatch() {
-        // The generator gate is one-directional for mutations; status
-        // reports the mismatch as informational staleness, because the
-        // manifest itself is valid.
-        let fixture = unique_dir("status-generator-gated");
-        write_manifest(&fixture, &valid_manifest_json(7));
-        write_standard_glossary(&fixture);
-        let run = run(fixture.as_os_str());
-        assert_eq!(run.envelope.outcome().as_str(), "success");
-        let findings = run.envelope.findings();
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].code(), "GENERATOR_VERSION_MISMATCH");
-        assert_eq!(findings[0].severity(), "info");
-    }
-
     // --- Read-only and wiring pins ---
 
     #[test]
@@ -604,7 +478,7 @@ mod tests {
         // Edge 10: even an error-severity finding keeps the outcome and
         // exit category at success.
         let fixture = unique_dir("status-edge10");
-        write_manifest(&fixture, &valid_manifest_json(6));
+        write_manifest(&fixture, &valid_manifest_json());
         let run = run(fixture.as_os_str());
         assert_eq!(run.envelope.outcome().as_str(), "success");
         assert_eq!(
@@ -616,22 +490,12 @@ mod tests {
     }
 
     #[test]
-    fn the_core_contract_version_constants_are_pinned_together() {
-        // The manifest model's gate constant mirrors the contract module
-        // constant; they cannot drift apart silently.
-        assert_eq!(
-            draftsman_core::manifest::CORE_CONTRACT_VERSION,
-            crate::contract::CORE_CONTRACT_VERSION as i64
-        );
-    }
-
-    #[test]
     fn unreadable_canonical_content_is_indeterminate_in_the_composition() {
         // Direct composition check: a glossary file that exists but whose
         // content cannot be hashed emits the unreadable finding and no
         // staleness code.
         let fixture = unique_dir("status-compose-unreadable");
-        write_manifest(&fixture, &valid_manifest_json(6));
+        write_manifest(&fixture, &valid_manifest_json());
         write_standard_glossary(&fixture);
         fs::write(fixture.join(".draftsman/governance.md"), b"governance").unwrap();
         let bytes = fs::read(fixture.join(".draftsman/manifest.json")).unwrap();
@@ -643,12 +507,17 @@ mod tests {
     #[test]
     fn status_compatibility_object_shape() {
         let fixture = unique_dir("status-compatibility");
-        write_manifest(&fixture, &valid_manifest_json(6));
+        write_manifest(&fixture, &valid_manifest_json());
         write_standard_glossary(&fixture);
         let run = run(fixture.as_os_str());
         let compatibility = &serde_json::to_value(&run.envelope).unwrap()["compatibility"];
-        assert_eq!(compatibility["manifest_schema_version"], 1);
-        assert_eq!(compatibility["core_contract_version"], 6);
+        let keys: Vec<&str> = compatibility
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys, ["compatible", "core_version", "unicode_version"]);
         assert_eq!(compatibility["compatible"], true);
         assert!(compatibility["core_version"].is_string());
     }

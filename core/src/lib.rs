@@ -13,7 +13,6 @@
 pub mod codes;
 
 pub mod atomic;
-pub mod contract;
 pub mod envelope;
 pub mod exit;
 pub mod glossary;

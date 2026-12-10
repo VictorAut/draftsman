@@ -66,10 +66,10 @@ pub enum Command {
     /// Validate glossary structure and integrity.
     Validate(ProjectScope),
 
-    /// Validate the glossary and refresh the manifest's generation record.
+    /// Validate the glossary and refresh the manifest's recorded glossary hash.
     Generate(ProjectScope),
 
-    /// Report initialisation, compatibility and artefact state.
+    /// Report initialisation and governance state.
     Status(ProjectScope),
 
     /// Report core version and compatibility information.

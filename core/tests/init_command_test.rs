@@ -89,13 +89,24 @@ const MANIFEST_RELATIVE: &str = ".draftsman/manifest.json";
 
 const HASH_A: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-/// A valid v1 manifest (§12.2) that claims initialisation.
+/// A valid manifest that claims initialisation.
 fn valid_manifest_json() -> String {
     serde_json::json!({
-        "schema_version": 1,
-        "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 1,
+        "initialised": {"state": true},
         "glossary_hash": HASH_A
+    })
+    .to_string()
+}
+
+/// A valid manifest carrying every legacy field: still valid, so `init`
+/// refuses it as already initialised.
+fn legacy_manifest_json() -> String {
+    serde_json::json!({
+        "schema_version": 2,
+        "initialised": {"state": true, "glossary_schema_version": 1},
+        "generator_version": 7,
+        "glossary_hash": HASH_A,
+        "artefacts": []
     })
     .to_string()
 }
@@ -147,18 +158,21 @@ fn init_manifest_content_exact() {
     let (_, envelope) = run_init(&fixture, &glossary, &governance, &[]);
     assert_eq!(envelope["outcome"], "success");
     let manifest = std::fs::read_to_string(fixture.join(MANIFEST_RELATIVE)).unwrap();
-    // Exactly the four normative fields (§12.2), pretty JSON with one
-    // trailing LF, deterministic bytes.
-    let expected = serde_json::json!({
-        "schema_version": 1,
-        "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 6,
-        "glossary_hash": sha256_hex(GLOSSARY)
-    });
-    let expected_text = serde_json::to_string_pretty(&expected).unwrap() + "\n";
+    // Exactly the two fields, pretty JSON with one trailing LF,
+    // deterministic bytes.
+    let expected_text = format!(
+        "{{\n  \"glossary_hash\": \"{}\",\n  \"initialised\": {{\n    \"state\": true\n  }}\n}}\n",
+        sha256_hex(GLOSSARY)
+    );
     assert_eq!(manifest, expected_text);
     let value: Value = serde_json::from_str(&manifest).unwrap();
-    assert!(value.as_object().unwrap().len() == 4, "{value}");
+    let keys: Vec<&str> = value
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(keys, ["glossary_hash", "initialised"], "{value}");
     assert!(value.get("artefacts").is_none());
     cleanup(&fixture);
 }
@@ -213,24 +227,29 @@ fn init_refuses_valid_initialised_manifest() {
 }
 
 #[test]
-fn init_refuses_newer_schema_manifest_as_initialised() {
-    let fixture = unique_dir("refusal-newer");
-    let manifest = serde_json::json!({
-        "schema_version": 2,
-        "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 1,
-        "glossary_hash": HASH_A
-    })
-    .to_string();
-    write_file(&fixture.join(MANIFEST_RELATIVE), manifest.as_bytes());
+fn init_refuses_a_legacy_field_manifest_as_already_initialised() {
+    // A valid manifest carrying legacy version fields is simply valid: it
+    // refuses initialisation with the single unit refusal, whose message
+    // names no version.
+    let fixture = unique_dir("refusal-legacy-fields");
+    write_file(
+        &fixture.join(MANIFEST_RELATIVE),
+        legacy_manifest_json().as_bytes(),
+    );
     let missing_glossary = fixture.join("absent-glossary.md");
     let missing_governance = fixture.join("absent-governance.md");
-    let (code, envelope) = run_init(&fixture, &missing_glossary, &missing_governance, &[]);
-    assert_eq!(code, Some(2));
-    let finding = finding_by_code(&envelope, "ALREADY_INITIALISED");
-    assert!(
-        finding["message"].as_str().unwrap().contains("2"),
-        "the message names the recorded schema version: {finding}"
+    for extra in [&[][..], &["--override"][..]] {
+        let (code, envelope) = run_init(&fixture, &missing_glossary, &missing_governance, extra);
+        assert_eq!(code, Some(2), "{envelope}");
+        let findings = envelope["findings"].as_array().unwrap();
+        assert_eq!(findings.len(), 1, "a single refusal: {envelope}");
+        let finding = finding_by_code(&envelope, "ALREADY_INITIALISED");
+        assert_eq!(finding["message"], "the project is already initialised");
+    }
+    // The manifest was not overwritten.
+    assert_eq!(
+        std::fs::read(fixture.join(MANIFEST_RELATIVE)).unwrap(),
+        legacy_manifest_json().into_bytes()
     );
     cleanup(&fixture);
 }

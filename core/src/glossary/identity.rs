@@ -47,6 +47,15 @@ pub fn folded_key(key: &IdentityKey) -> FoldedKey {
     FoldedKey(key.0.to_ascii_lowercase())
 }
 
+/// The Unicode version of the normalisation data the identity pipeline uses
+/// (§A.4), reported by `version` (§11.10). The value comes from the
+/// `unicode-normalization` crate, which is pinned exactly, so it cannot
+/// drift without a deliberate dependency change.
+pub fn unicode_version() -> String {
+    let (major, minor, patch) = unicode_normalization::UNICODE_VERSION;
+    format!("{major}.{minor}.{patch}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

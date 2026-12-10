@@ -11,7 +11,6 @@ The facts below are the integration's platform mechanics; where an instruction e
 
 - The project root is `<project root>`. Pass it explicitly on every core invocation as `--project-root <project root>`. Never infer it and never search parent directories.
 - Request JSON output with `--json` on every invocation. The JSON envelope is the only output you consume; never parse terminal prose. A missing or non-JSON result is an operational failure: report it, never simulate a result.
-- Every envelope carries `schema_version`, the JSON-contract counter. This integration expects the value `4`. If an envelope carries a different `schema_version`, report the incompatibility to the user and do not act on the envelope.
 - Status: `<core executable> --json status --project-root <project root>`
 - Validate: `<core executable> --json validate --project-root <project root>`
 - Generate: `<core executable> --json generate --project-root <project root>`

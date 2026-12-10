@@ -12,11 +12,6 @@ fn serialize_exit_category<S: serde::Serializer>(
     serializer.serialize_str(category.as_str())
 }
 
-/// The Appendix B contract counter. Bumped only on Appendix B breaking
-/// changes; never a hardcoded literal in output paths (this constant is the
-/// single source).
-pub const ENVELOPE_SCHEMA_VERSION: u64 = 4;
-
 /// Finding domains (Appendix B.2, stable set of six).
 pub mod domain {
     pub const GLOSSARY: &str = "glossary";
@@ -108,24 +103,14 @@ impl Finding {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Compatibility {
     core_version: String,
-    core_contract_version: u64,
-    manifest_schema_version: u64,
     compatible: bool,
     unicode_version: String,
 }
 
 impl Compatibility {
-    pub fn new(
-        core_version: String,
-        core_contract_version: u64,
-        manifest_schema_version: u64,
-        compatible: bool,
-        unicode_version: String,
-    ) -> Self {
+    pub fn new(core_version: String, compatible: bool, unicode_version: String) -> Self {
         Compatibility {
             core_version,
-            core_contract_version,
-            manifest_schema_version,
             compatible,
             unicode_version,
         }
@@ -139,29 +124,8 @@ impl Compatibility {
         &self.core_version
     }
 
-    pub fn core_contract_version(&self) -> u64 {
-        self.core_contract_version
-    }
-
-    pub fn manifest_schema_version(&self) -> u64 {
-        self.manifest_schema_version
-    }
-
     pub fn unicode_version(&self) -> &str {
         &self.unicode_version
-    }
-}
-
-/// The `generation` sub-object (Appendix B.1 fixed shape): the core contract
-/// version of the run that refreshed the manifest's generation record.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct Generation {
-    generator_version: u64,
-}
-
-impl Generation {
-    pub fn new(generator_version: u64) -> Self {
-        Generation { generator_version }
     }
 }
 
@@ -170,7 +134,6 @@ impl Generation {
 /// omitted via `skip_serializing_if`.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Envelope {
-    schema_version: u64,
     command: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     project_root: Option<String>,
@@ -178,8 +141,6 @@ pub struct Envelope {
     #[serde(serialize_with = "serialize_exit_category")]
     exit_category: ExitCategory,
     findings: Vec<Finding>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    generation: Option<Generation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     compatibility: Option<Compatibility>,
 }
@@ -193,13 +154,11 @@ impl Envelope {
         findings: Vec<Finding>,
     ) -> Self {
         Envelope {
-            schema_version: ENVELOPE_SCHEMA_VERSION,
             command: command.into(),
             project_root,
             outcome: outcome.as_str(),
             exit_category,
             findings,
-            generation: None,
             compatibility: None,
         }
     }
@@ -233,11 +192,6 @@ impl Envelope {
             exit_category,
             findings,
         )
-    }
-
-    pub fn with_generation(mut self, generation: Generation) -> Self {
-        self.generation = Some(generation);
-        self
     }
 
     pub fn with_compatibility(mut self, compatibility: Compatibility) -> Self {
@@ -282,19 +236,13 @@ impl Envelope {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contract::{MANIFEST_SCHEMA_VERSION, unicode_version};
+    use crate::glossary::unicode_version;
     use serde_json::Value;
 
     const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
     fn version_compatibility(compatible: bool) -> Compatibility {
-        Compatibility::new(
-            CORE_VERSION.to_string(),
-            crate::contract::CORE_CONTRACT_VERSION,
-            MANIFEST_SCHEMA_VERSION,
-            compatible,
-            unicode_version(),
-        )
+        Compatibility::new(CORE_VERSION.to_string(), compatible, unicode_version())
     }
 
     #[test]
@@ -305,7 +253,6 @@ mod tests {
         // Field declaration order follows Appendix B's example; check the
         // order in the serialised text (to_value's map is sorted).
         let positions = [
-            "schema_version",
             "command",
             "outcome",
             "exit_category",
@@ -324,19 +271,15 @@ mod tests {
             .with_compatibility(version_compatibility(true));
         let value: Value = serde_json::to_value(&envelope).unwrap();
 
-        assert_eq!(value["schema_version"], 4);
         assert_eq!(value["command"], "version");
         assert_eq!(value["outcome"], "success");
         assert_eq!(value["exit_category"], "success");
         assert_eq!(value["findings"], serde_json::json!([]));
-        // project_root and generation are not assigned to `version`.
+        // project_root is not assigned to `version`.
         assert!(value.get("project_root").is_none());
-        assert!(value.get("generation").is_none());
 
         let compatibility = &value["compatibility"];
         assert_eq!(compatibility["core_version"], CORE_VERSION);
-        assert_eq!(compatibility["core_contract_version"], 6);
-        assert_eq!(compatibility["manifest_schema_version"], 1);
         assert_eq!(compatibility["compatible"], true);
         assert_eq!(compatibility["unicode_version"], "15.0.0");
     }
@@ -364,8 +307,6 @@ mod tests {
         assert_eq!(value["findings"][0]["domain"], "invocation");
         assert_eq!(value["findings"][0]["severity"], "error");
         assert_eq!(value["findings"][0]["code"], "PROJECT_ROOT_UNRESOLVABLE");
-        // Presence table for validate: no generation.
-        assert!(value.get("generation").is_none());
     }
 
     #[test]
@@ -375,15 +316,13 @@ mod tests {
         let value: Value = serde_json::to_value(&envelope).unwrap();
         assert_eq!(value["project_root"], "/p");
         assert!(value["compatibility"].is_object());
-        assert!(value.get("generation").is_none());
     }
 
     #[test]
-    fn presence_table_generate_has_generation() {
-        let envelope = Envelope::success("generate", Some("/p".to_string()), Vec::new())
-            .with_generation(Generation::new(1));
+    fn presence_table_generate_has_neither() {
+        let envelope = Envelope::success("generate", Some("/p".to_string()), Vec::new());
         let value: Value = serde_json::to_value(&envelope).unwrap();
-        assert_eq!(value["generation"]["generator_version"], 1);
+        assert_eq!(value["project_root"], "/p");
         assert!(value.get("compatibility").is_none());
     }
 
@@ -391,7 +330,6 @@ mod tests {
     fn presence_table_validate_has_neither() {
         let envelope = Envelope::success("validate", Some("/p".to_string()), Vec::new());
         let value: Value = serde_json::to_value(&envelope).unwrap();
-        assert!(value.get("generation").is_none());
         assert!(value.get("compatibility").is_none());
     }
 

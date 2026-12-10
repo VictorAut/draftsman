@@ -1,6 +1,6 @@
 //! End-to-end `generate` command tests (architecture §11.8, §11.5, §12.3,
 //! §16.4): the built binary is spawned in temp project trees, verifying the
-//! pinned exit edges, the glossary validation, the manifest generation-record
+//! pinned exit edges, the glossary validation, the manifest glossary-hash
 //! refresh, idempotence, legacy-data preservation and the envelope shapes.
 //!
 //! `generate` writes no file other than the manifest. Legacy `artefacts`
@@ -72,20 +72,18 @@ fn generate_human(root: &Path) -> (Option<i32>, String) {
 const GLOSSARY: &str = "## Term\n\n### Definition\n\nText.\n";
 const CONTENT_A: &[u8] = b"preserved artefact content A\n";
 
-/// A valid v1 manifest (§12.2) whose recorded glossary hash matches the
-/// fixture glossary.
-fn manifest_json(generator_version: i64) -> String {
+/// A valid manifest whose recorded glossary hash matches the fixture
+/// glossary.
+fn manifest_json() -> String {
     json!({
-        "schema_version": 1,
-        "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": generator_version,
+        "initialised": {"state": true},
         "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
     })
     .to_string()
 }
 
-/// A valid v1 manifest carrying the given legacy `artefacts` value as
-/// unknown data.
+/// A valid manifest carrying every legacy field plus the given `artefacts`
+/// value as unknown data.
 fn manifest_json_with_legacy_records(generator_version: i64, records: Value) -> String {
     json!({
         "schema_version": 1,
@@ -175,7 +173,6 @@ fn generate_no_manifest_operational_failure() {
     assert_eq!(envelope["exit_category"], "operational_failure");
     assert_eq!(envelope["findings"][0]["code"], "NOT_INITIALISED");
     assert_eq!(envelope["findings"][0]["severity"], "info");
-    assert_eq!(envelope["generation"]["generator_version"], 6);
     cleanup(&fixture);
 }
 
@@ -194,69 +191,36 @@ fn generate_unresolvable_root_invocation_failure() {
 }
 
 #[test]
-fn generate_newer_schema_invocation_failure() {
+fn generate_succeeds_on_a_legacy_schema_version_and_preserves_it() {
+    // A legacy `schema_version` is unknown data: the run succeeds and the
+    // recorded value is untouched.
     let manifest = json!({
         "schema_version": 2,
-        "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 1,
+        "initialised": {"state": true},
         "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
     });
-    let tree = Tree::new("newer-schema", &manifest.to_string());
+    let tree = Tree::new("legacy-schema-version", &manifest.to_string());
     let (code, envelope, _) = generate_json(&tree.root);
-    assert_eq!(
-        code,
-        Some(2),
-        "the precondition gate exits invocation_failure"
-    );
-    assert_eq!(envelope["exit_category"], "invocation_failure");
-    assert_eq!(envelope["findings"][0]["domain"], "manifest");
-    assert_eq!(envelope["findings"][0]["severity"], "error");
-    assert_eq!(envelope["findings"][0]["code"], "SCHEMA_VERSION_NEWER");
+    assert_eq!(code, Some(0), "{envelope}");
+    assert_eq!(envelope["outcome"], "success");
+    assert_eq!(tree.manifest_value()["schema_version"], 2);
     cleanup(&tree.root);
 }
 
 #[test]
-fn generate_older_schema_validation_failure() {
-    // An older-schema manifest is refused exactly as before: the
-    // not-initialised invalid-manifest refusal as a manifest-domain error,
-    // exiting validation_failure, and nothing is written.
+fn generate_succeeds_on_a_legacy_generator_version_and_preserves_it() {
+    // A legacy `generator_version` is unknown data: there is no mutation
+    // gate left, so the run succeeds and the recorded value is untouched.
     let manifest = json!({
-        "schema_version": 0,
-        "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 1,
-        "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
-    });
-    let tree = Tree::new("older-schema", &manifest.to_string());
-    let before = tree.manifest_bytes();
-    let (code, envelope, _) = generate_json(&tree.root);
-    assert_eq!(code, Some(3));
-    assert_eq!(envelope["outcome"], "failure");
-    assert_eq!(envelope["exit_category"], "validation_failure");
-    let findings = envelope["findings"].as_array().unwrap();
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0]["domain"], "manifest");
-    assert_eq!(findings[0]["severity"], "error");
-    assert_eq!(findings[0]["code"], "INVALID_MANIFEST");
-    assert_eq!(tree.manifest_bytes(), before, "the refusal writes nothing");
-    cleanup(&tree.root);
-}
-
-#[test]
-fn generate_generator_gated_invocation_failure() {
-    let manifest = json!({
-        "schema_version": 1,
-        "initialised": {"state": true, "glossary_schema_version": 1},
+        "initialised": {"state": true},
         "generator_version": 7,
         "glossary_hash": sha256_hex(GLOSSARY.as_bytes()),
     });
-    let tree = Tree::new("generator-gated", &manifest.to_string());
+    let tree = Tree::new("legacy-generator-version", &manifest.to_string());
     let (code, envelope, _) = generate_json(&tree.root);
-    assert_eq!(code, Some(2));
-    assert_eq!(envelope["exit_category"], "invocation_failure");
-    assert_eq!(
-        envelope["findings"][0]["code"],
-        "GENERATOR_VERSION_MISMATCH"
-    );
+    assert_eq!(code, Some(0), "{envelope}");
+    assert_eq!(envelope["outcome"], "success");
+    assert_eq!(tree.manifest_value()["generator_version"], 7);
     cleanup(&tree.root);
 }
 
@@ -276,7 +240,7 @@ fn generate_invalid_manifest_validation_failure() {
 #[cfg(unix)]
 fn generate_manifest_unreadable_operational_failure() {
     use std::os::unix::fs::PermissionsExt;
-    let tree = Tree::new("unreadable-manifest", &manifest_json(1));
+    let tree = Tree::new("unreadable-manifest", &manifest_json());
     let manifest = tree.manifest_path();
     std::fs::set_permissions(&manifest, std::fs::Permissions::from_mode(0o000)).unwrap();
     if std::fs::read(&manifest).is_ok() {
@@ -293,7 +257,7 @@ fn generate_manifest_unreadable_operational_failure() {
 
 #[test]
 fn generate_manifest_non_regular_operational_failure() {
-    let tree = Tree::new("non-regular-manifest", &manifest_json(1));
+    let tree = Tree::new("non-regular-manifest", &manifest_json());
     std::fs::remove_file(tree.manifest_path()).unwrap();
     std::fs::create_dir(tree.manifest_path()).unwrap();
     let (code, envelope, _) = generate_json(&tree.root);
@@ -308,7 +272,7 @@ fn generate_manifest_non_regular_operational_failure() {
 
 #[test]
 fn generate_glossary_non_regular_operational_failure() {
-    let tree = Tree::new("non-regular-glossary", &manifest_json(1));
+    let tree = Tree::new("non-regular-glossary", &manifest_json());
     std::fs::remove_file(tree.root.join(".draftsman/glossary.md")).unwrap();
     std::fs::create_dir(tree.root.join(".draftsman/glossary.md")).unwrap();
     let (code, envelope, _) = generate_json(&tree.root);
@@ -328,7 +292,7 @@ fn generate_glossary_non_regular_operational_failure() {
 
 #[test]
 fn generate_missing_glossary_validation_failure() {
-    let tree = Tree::new("missing-glossary", &manifest_json(1)).without_glossary();
+    let tree = Tree::new("missing-glossary", &manifest_json()).without_glossary();
     let (code, envelope, _) = generate_json(&tree.root);
     assert_eq!(code, Some(3));
     assert_eq!(envelope["exit_category"], "validation_failure");
@@ -348,10 +312,10 @@ fn generate_never_creates_draftsman_dir() {
     cleanup(&fixture);
 }
 
-// --- The generation-record refresh (§11.8) ---
+// --- The recorded glossary hash refresh (§11.8) ---
 
 #[test]
-fn generate_refreshes_the_generation_record() {
+fn generate_refreshes_the_recorded_glossary_hash() {
     let tree = Tree::new(
         "refresh",
         &manifest_json_with_legacy_records(2, json!([record("preserved/A.txt", CONTENT_A)])),
@@ -364,10 +328,11 @@ fn generate_refreshes_the_generation_record() {
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["exit_category"], "success");
     assert!(envelope.get("artefacts").is_none());
-    assert_eq!(envelope["generation"]["generator_version"], 6);
+    assert!(envelope.get("generation").is_none());
 
     let written = tree.manifest_value();
-    assert_eq!(written["generator_version"], 6);
+    // The legacy generator version is unknown data: preserved untouched.
+    assert_eq!(written["generator_version"], 2);
     assert_eq!(written["glossary_hash"], sha256_hex(GLOSSARY.as_bytes()));
     // The preserved record and its file are untouched.
     assert_eq!(written["artefacts"], original_legacy);
@@ -380,7 +345,7 @@ fn generate_refreshes_the_generation_record() {
 
 #[test]
 fn generate_is_idempotent_and_never_rewrites_an_unchanged_manifest() {
-    let tree = Tree::new("idempotence", &manifest_json(2));
+    let tree = Tree::new("idempotence", &manifest_json());
     let (first_code, _, _) = generate_json(&tree.root);
     assert_eq!(first_code, Some(0));
     let bytes = tree.manifest_bytes();
@@ -406,7 +371,7 @@ fn generate_is_idempotent_and_never_rewrites_an_unchanged_manifest() {
 
 #[test]
 fn generate_reports_glossary_warnings_on_success() {
-    let tree = Tree::new("warning-glossary", &manifest_json(1))
+    let tree = Tree::new("warning-glossary", &manifest_json())
         .with_glossary_content("## Term\n\n### Definition\n\nT.\n\n### Aliases\n\n- Alias.\n");
     let (code, envelope, _) = generate_json(&tree.root);
     assert_eq!(code, Some(0));
@@ -494,6 +459,10 @@ fn generate_preserves_legacy_records_and_ignores_their_files() {
     assert_eq!(written["artefacts"], original_legacy);
     assert_eq!(written["artefacts"][0]["kind"], "future-kind");
     assert_eq!(written["artefacts"][0]["future_field"], 42);
+    // The legacy version fields survive untouched.
+    assert_eq!(written["schema_version"], 1);
+    assert_eq!(written["generator_version"], 1);
+    assert_eq!(written["initialised"]["glossary_schema_version"], 1);
     assert_eq!(
         std::fs::read(tree.root.join("preserved/A.txt")).unwrap(),
         CONTENT_A
@@ -509,9 +478,8 @@ fn generate_preserves_legacy_records_and_ignores_their_files() {
 
 #[test]
 fn generate_envelope_presence_table() {
-    let tree = Tree::new("presence", &manifest_json(1));
+    let tree = Tree::new("presence", &manifest_json());
     let (_, envelope, _) = generate_json(&tree.root);
-    assert_eq!(envelope["schema_version"], 4);
     assert_eq!(envelope["command"], "generate");
     assert_eq!(envelope["project_root"], tree.root.to_str().unwrap());
     assert_eq!(envelope["outcome"], "success");
@@ -529,36 +497,22 @@ fn generate_envelope_presence_table() {
             "command",
             "exit_category",
             "findings",
-            "generation",
             "outcome",
-            "project_root",
-            "schema_version"
+            "project_root"
         ],
-        "no artefacts or compatibility key on generate"
+        "no artefacts, generation or compatibility key on generate"
     );
-    assert_eq!(envelope["generation"]["generator_version"], 6);
-    // The generation object carries only `generator_version`.
-    assert_eq!(
-        envelope["generation"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .collect::<Vec<_>>(),
-        vec!["generator_version"]
-    );
-    // The presence table does not assign `compatibility` to generate.
-    assert!(envelope.get("compatibility").is_none());
     cleanup(&tree.root);
 }
 
 #[test]
-fn generate_human_output_names_the_generation_refresh() {
-    let tree = Tree::new("human-generate", &manifest_json(1));
+fn generate_human_output_names_the_glossary_hash_refresh() {
+    let tree = Tree::new("human-generate", &manifest_json());
     let (code, human) = generate_human(&tree.root);
     assert_eq!(code, Some(0));
     assert!(human.contains("generate: success"), "{human}");
     assert!(
-        human.contains("generation: the manifest generation record was refreshed"),
+        human.contains("generation: the manifest's recorded glossary hash was refreshed"),
         "{human}"
     );
     cleanup(&tree.root);
@@ -577,7 +531,7 @@ fn generate_human_failure_has_no_generation_line() {
 
 #[test]
 fn generate_never_creates_staging() {
-    let tree = Tree::new("no-staging", &manifest_json(1));
+    let tree = Tree::new("no-staging", &manifest_json());
     let (_, _, _) = generate_json(&tree.root);
     let (_, _, _) = generate_json(&tree.root);
     assert!(

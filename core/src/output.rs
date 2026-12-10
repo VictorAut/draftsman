@@ -33,18 +33,11 @@ pub fn render_finding(finding: &Finding) -> String {
     }
 }
 
-/// Human output for `version` (§11.10): the five substantive lines.
+/// Human output for `version` (§11.10): the product version, the Unicode
+/// normalisation version and the compatibility verdict.
 pub fn render_version(compatibility: &Compatibility) -> String {
     [
         format!("draftsman {}", compatibility.core_version()),
-        format!(
-            "core contract version: {}",
-            compatibility.core_contract_version()
-        ),
-        format!(
-            "manifest schema version: {}",
-            compatibility.manifest_schema_version()
-        ),
         format!("unicode version: {}", compatibility.unicode_version()),
         // Compatibility is guaranteed by release lockstep, so it is always
         // true.
@@ -80,10 +73,10 @@ pub fn render_envelope(envelope: &Envelope) -> String {
     for finding in envelope.findings() {
         lines.push(render_finding(finding));
     }
-    // A successful `generate` refreshes only the manifest's generation
-    // record; state it explicitly rather than leaving a silent no-op.
+    // A successful `generate` refreshes the manifest's recorded glossary
+    // hash; state it explicitly rather than leaving a silent no-op.
     if envelope.outcome() == Outcome::Success && envelope.command() == "generate" {
-        lines.push("generation: the manifest generation record was refreshed".to_string());
+        lines.push("generation: the manifest's recorded glossary hash was refreshed".to_string());
     }
     lines.join("\n") + "\n"
 }
@@ -99,11 +92,10 @@ mod tests {
     use crate::exit::ExitCategory;
 
     #[test]
-    fn generate_success_names_the_generation_refresh() {
-        let envelope = Envelope::success("generate", Some("/p".to_string()), Vec::new())
-            .with_generation(crate::envelope::Generation::new(6));
+    fn generate_success_names_the_glossary_hash_refresh() {
+        let envelope = Envelope::success("generate", Some("/p".to_string()), Vec::new());
         let text = render_envelope(&envelope);
-        assert!(text.contains("generation: the manifest generation record was refreshed"));
+        assert!(text.contains("generation: the manifest's recorded glossary hash was refreshed"));
         // The line is specific to a successful `generate`.
         let failure = Envelope::failure(
             "generate",
@@ -121,19 +113,15 @@ mod tests {
     fn version_output_carries_the_compatibility_substance() {
         let compatibility = Compatibility::new(
             "0.1.0".to_string(),
-            crate::contract::CORE_CONTRACT_VERSION,
-            crate::contract::MANIFEST_SCHEMA_VERSION,
             true,
-            crate::contract::unicode_version(),
+            draftsman_core::glossary::unicode_version(),
         );
         let text = render_version(&compatibility);
         let lines: Vec<&str> = text.lines().collect();
-        assert_eq!(lines.len(), 5);
+        assert_eq!(lines.len(), 3);
         assert_eq!(lines[0], "draftsman 0.1.0");
-        assert_eq!(lines[1], "core contract version: 6");
-        assert_eq!(lines[2], "manifest schema version: 1");
-        assert_eq!(lines[3], "unicode version: 15.0.0");
-        assert_eq!(lines[4], "compatible: yes");
+        assert_eq!(lines[1], "unicode version: 15.0.0");
+        assert_eq!(lines[2], "compatible: yes");
     }
 
     #[test]

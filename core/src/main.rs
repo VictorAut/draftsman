@@ -7,11 +7,11 @@ mod generate;
 mod output;
 mod root;
 
-// The shared envelope, exit and contract modules are library code (the
-// init engine is a library surface); the binary consumes them through the
-// library crate. The root-level imports keep every `crate::<name>` path
-// inside the command modules resolving unchanged.
-use draftsman_core::{contract, envelope, exit};
+// The shared envelope and exit modules are library code (the init engine is
+// a library surface); the binary consumes them through the library crate.
+// The root-level imports keep every `crate::<name>` path inside the command
+// modules resolving unchanged.
+use draftsman_core::{envelope, exit};
 
 use std::io::Write;
 use std::process::ExitCode;

@@ -28,12 +28,8 @@ grep -q 'draftsman' "$tmp/out" \
     || fail "draftsman --json version failed"
 grep -q '"command":"version"' "$tmp/env" \
     || fail "--json version is not a version envelope"
-grep -q '"schema_version"' "$tmp/env" \
-    || fail "version envelope lacks schema_version"
 grep -q '"compatible":true' "$tmp/env" \
     || fail "version envelope does not report compatible: true"
-grep -q '"core_contract_version":6' "$tmp/env" \
-    || fail "version envelope does not report core_contract_version 6"
 
 if command -v file > /dev/null 2>&1; then
     desc=$(file -b "$BIN")

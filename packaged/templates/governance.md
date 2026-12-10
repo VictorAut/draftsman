@@ -46,14 +46,14 @@ Keep the glossary small enough to load in full at session entry; a soft guidelin
 
 ### Verification
 
-Verification of the canonical files means: both files exist, were read in full, and are structurally plausible as read. The glossary shows recognisable entries when it contains entries; a zero-entry glossary is the declared-empty case only when the file has parseable document structure; an empty or whitespace-only glossary file is a verification failure. The plausibility test for `governance.md` is non-empty. Full structural validation remains core work and is not required for governance to count as active.
+Verification of the canonical files means: both files exist, were read in full, and pass the structure check below. The glossary shows recognisable entries when it contains entries; a zero-entry glossary is the declared-empty case only when the file has parseable document structure; an empty or whitespace-only glossary file is a verification failure. The check for `governance.md` is that it is non-empty. Full structural validation remains core work and is not required for governance to count as active.
 
 ### The Four Governance States
 
 Four conditions have distinct consequences:
 
 1. Load failure: a canonical file is missing, unreadable or was not read in full. Fail closed.
-2. Verification failure: a canonical file was read in full but is structurally implausible. Fail closed.
+2. Verification failure: a canonical file was read in full but fails the structure check. Fail closed.
 3. Staleness: the files may have changed since they were last loaded. Not a failure; address it through the refresh and re-read moments.
 4. Core absence: the core is missing or cannot run. Never by itself a governance failure; governed work continues.
 
@@ -65,7 +65,7 @@ One repair path stays open inside a suspension: glossary-maintenance edits whose
 
 ### Core Operations
 
-Core absence never by itself suspends governed work, but operations that require the core, such as validation and generation, fail clearly and are never simulated. Never claim that the manifest's generation record is current when that cannot be verified.
+Core absence never by itself suspends governed work, but operations that require the core, such as validation and generation, fail clearly and are never simulated. Never claim that the manifest's recorded glossary hash is current when that cannot be verified.
 
 ## Exemptions
 
@@ -115,9 +115,9 @@ After approval, edit the authoritative glossary directly, keeping the pre-edit c
 
 Core unavailable at edit time: defer the write. Do not write an edit you cannot validate; explain the operational failure and apply the edit once the core can run `validate`.
 
-Immediate validation: write the approved edit and immediately run `validate`; on success run `generate`, so the manifest's generation record is current.
+Immediate validation: write the approved edit and immediately run `validate`; on success run `generate`, so the manifest's recorded glossary hash is current.
 
-Reversion on validation failure: if validation fails with glossary-domain findings, revert the glossary to the pre-edit content, re-run `validate` to confirm restoration, and report the failure. Never claim the generation record is current after a failed edit.
+Reversion on validation failure: if validation fails with glossary-domain findings, revert the glossary to the pre-edit content, re-run `validate` to confirm restoration, and report the failure. Never claim the recorded glossary hash is current after a failed edit.
 
 Scope: reversion triggers on glossary-domain validation failure. If generation fails for operational reasons, the validated edit is kept and the failure is reported for retry.
 

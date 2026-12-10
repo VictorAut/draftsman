@@ -1,8 +1,8 @@
 //! End-to-end `status` command tests (architecture §11.9, §11.5, §12.2,
 //! §12.3): the built binary is spawned in temp project trees, verifying the
 //! pinned edges applicable to `status`, the staleness findings, the
-//! version-gate reporting, the suppression rules, legacy-data inertness and
-//! the strictly read-only behaviour.
+//! suppression rules, legacy-data inertness and the strictly read-only
+//! behaviour.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -63,27 +63,29 @@ fn run_human(root: &Path) -> (Option<i32>, String) {
 /// The glossary content the standard fixtures use.
 const GLOSSARY: &str = "## Term\n\n### Definition\n\nText.\n";
 
+/// Content whose hash differs from the recorded one, so the staleness
+/// finding fires.
+const DIFFERENT_GLOSSARY: &str = "## Term\n\n### Definition\n\nDifferent.\n";
+
 const HASH_EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-/// A valid v1 manifest (§12.2) whose recorded glossary hash is the hash of
+/// A valid manifest whose recorded glossary hash is the hash of
 /// `glossary_content`.
 fn manifest_json(glossary_content: &str) -> String {
     serde_json::json!({
-        "schema_version": 1,
-        "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 6,
+        "initialised": {"state": true},
         "glossary_hash": sha256_hex(glossary_content.as_bytes()),
     })
     .to_string()
 }
 
-/// A valid v1 manifest carrying the given legacy `artefacts` value as
-/// unknown data.
+/// A valid manifest carrying every legacy field and the given `artefacts`
+/// value as unknown data.
 fn manifest_json_with_legacy_records(glossary_content: &str, records: Value) -> String {
     serde_json::json!({
-        "schema_version": 1,
+        "schema_version": 2,
         "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 6,
+        "generator_version": 7,
         "glossary_hash": sha256_hex(glossary_content.as_bytes()),
         "artefacts": records
     })
@@ -260,7 +262,6 @@ fn status_missing_glossary_error_indeterminate_staleness() {
         .map(|f| f["code"].as_str().unwrap())
         .collect();
     assert!(!codes.contains(&"INPUTS_CHANGED"));
-    assert!(!codes.contains(&"GENERATOR_VERSION_MISMATCH"));
     cleanup(&dir);
 }
 
@@ -313,7 +314,12 @@ fn status_missing_governance_error() {
 // --- Legacy record data is unknown and inert ---
 
 #[test]
-fn legacy_artefact_records_contribute_no_findings_or_entries() {
+fn legacy_fields_contribute_no_findings_or_entries() {
+    let baseline_dir = unique_dir("legacy-baseline");
+    write_manifest(&baseline_dir, &manifest_json(GLOSSARY));
+    write_glossary(&baseline_dir, DIFFERENT_GLOSSARY);
+    let (_, baseline, _) = run_json(&baseline_dir);
+
     let dir = unique_dir("legacy-inert");
     let legacy = serde_json::json!([
         {"path": "matching.md", "expected_hash": HASH_EMPTY, "kind": "preserved"},
@@ -322,7 +328,7 @@ fn legacy_artefact_records_contribute_no_findings_or_entries() {
         {"path": "../../outside.md", "expected_hash": HASH_EMPTY, "kind": "preserved"}
     ]);
     write_manifest(&dir, &manifest_json_with_legacy_records(GLOSSARY, legacy));
-    write_glossary(&dir, GLOSSARY);
+    write_glossary(&dir, DIFFERENT_GLOSSARY);
     std::fs::create_dir_all(dir.join("sub")).unwrap();
     std::fs::write(dir.join("matching.md"), b"").unwrap();
     std::fs::write(dir.join("sub/changed.md"), b"different content").unwrap();
@@ -330,10 +336,14 @@ fn legacy_artefact_records_contribute_no_findings_or_entries() {
     assert_eq!(code, Some(0));
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["exit_category"], "success");
-    // The records are never interpreted or observed: no findings, no
-    // entries, no artefact key.
-    assert!(envelope["findings"].as_array().unwrap().is_empty());
+    // The legacy fields and records are never interpreted or observed: the
+    // report is identical to the same project without them, staleness
+    // included.
+    assert_eq!(envelope["findings"], baseline["findings"]);
+    assert_eq!(envelope["findings"].as_array().unwrap().len(), 1);
+    assert_eq!(finding_code(&envelope, 0), "INPUTS_CHANGED");
     assert!(envelope.get("artefacts").is_none());
+    cleanup(&baseline_dir);
     cleanup(&dir);
 }
 
@@ -368,31 +378,12 @@ fn status_inputs_changed_fires() {
     cleanup(&dir);
 }
 
-#[test]
-fn status_generator_mismatch_older_and_newer_fire() {
-    for generator_version in [7, 0] {
-        let dir = unique_dir("generator-mismatch");
-        let mut manifest = serde_json::from_str::<Value>(&manifest_json(GLOSSARY)).unwrap();
-        manifest["generator_version"] = serde_json::json!(generator_version);
-        write_manifest(&dir, &manifest.to_string());
-        write_glossary(&dir, GLOSSARY);
-        let (code, envelope, _) = run_json(&dir);
-        assert_eq!(code, Some(0), "generator version {generator_version}");
-        assert_eq!(finding_code(&envelope, 0), "GENERATOR_VERSION_MISMATCH");
-        assert_eq!(envelope["findings"][0]["severity"], "info");
-        cleanup(&dir);
-    }
-}
-
 // --- Suppression on invalid manifests (§11.9) ---
 
 #[test]
 fn status_invalid_manifest_suppresses_the_report() {
     let dir = unique_dir("invalid-manifest");
-    write_manifest(
-        &dir,
-        "{\"schema_version\":1,\"initialised\":{\"state\":false}}",
-    );
+    write_manifest(&dir, "{\"initialised\":{\"state\":false}}");
     write_glossary(&dir, GLOSSARY);
     let (code, envelope, _) = run_json(&dir);
     assert_eq!(code, Some(0));
@@ -419,60 +410,6 @@ fn status_not_an_object_same_suppression() {
     assert_eq!(code, Some(0));
     assert_eq!(envelope["findings"].as_array().unwrap().len(), 1);
     assert_eq!(envelope["findings"][0]["code"], "INVALID_MANIFEST");
-    cleanup(&dir);
-}
-
-// --- Older-schema state (§12.2 rule 3) ---
-
-#[test]
-fn status_older_schema_informational() {
-    let dir = unique_dir("older-schema");
-    let mut manifest = serde_json::from_str::<Value>(&manifest_json(GLOSSARY)).unwrap();
-    manifest["schema_version"] = serde_json::json!(0);
-    write_manifest(&dir, &manifest.to_string());
-    write_glossary(&dir, GLOSSARY);
-    let (code, envelope, _) = run_json(&dir);
-    assert_eq!(code, Some(0));
-    assert_eq!(envelope["outcome"], "success");
-    assert_eq!(envelope["exit_category"], "success");
-    let findings = envelope["findings"].as_array().unwrap();
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0]["domain"], "manifest");
-    assert_eq!(findings[0]["severity"], "info");
-    assert_eq!(findings[0]["code"], "UNKNOWN_SCHEMA_VERSION");
-    cleanup(&dir);
-}
-
-// --- Newer-schema state (§12.2 rule 4) ---
-
-#[test]
-fn status_newer_schema_reports_mismatch_still_initialised() {
-    let dir = unique_dir("newer-schema");
-    let mut manifest = serde_json::from_str::<Value>(&manifest_json(GLOSSARY)).unwrap();
-    manifest["schema_version"] = serde_json::json!(2);
-    write_manifest(&dir, &manifest.to_string());
-    write_glossary(&dir, "Different content entirely.\n");
-    let (code, envelope, _) = run_json(&dir);
-    assert_eq!(code, Some(0));
-    let findings = envelope["findings"].as_array().unwrap();
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0]["code"], "SCHEMA_VERSION_NEWER");
-    assert_eq!(findings[0]["severity"], "info");
-    cleanup(&dir);
-}
-
-#[test]
-fn status_newer_schema_implausible_adds_invalid_manifest() {
-    let dir = unique_dir("newer-schema-implausible");
-    write_manifest(&dir, "{\"schema_version\":2}");
-    write_glossary(&dir, GLOSSARY);
-    let (code, envelope, _) = run_json(&dir);
-    assert_eq!(code, Some(0));
-    let findings = envelope["findings"].as_array().unwrap();
-    assert_eq!(findings.len(), 2);
-    assert_eq!(findings[0]["code"], "SCHEMA_VERSION_NEWER");
-    assert_eq!(findings[1]["code"], "INVALID_MANIFEST");
-    assert_eq!(findings[1]["severity"], "warning");
     cleanup(&dir);
 }
 
@@ -573,8 +510,13 @@ fn status_compatibility_object_shape() {
     let (code, envelope, _) = run_json(&dir);
     assert_eq!(code, Some(0));
     let compatibility = &envelope["compatibility"];
-    assert_eq!(compatibility["manifest_schema_version"], 1);
-    assert_eq!(compatibility["core_contract_version"], 6);
+    let keys: Vec<&str> = compatibility
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(keys, ["compatible", "core_version", "unicode_version"]);
     assert_eq!(compatibility["compatible"], true);
     assert!(compatibility["core_version"].is_string());
     assert!(envelope.get("initialised").is_none());
@@ -603,8 +545,7 @@ fn status_envelope_key_set_is_exact() {
             "exit_category",
             "findings",
             "outcome",
-            "project_root",
-            "schema_version"
+            "project_root"
         ],
         "no artefacts or generation key on status"
     );

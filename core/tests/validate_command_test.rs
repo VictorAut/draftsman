@@ -67,11 +67,11 @@ fn run_human(root: &Path) -> (Option<i32>, String) {
 
 fn initialise(dir: &Path) {
     std::fs::create_dir_all(dir.join(".draftsman")).unwrap();
-    // A valid v1 manifest (§12.2): the manifest-present ladder branch.
+    // A valid manifest (§12.2): the manifest-present ladder branch.
     std::fs::write(
         dir.join(".draftsman/manifest.json"),
         format!(
-            "{{\"schema_version\":1,\"initialised\":{{\"state\":true,\"glossary_schema_version\":1}},\"generator_version\":1,\"glossary_hash\":\"{}\",\"artefacts\":[]}}\n",
+            "{{\"initialised\":{{\"state\":true}},\"glossary_hash\":\"{}\"}}\n",
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         ),
     )
@@ -98,7 +98,6 @@ fn a_valid_glossary_exits_success_with_an_empty_findings_array() {
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["exit_category"], "success");
     assert_eq!(envelope["command"], "validate");
-    assert_eq!(envelope["schema_version"], 4);
     assert_eq!(envelope["project_root"], dir.to_str().unwrap());
     assert_eq!(envelope["findings"], serde_json::json!([]));
     cleanup(&dir);

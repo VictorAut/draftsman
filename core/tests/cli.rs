@@ -58,6 +58,33 @@ fn parse_json(text: &str) -> Value {
     serde_json::from_str(text).expect("output is valid JSON")
 }
 
+/// Asserts the envelope's top-level keys are exactly `expected`, in the
+/// given declaration order, using the raw serialised text (parsed JSON maps
+/// are sorted).
+fn assert_envelope_keys(text: &str, expected: &[&str]) {
+    let mut positions = Vec::new();
+    let mut parsed_keys: Vec<String> = parse_json(text)
+        .as_object()
+        .expect("an envelope object")
+        .keys()
+        .cloned()
+        .collect();
+    parsed_keys.sort();
+    let mut expected_sorted: Vec<String> = expected.iter().map(|key| key.to_string()).collect();
+    expected_sorted.sort();
+    assert_eq!(parsed_keys, expected_sorted, "exact key set: {text}");
+    for key in expected {
+        let needle = format!("\"{key}\"");
+        let position = text
+            .find(&needle)
+            .unwrap_or_else(|| panic!("key {key} present in {text}"));
+        positions.push(position);
+    }
+    let mut sorted = positions.clone();
+    sorted.sort();
+    assert_eq!(positions, sorted, "keys in declaration order: {text}");
+}
+
 // --- Criterion 1: help, version behaviour --------------------------------
 
 #[test]
@@ -181,7 +208,6 @@ fn init_missing_input_argument_is_a_parse_failure_without_an_envelope() {
     ]);
     assert_eq!(code, Some(2));
     assert!(stdout.is_empty(), "no envelope exists");
-    assert!(!stderr.contains("schema_version"));
     assert!(stderr.contains("error"));
     cleanup(&fixture);
 }
@@ -268,7 +294,6 @@ fn version_envelope_matches_the_appendix_b_shape() {
     // Field declaration order follows Appendix B's example; assert it on
     // the raw text (parsed JSON maps are sorted).
     let positions = [
-        "\"schema_version\"",
         "\"command\"",
         "\"outcome\"",
         "\"exit_category\"",
@@ -280,7 +305,6 @@ fn version_envelope_matches_the_appendix_b_shape() {
     sorted.sort();
     assert_eq!(positions, sorted, "keys appear in declaration order");
 
-    assert_eq!(envelope["schema_version"], 4);
     assert_eq!(envelope["command"], "version");
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["exit_category"], "success");
@@ -288,10 +312,15 @@ fn version_envelope_matches_the_appendix_b_shape() {
 
     let compatibility = &envelope["compatibility"];
     assert_eq!(compatibility["core_version"], env!("CARGO_PKG_VERSION"));
-    assert_eq!(compatibility["core_contract_version"], 6);
-    assert_eq!(compatibility["manifest_schema_version"], 1);
     assert_eq!(compatibility["compatible"], true);
     assert_eq!(compatibility["unicode_version"], "15.0.0");
+    let keys: Vec<&str> = compatibility
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(keys, ["compatible", "core_version", "unicode_version"]);
 }
 
 #[test]
@@ -310,7 +339,6 @@ fn canonicalisation_failure_envelope_omits_project_root() {
     // the raw text (parsed JSON maps are sorted). The canonicalisation
     // failure edge omits `project_root`.
     let positions = [
-        "\"schema_version\"",
         "\"command\"",
         "\"outcome\"",
         "\"exit_category\"",
@@ -346,7 +374,6 @@ fn version_reports_compatible_always() {
     let envelope = parse_json(&stdout);
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["compatibility"]["compatible"], true);
-    assert_eq!(envelope["compatibility"]["core_contract_version"], 6);
 }
 
 // --- Criterion 5 support: human-mode captures ----------------------------
@@ -400,7 +427,6 @@ fn unknown_command_is_a_parse_level_failure_without_an_envelope() {
     let (code, stdout, stderr) = run(&["frobnicate"]);
     assert_eq!(code, Some(2));
     assert!(stdout.is_empty(), "no envelope exists");
-    assert!(!stderr.contains("schema_version"));
     assert!(stderr.contains("error"));
 }
 
@@ -417,7 +443,102 @@ fn contract_range_is_a_parse_level_failure_without_an_envelope() {
     ]);
     assert_eq!(code, Some(2));
     assert!(stdout.is_empty(), "no envelope exists");
-    assert!(!stderr.contains("schema_version"));
     assert!(stderr.contains("error"));
+    cleanup(&fixture);
+}
+
+// --- Criterion 4b: the per-command key sets and declaration order (§2) ---
+
+#[test]
+fn every_command_emits_exactly_its_presence_table_keys_in_order() {
+    let fixture = unique_dir("presence-table");
+    let staging = fixture.join(".draftsman-staging/agent");
+    std::fs::create_dir_all(&staging).unwrap();
+    let glossary = staging.join("glossary.md");
+    let governance = staging.join("governance.md");
+    std::fs::write(&glossary, "## Term\n\n### Definition\n\nText.\n").unwrap();
+    std::fs::write(
+        &governance,
+        "<!-- draftsman:governance-template v1 -->\n\nGovernance.\n",
+    )
+    .unwrap();
+
+    let root = fixture.to_str().unwrap();
+    let (code, stdout, _) = run(&[
+        "--json",
+        "init",
+        "--project-root",
+        root,
+        "--glossary-file",
+        glossary.to_str().unwrap(),
+        "--governance-file",
+        governance.to_str().unwrap(),
+    ]);
+    assert_eq!(code, Some(0), "{stdout}");
+    assert_envelope_keys(
+        &stdout,
+        &[
+            "command",
+            "project_root",
+            "outcome",
+            "exit_category",
+            "findings",
+            "compatibility",
+        ],
+    );
+
+    let (code, stdout, _) = run(&["--json", "status", "--project-root", root]);
+    assert_eq!(code, Some(0), "{stdout}");
+    assert_envelope_keys(
+        &stdout,
+        &[
+            "command",
+            "project_root",
+            "outcome",
+            "exit_category",
+            "findings",
+            "compatibility",
+        ],
+    );
+
+    let (code, stdout, _) = run(&["--json", "validate", "--project-root", root]);
+    assert_eq!(code, Some(0), "{stdout}");
+    assert_envelope_keys(
+        &stdout,
+        &[
+            "command",
+            "project_root",
+            "outcome",
+            "exit_category",
+            "findings",
+        ],
+    );
+
+    let (code, stdout, _) = run(&["--json", "generate", "--project-root", root]);
+    assert_eq!(code, Some(0), "{stdout}");
+    assert_envelope_keys(
+        &stdout,
+        &[
+            "command",
+            "project_root",
+            "outcome",
+            "exit_category",
+            "findings",
+        ],
+    );
+
+    let (code, stdout, _) = run(&["--json", "version"]);
+    assert_eq!(code, Some(0), "{stdout}");
+    assert_envelope_keys(
+        &stdout,
+        &[
+            "command",
+            "outcome",
+            "exit_category",
+            "findings",
+            "compatibility",
+        ],
+    );
+
     cleanup(&fixture);
 }

@@ -181,9 +181,6 @@ for verb in validate generate version; do
     [ "$(grep -c -F -- "--json $verb" "$RULE")" -eq 1 ] \
         || fail "parity: --json $verb is not present exactly once"
 done
-# The envelope schema_version tripwire is present.
-grep -qF 'This integration expects the value `4`.' "$RULE" \
-    || fail "range: the schema_version tripwire is missing"
 # No unresolved tokens remain.
 grep -Eq '__[A-Z][A-Z0-9_]*__' "$RULE" \
     && fail "tokens: an unsubstituted __TOKEN__ remains"
@@ -226,8 +223,6 @@ grep -q 'draftsman' "$tmp/version" \
     || fail "executable: core/draftsman --json version failed"
 grep -q '"command":"version"' "$tmp/envelope" \
     || fail "executable: --json version is not a version envelope"
-grep -q '"schema_version"' "$tmp/envelope" \
-    || fail "executable: --json version envelope lacks schema_version"
 
 printf 'package tests: all checks passed\n'
 exit 0

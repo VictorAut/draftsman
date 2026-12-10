@@ -21,7 +21,7 @@ mod tests {
     use crate::exit::ExitCategory;
 
     #[test]
-    fn version_reports_the_contract_and_is_compatible() {
+    fn version_reports_the_core_version_and_is_compatible() {
         let run = run();
         assert_eq!(run.envelope.command(), "version");
         assert_eq!(run.envelope.outcome().as_str(), "success");
@@ -30,20 +30,23 @@ mod tests {
         let value = serde_json::to_value(&run.envelope).unwrap();
         assert_eq!(value["compatibility"]["compatible"], true);
         assert_eq!(value["compatibility"]["core_version"], "0.1.0");
-        assert_eq!(value["compatibility"]["core_contract_version"], 6);
-        assert_eq!(value["compatibility"]["manifest_schema_version"], 1);
         assert_eq!(value["compatibility"]["unicode_version"], "15.0.0");
+        let keys: Vec<&str> = value["compatibility"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys, ["compatible", "core_version", "unicode_version"]);
         assert!(run.envelope.findings().is_empty());
     }
 
     #[test]
     fn version_human_output_carries_the_same_substance() {
         let run = run();
-        assert!(run.human.contains("draftsman 0.1.0"));
-        assert!(run.human.contains("core contract version: 6"));
-        assert!(run.human.contains("manifest schema version: 1"));
-        assert!(run.human.contains("unicode version: 15.0.0"));
-        assert!(run.human.contains("compatible: yes"));
-        assert!(!run.human.contains("declared range"));
+        assert_eq!(
+            run.human,
+            "draftsman 0.1.0\nunicode version: 15.0.0\ncompatible: yes\n"
+        );
     }
 }

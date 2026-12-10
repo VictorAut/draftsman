@@ -17,7 +17,7 @@ pub use findings::{GLOSSARY_PATH, Location};
 pub use model::Vocabulary;
 
 pub use findings::{GlossaryFinding, GlossarySeverity, codes};
-pub use identity::{IdentityKey, identity_key};
+pub use identity::{IdentityKey, identity_key, unicode_version};
 pub use items::{DeprecatedDeclaration, Extracted, extract};
 pub use model::{
     Entry, GlossaryDocument, ListItem, ParseOutcome, ProseLine, Section, SectionKind, TermPosition,

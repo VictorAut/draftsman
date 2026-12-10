@@ -14,7 +14,7 @@ pub use draftsman_core::codes;
 
 use std::path::{Path, PathBuf};
 
-use crate::envelope::{Compatibility, Envelope, Finding, Generation, domain, severity};
+use crate::envelope::{Compatibility, Envelope, Finding, domain, severity};
 use crate::exit::ExitCategory;
 use crate::output::render_envelope;
 use crate::root;
@@ -106,10 +106,8 @@ pub fn unreadable_manifest_finding(path: &Path) -> Finding {
 pub fn compatibility() -> Compatibility {
     Compatibility::new(
         env!("CARGO_PKG_VERSION").to_string(),
-        crate::contract::CORE_CONTRACT_VERSION,
-        crate::contract::MANIFEST_SCHEMA_VERSION,
         true,
-        crate::contract::unicode_version(),
+        draftsman_core::glossary::unicode_version(),
     )
 }
 
@@ -134,9 +132,6 @@ pub(crate) fn failure_envelope(
     let root_text = root.map(|p| p.to_string_lossy().into_owned());
     let envelope = Envelope::failure(command, root_text, exit_category, findings);
     match command {
-        "generate" => {
-            envelope.with_generation(Generation::new(crate::contract::CORE_CONTRACT_VERSION))
-        }
         "status" => envelope.with_compatibility(compatibility()),
         "init" => envelope.with_compatibility(compatibility()),
         _ => envelope,

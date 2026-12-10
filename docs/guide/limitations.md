@@ -63,7 +63,7 @@ What to do: open the session at the project root you actually want governed. Whe
 
 ## 8. Content Loss Is Detected by Signal, Not by Load Failure
 
-The agent's verification of the canonical files is a read-and-plausibility check, not a structural validation. A glossary that lost its entries but still has valid document structure looks, at that level, exactly like an intentionally empty one.
+The agent's verification of the canonical files is a read-and-structure check, not a structural validation. A glossary that lost its entries but still has valid document structure looks, at that level, exactly like an intentionally empty one.
 
 What you may observe: governance continues to apply after an accidental truncation or overwrite that emptied the glossary's entries, because the file still parses and reads as a declared-empty glossary. Full structural validation is core work, and the load-time check cannot distinguish the two cases.
 
@@ -77,21 +77,15 @@ What you may observe: a session in which no rule file was delivered (deleted, no
 
 What to do: keep the platform rule file in place. If you suspect a session ran ungoverned, compare its output against the glossary afterwards. The per-platform notes are in the [Claude Code](installation-claude-code.md#platform-support) and [OpenCode](installation-opencode.md#platform-support) installation guides.
 
-## 10. An Older Manifest Schema Routes to Recovery
+## 10. Records and Version Fields From Earlier Versions Are Inert
 
-A manifest whose schema version is older than the core's supported version has no in-core migration path and is treated exactly like an unknown schema version.
+Draftsman v1 generates no files. A manifest written by an earlier version may still carry an `artefacts` value, a recorded validator configuration and legacy version fields (`schema_version`, `generator_version`, `initialised.glossary_schema_version`). All of it is unknown data: preserved exactly as written when `generate` refreshes the recorded glossary hash, whatever its JSON shape, and never interpreted.
 
-What to do: follow the recovery routing the report points to: restore the manifest from Git history or a backup if one exists, or use the agent-assisted recovery workflow, which inventories what is present and asks your approval before each destructive or re-initialising step.
-
-## 11. Records From Earlier Versions Are Inert
-
-Draftsman v1 generates no files. A manifest written by an earlier version may still carry an `artefacts` value and a recorded validator configuration. The `artefacts` value is unknown data: preserved exactly as written when `generate` refreshes the generation record, whatever its JSON shape, and never interpreted.
-
-What you may observe: nothing from those records. `status` does not read them, list them or report their files' health, and the core never reads, creates, changes or removes the files they name. Duplicate or malformed records change nothing; they are simply carried along as JSON.
+What you may observe: nothing from those records. `status` does not read them, list them or report their files' health, and the core never reads, creates, changes or removes the files they name. Duplicate or malformed records change nothing; they are simply carried along as JSON. The legacy version fields likewise mean nothing: a manifest carrying them is valid, and `init` refuses it as an already-initialised project.
 
 What to do: treat the files as ordinary user files. Keep, edit or delete them as you wish; no Draftsman command inspects them. To stop the records being carried in the manifest, use the user-directed recovery workflow to remove the manifest and re-initialise; the core offers no record-dropping operation.
 
-## 12. Platform Facts Are Delivered Through the Rule File
+## 11. Platform Facts Are Delivered Through the Rule File
 
 The integration's platform facts (how to invoke the core, where the rule file lives, how to hand off initialisation) are delivered in one place per project: the platform rule file itself. Two consequences are worth knowing.
 

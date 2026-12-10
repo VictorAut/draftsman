@@ -109,9 +109,9 @@ impl ProbeOutcome {
 /// initialised manifest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
-    /// A valid initialised manifest already exists (§6.5): a valid
-    /// manifest in any generator state, or a newer-schema manifest.
-    AlreadyInitialised { state: InitialisedState },
+    /// A valid initialised manifest already exists (§6.5): any valid
+    /// manifest, legacy fields included.
+    AlreadyInitialised,
     /// A canonical file or manifest pre-exists without the override.
     AlreadyExists { paths: Vec<&'static str> },
     /// The retention parameter was passed without the override parameter.
@@ -121,33 +121,16 @@ pub enum Refusal {
     RetentionWithoutExistingGovernance,
 }
 
-/// The manifest state behind the valid-initialised-manifest refusal; the
-/// finding message names the state and, where applicable, the recorded
-/// schema version.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InitialisedState {
-    Valid,
-    NewerSchema { recorded: i64 },
-}
-
 impl Refusal {
     /// The `invocation`-domain error finding for the refusal (§8.4).
     pub fn into_finding(self) -> Finding {
         match self {
-            Refusal::AlreadyInitialised { state } => {
-                let detail = match state {
-                    InitialisedState::Valid => "the manifest is valid and initialised".to_string(),
-                    InitialisedState::NewerSchema { recorded } => {
-                        format!("the manifest records a newer schema version ({recorded})")
-                    }
-                };
-                Finding::new(
-                    domain::INVOCATION,
-                    severity::ERROR,
-                    codes::ALREADY_INITIALISED,
-                    format!("the project is already initialised: {detail}"),
-                )
-            }
+            Refusal::AlreadyInitialised => Finding::new(
+                domain::INVOCATION,
+                severity::ERROR,
+                codes::ALREADY_INITIALISED,
+                "the project is already initialised",
+            ),
             Refusal::AlreadyExists { paths } => {
                 let named = paths.join(", ");
                 Finding::new(
@@ -211,22 +194,12 @@ pub fn classify(
                 format!("the manifest cannot be read: {}", manifest_path.display()),
             )]
         })?;
-        match assess(&bytes).state {
-            ManifestState::Valid { .. } => {
-                return Ok(Classification::Refused(Refusal::AlreadyInitialised {
-                    state: InitialisedState::Valid,
-                }));
-            }
-            ManifestState::NewerSchema { recorded, .. } => {
-                return Ok(Classification::Refused(Refusal::AlreadyInitialised {
-                    state: InitialisedState::NewerSchema { recorded },
-                }));
-            }
-            // An invalid or older-schema manifest counts only as
-            // pre-existing: the project is not initialised (§6.5), and the
-            // override can lift the exists-refusal over it.
-            _ => {}
+        if let ManifestState::Valid { .. } = assess(&bytes).state {
+            return Ok(Classification::Refused(Refusal::AlreadyInitialised));
         }
+        // An invalid manifest counts only as pre-existing: the project is
+        // not initialised (§6.5), and the override can lift the
+        // exists-refusal over it.
     }
 
     let pre_existing = probe.pre_existing();
@@ -359,12 +332,10 @@ mod tests {
 
     const HASH_A: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-    /// A valid v1 manifest (§12.2).
+    /// A valid manifest (§12.2).
     fn valid_manifest() -> String {
         serde_json::json!({
-            "schema_version": 1,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
+            "initialised": {"state": true},
             "glossary_hash": HASH_A
         })
         .to_string()
@@ -404,47 +375,21 @@ mod tests {
             Classification::Refused(refusal) => refusal,
             other => panic!("expected Refused, got {other:?}"),
         };
-        let Refusal::AlreadyInitialised { state } = &refusal else {
-            panic!("wrong refusal: {refusal:?}")
-        };
-        assert_eq!(*state, InitialisedState::Valid);
+        assert_eq!(refusal, Refusal::AlreadyInitialised);
         // The refusal is never lifted by the override.
         let refusal = match classify_ok(&fixture, true, false) {
             Classification::Refused(refusal) => refusal,
             other => panic!("expected Refused, got {other:?}"),
         };
-        assert!(matches!(
-            refusal,
-            Refusal::AlreadyInitialised {
-                state: InitialisedState::Valid
-            }
-        ));
+        assert_eq!(refusal, Refusal::AlreadyInitialised);
         cleanup(&fixture);
     }
 
     #[test]
-    fn a_newer_schema_manifest_refuses_as_initialised() {
-        let fixture = unique_dir("newer-schema");
-        let manifest = serde_json::json!({
-            "schema_version": 2,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": HASH_A
-        })
-        .to_string();
-        write_file(&fixture.join(MANIFEST_RELATIVE), manifest.as_bytes());
-        let refusal = match classify_ok(&fixture, false, false) {
-            Classification::Refused(refusal) => refusal,
-            other => panic!("expected Refused, got {other:?}"),
-        };
-        let Refusal::AlreadyInitialised {
-            state: InitialisedState::NewerSchema { recorded },
-        } = &refusal
-        else {
-            panic!("wrong refusal: {refusal:?}")
-        };
-        assert_eq!(*recorded, 2);
-        cleanup(&fixture);
+    fn the_already_initialised_message_names_no_version() {
+        let message = Refusal::AlreadyInitialised.into_finding();
+        assert_eq!(message.code(), codes::ALREADY_INITIALISED);
+        assert_eq!(message.message(), "the project is already initialised");
     }
 
     #[test]
@@ -460,37 +405,6 @@ mod tests {
         };
         assert_eq!(paths, vec![MANIFEST_RELATIVE]);
         // The override lifts the exists-refusal over the invalid manifest.
-        assert!(matches!(
-            classify_ok(&fixture, true, false),
-            Classification::Proceed(_)
-        ));
-        cleanup(&fixture);
-    }
-
-    #[test]
-    fn older_manifest_is_not_an_already_initialised_refusal() {
-        // An older-schema manifest is invalid for this core: it counts only
-        // as pre-existing state, never as an already-initialised project.
-        let fixture = unique_dir("older-manifest");
-        let manifest = serde_json::json!({
-            "schema_version": 0,
-            "initialised": {"state": true, "glossary_schema_version": 1},
-            "generator_version": 1,
-            "glossary_hash": HASH_A
-        })
-        .to_string();
-        write_file(&fixture.join(MANIFEST_RELATIVE), manifest.as_bytes());
-        let refusal = match classify_ok(&fixture, false, false) {
-            Classification::Refused(refusal) => refusal,
-            other => panic!("expected Refused, got {other:?}"),
-        };
-        assert_eq!(
-            refusal,
-            Refusal::AlreadyExists {
-                paths: vec![MANIFEST_RELATIVE]
-            }
-        );
-        // The override lifts the exists-refusal over the older manifest.
         assert!(matches!(
             classify_ok(&fixture, true, false),
             Classification::Proceed(_)

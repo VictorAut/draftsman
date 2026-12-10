@@ -6,11 +6,6 @@
 // Fixed Appendix B codes (status staleness; `NOT_INITIALISED` is constructed
 // by the shared prelude helpers).
 pub const INPUTS_CHANGED: &str = "INPUTS_CHANGED";
-pub const GENERATOR_VERSION_MISMATCH: &str = "GENERATOR_VERSION_MISMATCH";
-
-// Manifest version-gate states (§12.2 rules 3–4).
-pub const SCHEMA_VERSION_NEWER: &str = "SCHEMA_VERSION_NEWER";
-pub const UNKNOWN_SCHEMA_VERSION: &str = "UNKNOWN_SCHEMA_VERSION";
 
 // Canonical-file observation edges (§11.5 edge 5).
 pub const CANONICAL_FILE_MISSING: &str = "CANONICAL_FILE_MISSING";
@@ -51,6 +46,5 @@ mod tests {
     #[test]
     fn the_fixed_appendix_b_spellings_are_pinned() {
         assert_eq!(INPUTS_CHANGED, "INPUTS_CHANGED");
-        assert_eq!(GENERATOR_VERSION_MISMATCH, "GENERATOR_VERSION_MISMATCH");
     }
 }

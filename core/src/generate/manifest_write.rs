@@ -1,11 +1,11 @@
 //! The manifest JSON write (architecture §11.8, §12.2, §20.1): the updated
 //! manifest is built by cloning the parsed original value and refreshing
-//! only the generation record (`glossary_hash`, `generator_version`). Every
-//! other field — the `initialised` object, unknown top-level fields and any
-//! legacy data from earlier versions — survives the rewrite exactly as read
-//! (deep-equal JSON; the deterministic serialiser gives stable bytes). A
-//! byte-identical updated manifest is not written at all (mtime untouched),
-//! which makes idempotence hold for the manifest.
+//! only `glossary_hash`. Every other field — the `initialised` object,
+//! unknown top-level fields and any legacy data from earlier versions
+//! (including legacy version fields and `artefacts`) — survives the rewrite
+//! exactly as read (deep-equal JSON; the deterministic serialiser gives
+//! stable bytes). A byte-identical updated manifest is not written at all
+//! (mtime untouched), which makes idempotence hold for the manifest.
 //!
 //! Manifest JSON cosmetics are §20.1-deferred with determinism required —
 //! pretty JSON, 2-space indent, one trailing LF, UTF-8.
@@ -15,23 +15,15 @@ use std::path::Path;
 use serde_json::Value;
 
 /// Builds the updated manifest value from the parsed original (§11.8,
-/// §12.2). The original is cloned and only the two generation-record fields
-/// are inserted: every other field, including unknown sections and any
-/// legacy data, is left untouched.
-pub fn build_updated_manifest(
-    original: &Value,
-    glossary_hash: &str,
-    generator_version: i64,
-) -> Value {
+/// §12.2). The original is cloned and only `glossary_hash` is inserted:
+/// every other field, including unknown sections and any legacy data, is
+/// left untouched.
+pub fn build_updated_manifest(original: &Value, glossary_hash: &str) -> Value {
     let mut updated = original.clone();
     let object = updated
         .as_object_mut()
         .expect("a valid manifest is an object");
 
-    object.insert(
-        "generator_version".to_string(),
-        Value::from(generator_version),
-    );
     object.insert("glossary_hash".to_string(), Value::from(glossary_hash));
 
     updated
@@ -108,15 +100,15 @@ mod tests {
     }
 
     #[test]
-    fn generation_record_refreshed_on_every_completing_run() {
-        let updated = build_updated_manifest(&original_manifest(), HASH_B, 6);
-        assert_eq!(updated["generator_version"], 6);
+    fn the_glossary_hash_is_refreshed_on_every_completing_run() {
+        let updated = build_updated_manifest(&original_manifest(), HASH_B);
         assert_eq!(updated["glossary_hash"], HASH_B);
+        assert_eq!(updated["generator_version"], 1, "not refreshed");
     }
 
     #[test]
     fn initialised_object_never_modified() {
-        let updated = build_updated_manifest(&original_manifest(), HASH_B, 6);
+        let updated = build_updated_manifest(&original_manifest(), HASH_B);
         assert_eq!(
             updated["initialised"],
             json!({"state": true, "glossary_schema_version": 1})
@@ -126,36 +118,38 @@ mod tests {
     #[test]
     fn legacy_data_is_preserved_deep_equal() {
         let original = original_manifest();
-        let updated = build_updated_manifest(&original, HASH_B, 6);
+        let updated = build_updated_manifest(&original, HASH_B);
         assert_eq!(
             updated["artefacts"], original["artefacts"],
             "legacy records, their order and extra fields survive unchanged"
         );
         assert_eq!(updated["future_section"], original["future_section"]);
+        assert_eq!(updated["schema_version"], 1);
+        assert_eq!(updated["generator_version"], 1);
     }
 
     #[test]
     fn non_array_legacy_value_is_preserved() {
         let mut original = original_manifest();
         original["artefacts"] = json!({"not": "an array"});
-        let updated = build_updated_manifest(&original, HASH_B, 6);
+        let updated = build_updated_manifest(&original, HASH_B);
         assert_eq!(updated["artefacts"], json!({"not": "an array"}));
     }
 
     #[test]
     fn serialisation_is_pretty_with_one_trailing_newline() {
-        let updated = build_updated_manifest(&original_manifest(), HASH_B, 6);
+        let updated = build_updated_manifest(&original_manifest(), HASH_B);
         let text = serialise(&updated);
         assert!(text.ends_with("}\n"));
         assert!(!text.ends_with("\n\n"));
-        assert!(text.contains("\n  \"schema_version\""));
+        assert!(text.contains("\n  \"glossary_hash\""));
     }
 
     #[test]
     fn write_skipped_when_byte_identical() {
         let fixture = unique_dir("skip-identical");
         let manifest_path = fixture.join("manifest.json");
-        let updated = build_updated_manifest(&original_manifest(), HASH_B, 6);
+        let updated = build_updated_manifest(&original_manifest(), HASH_B);
         let bytes = serialise(&updated).into_bytes();
         fs::write(&manifest_path, &bytes).unwrap();
         let before = fs::metadata(&manifest_path).unwrap().modified().unwrap();
@@ -173,7 +167,7 @@ mod tests {
         let fixture = unique_dir("write-differs");
         let manifest_path = fixture.join("manifest.json");
         fs::write(&manifest_path, b"{\n  \"old\": true\n}\n").unwrap();
-        let updated = build_updated_manifest(&original_manifest(), HASH_B, 6);
+        let updated = build_updated_manifest(&original_manifest(), HASH_B);
         let written = write_if_changed(&manifest_path, b"{\n  \"old\": true\n}\n", &updated)
             .expect("no error");
         assert!(written);
@@ -186,8 +180,8 @@ mod tests {
     fn system_time_is_not_needed_for_determinism() {
         // A guard against accidental non-determinism sneaking into the
         // serialised manifest: two builds from the same inputs are equal.
-        let first = build_updated_manifest(&original_manifest(), HASH_B, 6);
-        let second = build_updated_manifest(&original_manifest(), HASH_B, 6);
+        let first = build_updated_manifest(&original_manifest(), HASH_B);
+        let second = build_updated_manifest(&original_manifest(), HASH_B);
         assert_eq!(first, second);
         let _ = SystemTime::now();
     }

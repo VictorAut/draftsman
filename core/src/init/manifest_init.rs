@@ -1,31 +1,18 @@
 //! The initial manifest content (§12.2): the manifest written at the
-//! initialisation commit point contains exactly the four normative fields —
-//! `schema_version`, `initialised`, `generator_version` and `glossary_hash`
-//! — with no unknown fields. `generate` refreshes only the generation
-//! record.
+//! initialisation commit point contains exactly two fields — `glossary_hash`
+//! and `initialised` — with no unknown fields. `generate` refreshes only
+//! `glossary_hash`.
 
 use serde_json::{Value, json};
 
-use crate::manifest::SUPPORTED_SCHEMA_VERSION;
-use crate::manifest::gate::CORE_CONTRACT_VERSION;
-
-/// The glossary schema version recorded at initialisation (§12.2: the
-/// `initialised.glossary_schema_version` provenance is set at
-/// initialisation and by approved migrations only).
-pub const GLOSSARY_SCHEMA_VERSION: i64 = 1;
-
 /// Builds the initial manifest value for a committed glossary hash
 /// (§12.2: hashes over the exact committed glossary bytes, no
-/// normalisation; rule 6: manifest writes always carry the core's
-/// supported contract version).
+/// normalisation).
 pub fn initial_manifest(glossary_hash: &str) -> Value {
     json!({
-        "schema_version": SUPPORTED_SCHEMA_VERSION,
         "initialised": {
             "state": true,
-            "glossary_schema_version": GLOSSARY_SCHEMA_VERSION,
         },
-        "generator_version": CORE_CONTRACT_VERSION,
         "glossary_hash": glossary_hash,
     })
 }
@@ -47,25 +34,25 @@ mod tests {
     const HASH_A: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
     #[test]
-    fn the_initial_manifest_carries_exactly_the_four_fields() {
+    fn the_initial_manifest_carries_exactly_the_two_fields() {
         let manifest = initial_manifest(HASH_A);
         let object = manifest.as_object().expect("an object");
         assert_eq!(
             object.keys().cloned().collect::<Vec<_>>(),
-            [
-                "generator_version",
-                "glossary_hash",
-                "initialised",
-                "schema_version"
-            ],
-            "exactly the four normative fields, in serde_json's sorted order"
+            ["glossary_hash", "initialised"],
+            "exactly the two fields, in serde_json's sorted order"
         );
-        assert_eq!(manifest["schema_version"], 1);
-        assert_eq!(manifest["initialised"]["state"], true);
-        assert_eq!(manifest["initialised"]["glossary_schema_version"], 1);
-        assert_eq!(manifest["initialised"].as_object().unwrap().len(), 2);
-        assert_eq!(manifest["generator_version"], 6);
         assert_eq!(manifest["glossary_hash"], HASH_A);
+        assert_eq!(manifest["initialised"]["state"], true);
+        assert_eq!(manifest["initialised"].as_object().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_initial_manifest_serialises_byte_exactly() {
+        let expected = format!(
+            "{{\n  \"glossary_hash\": \"{HASH_A}\",\n  \"initialised\": {{\n    \"state\": true\n  }}\n}}\n"
+        );
+        assert_eq!(serialise(&initial_manifest(HASH_A)), expected);
     }
 
     #[test]
@@ -81,6 +68,6 @@ mod tests {
         assert_eq!(first, second, "same inputs produce byte-identical output");
         assert!(first.ends_with("}\n"));
         assert!(!first.ends_with("\n\n"));
-        assert!(first.contains("\n  \"schema_version\""));
+        assert!(first.contains("\n  \"glossary_hash\""));
     }
 }

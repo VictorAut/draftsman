@@ -21,7 +21,6 @@ OPENCODE_BOOT="$HERE/../../opencode/platform/seed-bootstrap.md"
 # closing. A literal that drifts into a closing turns the two files into a
 # split delivery channel.
 SHARED_LITERALS='--json
-schema_version
 --glossary-file
 --governance-file
 --override
@@ -141,11 +140,6 @@ for verb in status validate generate version; do
         bad "3 shared opening generic $verb invocation line occurs $n times, expected 1"
     fi
 done
-if has_fixed "$OPEN" 'This integration expects the value `4`.'; then
-    ok "3 shared opening carries the schema_version tripwire"
-else
-    bad "3 shared opening is missing the schema_version tripwire"
-fi
 if has_fixed "$OPEN" 'is never modified by Draftsman'; then
     ok "3 shared opening carries the generic user-owned-file invariant"
 else
@@ -278,7 +272,7 @@ check_composed Claude "$tmp/claude.md"
 check_composed OpenCode "$tmp/opencode.md"
 
 for required in '.claude/rules/draftsman.md' '${CLAUDE_PLUGIN_ROOT}/core/draftsman' \
-    '${CLAUDE_PROJECT_DIR}' 'This integration expects the value `4`.' \
+    '${CLAUDE_PROJECT_DIR}' \
     '--glossary-file' '--retain-governance' '.draftsman-staging/agent/'; do
     if has_fixed "$tmp/claude.md" "$required"; then
         ok "5 Claude composed template carries: $required"
@@ -287,7 +281,7 @@ for required in '.claude/rules/draftsman.md' '${CLAUDE_PLUGIN_ROOT}/core/draftsm
     fi
 done
 for required in '.opencode/rules/draftsman.md' '<package root>/bin/draftsman' \
-    '<root>' 'This integration expects the value `4`.' \
+    '<root>' \
     '--glossary-file' '--retain-governance' '.draftsman-staging/agent/'; do
     if has_fixed "$tmp/opencode.md" "$required"; then
         ok "5 OpenCode composed template carries: $required"
@@ -331,7 +325,7 @@ check_bootstrap() { # label path template-expression conventional-path
     else
         bad "8 $label bootstrap is longer than ten lines"
     fi
-    for forbidden in '--json' 'schema_version' '--glossary-file' '--project-root' "$4"; do
+    for forbidden in '--json' '--glossary-file' '--project-root' "$4"; do
         if has_fixed "$path" "$forbidden"; then
             bad "8 $label bootstrap contains a forbidden literal: $forbidden"
         fi

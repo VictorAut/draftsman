@@ -9,7 +9,7 @@ For what Draftsman's governance feature does once it is seeded, see the [governa
 The integration is a Claude Code plugin with:
 
 - the default skills;
-- the three governance seeding entry points: `/draftsman:seed`, `/draftsman:seed-auto` and `/draftsman:seed-pedantic`;
+- the governance seeding entry point: `/draftsman:seed`;
 - the bundled Draftsman core executable.
 
 ## Install

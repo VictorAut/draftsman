@@ -78,7 +78,7 @@ Governance works through instructions the agent follows. It is not a security sa
 
 Draftsman targets Linux x86-64. Each integration bundles the core, so installing one package is all you need.
 
-- **Claude Code:** a plugin providing the six default skills, the three seeding commands and the bundled core. See the [Claude Code installation guide](docs/guide/installation-claude-code.md).
+- **Claude Code:** a plugin providing the six default skills, the seeding command and the bundled core. See the [Claude Code installation guide](docs/guide/installation-claude-code.md).
 - **OpenCode:** the `@draftsman/opencode` plugin package with the same contents, installed through OpenCode's native plugin mechanism. See the [OpenCode installation guide](docs/guide/installation-opencode.md).
 
 ## Where to Go Next

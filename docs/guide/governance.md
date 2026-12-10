@@ -16,11 +16,11 @@ The integration also creates one platform rule file that points the agent at the
 
 ## Seed Governance
 
-Seeding comes in three modes, each with its own entry point in the installed integration (the [Claude Code](installation-claude-code.md) and [OpenCode](installation-opencode.md) guides name the exact entry points). Guided mode investigates and asks focused questions where ambiguity would change the proposal. Autonomous mode prepares the proposal with minimal interruptions and still stops for your final approval. Pedantic mode walks the glossary entry by entry and obtains your approval for each one.
+Seeding has one entry point in the installed integration (the [Claude Code](installation-claude-code.md) and [OpenCode](installation-opencode.md) guides name it). At the start of the flow the agent asks one short question: how carefully should the review be conducted — guided (the default), autonomous, or entry by entry. The chosen mode holds for the rest of the flow; there is no flag, configuration key or separate step. Guided mode investigates and asks focused questions where ambiguity would change the proposal. Autonomous mode prepares the proposal with minimal interruptions and still stops for your final approval. Entry-by-entry mode walks the glossary entry by entry and obtains your approval for each one.
 
 In every mode the agent investigates the project's materials, then presents one consolidated proposal. The proposal names every artefact the initialisation will create and where, and notes that the default governance contract will be written; you may approve the whole proposal, accept or reject individual entries, amend entries, or ask for more investigation. Nothing is written to the project before your final approval. Once approved, initialisation runs as a staged operation: the new files are written first and the manifest is written last, as the single commit point. A project is initialised only when the manifest records it.
 
-Interruption has a sharp edge: there is no provisional persisted state and no resume mechanism, so seeding that is interrupted does not resume; you simply restart, and nothing half-written remains. Pedantic mode's entry approvals accumulate in the conversation only, so an interrupted pedantic seed discards the accumulated review.
+Interruption has a sharp edge: there is no provisional persisted state and no resume mechanism, so seeding that is interrupted does not resume; you simply restart, and nothing half-written remains. Entry-by-entry approvals accumulate in the conversation only, so an interrupted entry-by-entry seed discards the accumulated review.
 
 ## Day-to-Day Governance
 

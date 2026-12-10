@@ -1,8 +1,8 @@
 #!/bin/sh
 # Registration test (acceptance criterion 5): against an assembled dist/, the
-# resolved package root holds the nine catalogue documents in the shape the
+# resolved package root holds the seven catalogue documents in the shape the
 # plugin requires (Part A), and the real registration code registers exactly
-# six skills and three commands from a byte copy of dist/ when run under node
+# six skills and one command from a byte copy of dist/ when run under node
 # with a stubbed host (Part B). A manual live smoke against the OpenCode CLI is
 # recorded separately, not executed here.
 set -u
@@ -13,7 +13,7 @@ DIST="$PKG/dist"
 
 SKILL_IDS="concise-communication structured-communication accessible-communication
 technical-documentation user-facing-prose commit-and-review-writing"
-COMMAND_NAMES="seed seed-auto seed-pedantic"
+COMMAND_NAMES="seed"
 
 fail() {
     printf 'registration test: FAIL: %s\n' "$1" >&2
@@ -91,8 +91,8 @@ if command -v node > /dev/null 2>&1; then
         fail "the runtime registration oracle failed"
     fi
 
-    grep -q '^SKILLS=6 COMMANDS=3$' "$reg/out" \
-        || fail "runtime registered a count other than six skills and three commands"
+    grep -q '^SKILLS=6 COMMANDS=1$' "$reg/out" \
+        || fail "runtime registered a count other than six skills and one command"
     printf 'registration: %s\n' "$(sed -n '1p' "$reg/out")"
     for id in $SKILL_IDS; do
         grep -q "^SKILL $id " "$reg/out" \

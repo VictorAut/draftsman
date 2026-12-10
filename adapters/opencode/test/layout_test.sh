@@ -53,7 +53,7 @@ esac
 [ "$(find "$DIST/skills" -mindepth 2 | wc -l)" -eq 6 ] || fail "no extra files under dist/skills"
 
 # Commands and templates.
-[ "$(listing "$DIST/commands")" = "seed-auto.md seed-pedantic.md seed.md " ] || fail "dist commands set"
+[ "$(listing "$DIST/commands")" = "seed.md " ] || fail "dist commands set"
 [ "$(listing "$DIST/templates")" = "glossary.md governance.md rule-file.md " ] || fail "dist templates set"
 for d in scripts test; do
     [ ! -e "$DIST/$d" ] || fail "authored-only directory leaked into dist/: $d/"
@@ -71,7 +71,7 @@ for f in "$DIST"/skills/*/SKILL.md; do
         || fail "skill $id: description field missing"
 done
 
-for cmd in seed seed-auto seed-pedantic; do
+for cmd in seed; do
     f="$DIST/commands/$cmd.md"
     head -1 "$f" | grep -qx -- '---' \
         || fail "command $cmd: frontmatter does not open the file"
@@ -91,7 +91,7 @@ for id in concise-communication structured-communication accessible-communicatio
     grep -qF "{ id: \"$id\", relativePath: \"skills/$id/SKILL.md\" }" "$DIST/src/resources.ts" \
         || fail "resources table: skill entry missing or drifted: $id"
 done
-for cmd in seed seed-auto seed-pedantic; do
+for cmd in seed; do
     grep -qF "{ name: \"$cmd\", relativePath: \"commands/$cmd.md\" }" "$DIST/src/resources.ts" \
         || fail "resources table: command entry missing or drifted: $cmd"
 done

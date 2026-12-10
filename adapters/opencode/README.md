@@ -1,7 +1,7 @@
 # @Draftsman/Opencode
 
 Draftsman language governance for [OpenCode](https://opencode.ai): six default
-communication and editorial skills, three seeding commands, governance
+communication and editorial skills, one seeding command, governance
 delivery, and a bundled deterministic core executable.
 
 Draftsman helps a project define its terminology in a glossary and a
@@ -86,8 +86,9 @@ assembly.
 
 Run `/seed` in a project to begin: it investigates the project's
 terminology, proposes a glossary, and — after your approval — initialises
-governance. `/seed-auto` prepares the proposal with minimal interruptions;
-`/seed-pedantic` approves entry by entry.
+governance. It first asks one short question about how carefully to review —
+guided (the default), autonomous, or entry by entry — and the chosen mode
+holds for the rest of the flow.
 
 ## After Seeding
 

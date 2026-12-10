@@ -39,7 +39,7 @@ DIST="$PKG/dist"
 
 SKILL_IDS="concise-communication structured-communication accessible-communication
 technical-documentation user-facing-prose commit-and-review-writing"
-COMMAND_NAMES="seed seed-auto seed-pedantic"
+COMMAND_NAMES="seed"
 
 fail() { echo "assemble.sh: $1" >&2; exit 2; }
 mismatch() { echo "assemble.sh: --check: $1" >&2; exit 1; }

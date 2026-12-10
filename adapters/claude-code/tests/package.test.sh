@@ -58,8 +58,8 @@ expected_ids=$(ls "$PACKAGED/skills" | sort | tr '\n' ' ')
 [ "$(find "$PLUGIN/skills" -mindepth 2 | wc -l)" -eq 6 ] \
     || fail "layout: unexpected extra files under skills/"
 
-[ "$(ls "$PLUGIN/commands" | sort | tr '\n' ' ')" = "seed-auto.md seed-pedantic.md seed.md " ] \
-    || fail "layout: commands/ must contain exactly the three seeding entry points"
+[ "$(ls "$PLUGIN/commands" | sort | tr '\n' ' ')" = "seed.md " ] \
+    || fail "layout: commands/ must contain exactly the seeding entry point"
 [ "$(ls "$PLUGIN/templates" | sort | tr '\n' ' ')" = "glossary.md governance.md rule-file.md " ] \
     || fail "layout: templates/ must contain exactly the three templates"
 [ "$(ls "$PLUGIN/core" | sort | tr '\n' ' ')" = "draftsman " ] \
@@ -82,9 +82,9 @@ suffix="$tmp/suffix"
 suffix_len=$(stat -c %s "$suffix")
 
 # ---------------------------------------------------------------- check 2
-# Bootstrap identity: each of the three assembled commands minus the bootstrap
-# suffix is byte-equal to its packaged/ source, and the suffix is byte-identical
-# across all three (the per-document comparison against the same suffix file
+# Bootstrap identity: the assembled command minus the bootstrap suffix is
+# byte-equal to its packaged/ source, and the suffix is the byte-identical
+# platform bootstrap (the per-document comparison against the same suffix file
 # proves both).
 check_appended() { # packaged-source assembled-doc label
     src_size=$(stat -c %s "$1")
@@ -97,7 +97,7 @@ check_appended() { # packaged-source assembled-doc label
     tail -c +"$((src_size + 1))" "$2" | cmp -s - "$suffix" \
         || fail "bootstrap: $3's suffix is not the byte-identical platform bootstrap"
 }
-for cmd in seed seed-auto seed-pedantic; do
+for cmd in seed; do
     check_appended "$PACKAGED/commands/$cmd.md" "$PLUGIN/commands/$cmd.md" "command $cmd"
 done
 

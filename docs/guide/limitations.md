@@ -23,7 +23,7 @@ What to do: it is a matter of preference whether you exclude `.draftsman-staging
 
 Seeding has no provisional persisted state. There is no pending-entry registry and no resume mechanism: the proposal lives in the conversation, and nothing is written to the project before you approve it.
 
-What you may observe: if the session is interrupted mid-seeding, nothing half-written remains, and the work done so far is gone. In pedantic mode this includes the entry-by-entry approvals you already gave.
+What you may observe: if the session is interrupted mid-seeding, nothing half-written remains, and the work done so far is gone. In entry-by-entry mode this includes the approvals you already gave.
 
 What to do: simply restart seeding from the beginning. Because nothing was written, there is nothing to clean up beyond the transient staging scratch that the operation reports.
 

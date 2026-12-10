@@ -74,7 +74,7 @@ for src in "$PACKAGED/skills"/*/; do
 done
 
 # Seeding entry points: copy verbatim, then append the bootstrap pointer.
-for cmd in seed seed-auto seed-pedantic; do
+for cmd in seed; do
     cp "$PACKAGED/commands/$cmd.md" "$OUT/commands/$cmd.md"
     printf '\n' >> "$OUT/commands/$cmd.md"
     cat "$PLATFORM/seed-bootstrap.md" >> "$OUT/commands/$cmd.md"

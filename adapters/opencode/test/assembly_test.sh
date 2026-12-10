@@ -51,7 +51,7 @@ check_appended() { # packaged-source assembled-doc label
         || fail "$3 suffix is not the byte-identical separator plus bootstrap"
 }
 
-for cmd in seed seed-auto seed-pedantic; do
+for cmd in seed; do
     check_appended "$PACKAGED/commands/$cmd.md" "$DIST/commands/$cmd.md" "command $cmd"
 done
 

@@ -24,7 +24,7 @@ export interface SkillEntry {
     relativePath: string
 }
 
-/** The packaged seeding command documents, one per mode. */
+/** The packaged seeding command document. */
 export interface CommandEntry {
     name: string
     relativePath: string
@@ -41,8 +41,6 @@ export const SKILLS: readonly SkillEntry[] = [
 
 export const COMMANDS: readonly CommandEntry[] = [
     { name: "seed", relativePath: "commands/seed.md" },
-    { name: "seed-auto", relativePath: "commands/seed-auto.md" },
-    { name: "seed-pedantic", relativePath: "commands/seed-pedantic.md" },
 ]
 
 // ---------------------------------------------------------------------------

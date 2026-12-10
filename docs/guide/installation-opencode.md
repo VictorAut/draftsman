@@ -7,7 +7,7 @@ This guide covers installing the Draftsman integration for OpenCode, verifying i
 The integration is the plugin package `@draftsman/opencode` with:
 
 - the default skills
-- the three seeding commands `/seed`, `/seed-auto` and `/seed-pedantic`
+- the seeding command `/seed`
 - the bundled Draftsman core executable.
 
 ## Install

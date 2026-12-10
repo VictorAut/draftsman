@@ -37,7 +37,7 @@ What to do: avoid simultaneous mutating Draftsman operations against the same pr
 
 ## 5. Case-Insensitive Matching Is ASCII-Only
 
-Term identity normalises terms with NFC and treats Unicode whitespace as whitespace: leading and trailing whitespace is trimmed and internal runs collapse to a single space. Those steps follow the Unicode normalisation data the core is built with, and `draftsman version` reports its version.
+Term identity normalises terms with NFC and treats Unicode whitespace as whitespace: leading and trailing whitespace is trimmed and internal runs collapse to a single space. The NFC step follows the Unicode normalisation data the core is built with, and `draftsman version` reports that version; the whitespace step uses the Rust toolchain's Unicode white-space table.
 
 Case-insensitive comparison is narrower: case is folded for ASCII letters only. The informational case-variant finding therefore appears for a pair like `API` and `api`, but not for `é` and `É`, `ß` and `ẞ`, or `Σ` and `σ`. Two terms that differ only in the case of a non-ASCII letter are simply distinct terms, and neither the duplicate-term check nor the case-variant finding connects them. References are matched on the exact term and always have been, so this changes nothing about how `[[...]]` resolves.
 

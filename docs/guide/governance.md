@@ -12,7 +12,7 @@ After seeding, an initialised project carries three canonical files under `.draf
 - `governance.md`: the contract for how that terminology is applied and maintained; and
 - `manifest.json`: the machine-managed record of initialisation state.
 
-The integration also creates one platform rule file that points the agent at the canonical files. That file carries the governance pointer and one marker-delimited platform-facts block; the block is the only region an approved refresh may replace. All of these are ordinary, user-editable files: you may edit `glossary.md` and `governance.md` directly at any time.
+The integration also creates one platform rule file that points the agent at the canonical files. That file carries the governance pointer and the integration's platform facts; it is written once at seeding and replaced whole only by re-seeding or an approved re-creation. All of these are ordinary, user-editable files: you may edit `glossary.md` and `governance.md` directly at any time.
 
 ## Seed Governance
 
@@ -37,8 +37,6 @@ One detection gap to know about: a glossary that lost its entries but kept valid
 Substantive changes require your explicit approval: adding a concept, changing a definition, changing the canonical term, adding an alias, or replacing the glossary wholesale. Proposals are evidence-based: they state what was observed and where, and your decision governs even when the agent argues otherwise.
 
 Every edit follows the same protocol: the approved edit is written and validated immediately. If validation fails with glossary findings, the edit is reverted and the failure is reported. Several approved edits from one interaction may share a single validate cycle.
-
-Files named by records from earlier versions are ordinary user files; the core does not read, rewrite or report them. It is described in [the limitations catalogue](limitations.md#9-records-and-version-fields-from-earlier-versions-are-inert).
 
 ## Work in Nested Workspaces
 
@@ -68,7 +66,6 @@ Updating the integration replaces the bundled executable and the packaged skills
 Removal is a conversational, agent-led workflow; there is no CLI command for it. Every destructive step requires your explicit approval:
 
 - Your canonical files are deleted only with explicit per-file approval, and you may keep them.
-- Files named by records from earlier versions are not interpreted by the core; dispose of them as ordinary user files, only with your explicit approval.
 - The platform rule file is removed from its conventional path (`.claude/rules/draftsman.md` or `.opencode/rules/draftsman.md`).
 - The manifest is removed last, and the `.draftsman/` directory is removed only when it is empty.
 

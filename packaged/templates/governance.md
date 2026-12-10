@@ -132,20 +132,17 @@ A full reset discards project governance: remove Draftsman's project artefacts w
 Removing Draftsman from a project is a conversational, agent-led workflow, and every destructive step requires explicit user approval, in this order:
 
 1. The canonical files' disposition. `glossary.md` and `governance.md` are user-owned; delete them only with explicit per-file approval, and let the user keep them.
-2. Records from earlier versions. An `artefacts` value in the manifest is unknown data: the core never reads, creates, changes or removes the files it names. Identify candidate files by location and naming convention, and decide them per file with explicit approval. The core never recreates or rewrites these files.
-3. The platform's project rule file, at its conventional path — the one path seeding writes. Removal names it and deletes it only with your explicit approval.
-4. Before removing the manifest, inventory `.draftsman/` and `.draftsman-staging/`, and name any unrecognised contents in the approval request; they are deleted only with approval of those contents.
-5. The manifest is removed last. The `.draftsman/` directory is removed only when it is empty afterwards; if the user kept a canonical file, the directory remains holding it.
+2. The platform's project rule file, at its conventional path — the one path seeding writes. Removal names it and deletes it only with your explicit approval.
+3. Before removing the manifest, inventory `.draftsman/` and `.draftsman-staging/`, and name any unrecognised contents in the approval request; they are deleted only with approval of those contents.
+4. The manifest is removed last. The `.draftsman/` directory is removed only when it is empty afterwards; if the user kept a canonical file, the directory remains holding it.
 
 If the manifest is missing or invalid, removal proceeds through the recovery inventory with per-step approval before any deletion. An interrupted removal is resumed from where it stopped; a file the user approved for deletion stays deleted. Removal does not require the core. After removal the project is uninitialised. Removal never touches user-authored files outside the canonical set.
 
 ### Recovery Workflow
 
-Recovery from a missing or invalid manifest is user-directed. First, the user may restore the manifest from Git history or a backup. Otherwise, offer agent-assisted recovery with explicit user approval per step: inventory the `.draftsman/` files and candidate artefact files from earlier versions, explain what was found, and act on a destructive or re-initialising step only after that step is approved.
+Recovery from a missing or invalid manifest is user-directed. First, the user may restore the manifest from Git history or a backup. Otherwise, offer agent-assisted recovery with explicit user approval per step: inventory the `.draftsman/` files, explain what was found, and act on a destructive or re-initialising step only after that step is approved.
 
 Re-initialisation routes through the orphan-state flow of the seeding entry points, with the surviving glossary's disposition as the user's explicit choice: adopting the existing glossary is the default, and a fresh seed proposal is available only as an explicit alternative. When adoption fails candidate validation, name the continuations: the user corrects or splits the user-owned glossary and adoption is re-run, the manifest is restored from a backup, or the explicit fresh-seed alternative is chosen.
-
-Artefacts written by earlier versions can be identified only by location and naming conventions; the user confirms their disposition. No repair command exists: recovery is conversational, and the core takes no part beyond operations the user has explicitly approved.
 
 ### Prioritisation and Communication
 

@@ -55,7 +55,7 @@ What to do: open the session at the project root you actually want governed. Whe
 
 ## 7. Content Loss Leaves No Record
 
-The agent's verification of the canonical files is a read-and-structure check, not a structural validation. A glossary that lost its entries but still has valid document structure looks, at that level, exactly like an intentionally empty one. Nothing compares the glossary against a recorded fingerprint, so there is no staleness or content-change signal to consult.
+The agent's verification of the canonical files is a read-and-structure check, not a structural validation. A glossary that lost its entries but still has valid document structure looks, at that level, exactly like an intentionally empty one. The core keeps no record of the glossary's content, so nothing can report that it changed or went stale.
 
 What you may observe: governance continues to apply after an accidental truncation or overwrite that emptied the glossary's entries, because the file still parses and reads as a declared-empty glossary. Full structural validation is core work, and the load-time check cannot distinguish the two cases.
 
@@ -69,15 +69,7 @@ What you may observe: a session in which no rule file was delivered (deleted, no
 
 What to do: keep the platform rule file in place. If you suspect a session ran ungoverned, compare its output against the glossary afterwards. The per-platform notes are in the [Claude Code](installation-claude-code.md#platform-support) and [OpenCode](installation-opencode.md#platform-support) installation guides.
 
-## 9. Records and Version Fields From Earlier Versions Are Inert
-
-Draftsman v1 generates no files. A manifest written by an earlier version may still carry an `artefacts` value, a recorded validator configuration and legacy version fields (`schema_version`, `generator_version`, `initialised.glossary_schema_version`). All of it is unknown data: preserved exactly as written, whatever its JSON shape, and never interpreted.
-
-What you may observe: nothing from those records. No command reads them, lists them or reports their files' health, and the core never reads, creates, changes or removes the files they name. Duplicate or malformed records change nothing; they are simply carried along as JSON. The legacy version fields likewise mean nothing: a manifest carrying them is valid, and `init` refuses it as an already-initialised project.
-
-What to do: treat the files as ordinary user files. Keep, edit or delete them as you wish; no Draftsman command inspects them. To stop the records being carried in the manifest, use the user-directed recovery workflow to remove the manifest and re-initialise; the core offers no record-dropping operation.
-
-## 10. Platform Facts Are Delivered Through the Rule File
+## 9. Platform Facts Are Delivered Through the Rule File
 
 The integration's platform facts (how to invoke the core, where the rule file lives, how to hand off initialisation) are delivered in one place per project: the platform rule file itself. Two consequences are worth knowing.
 

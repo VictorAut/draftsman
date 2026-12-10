@@ -43,20 +43,17 @@ integration bundles the core it supports.
 A manifest is valid when it is a JSON object containing an `initialised`
 object whose `state` is `true`. Every other field, of any JSON shape, is
 unknown data: not required, not type-checked, not interpreted, and never
-rewritten. A manifest written by an earlier version may still carry legacy
-version fields (`schema_version`, `generator_version`,
-`initialised.glossary_schema_version`) and an `artefacts` value; all of it is
-tolerated, and there is no migration path or version upgrade step. No command
-writes the manifest except `init`, and `init` refuses to run when one already
-exists.
+rewritten. No command writes the manifest except `init`, and `init` refuses to
+run when the manifest, `.draftsman/glossary.md` or `.draftsman/governance.md`
+already exists.
 
 ## Output
 
 Every invocation produces exactly one output format: a single compact JSON
 envelope object on **stdout**, terminated by one newline. The envelope carries
-the operation status, the project root where applicable, the findings and, for
-`version`, the product and Unicode normalisation versions. Success and failure
-use the same envelope; the exit code carries the category.
+the command name, the outcome, the project root where applicable, the findings
+and, for `version`, the product and Unicode normalisation versions. Success and
+failure use the same envelope; the exit code carries the category.
 
 Stream discipline:
 

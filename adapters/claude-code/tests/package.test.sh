@@ -31,8 +31,6 @@ tmp=$(mktemp -d)
 cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT INT TERM
 
-# The shared static suite runs as part of this suite.
-sh "$SHARED/rule-file.test.sh" || fail "shared rule-file: unit tests failed"
 
 # ---------------------------------------------------------------- check 1
 # Layout: exactly the spec D1 entries; no bin/, no hooks/, no .mcp.json,

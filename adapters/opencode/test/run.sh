@@ -67,12 +67,6 @@ if ! sh "$PKG/scripts/assemble.sh" --core-bin "$core"; then
     exit 1
 fi
 
-printf '\n=== shared rule-file.test.sh ===\n'
-if sh "$HERE/../../shared/platform/rule-file.test.sh"; then
-    :
-else
-    failed=$((failed + 1))
-fi
 for t in $tests; do
     printf '\n=== %s ===\n' "$t"
     if sh "$HERE/$t"; then

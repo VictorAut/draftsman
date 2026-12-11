@@ -63,10 +63,18 @@ Updating the integration replaces the bundled executable and the packaged skills
 
 ## Remove Draftsman
 
-Removal is a conversational, agent-led workflow; there is no CLI command for it. Every destructive step requires your explicit approval:
+Removing Draftsman from a project is a deterministic recipe you run yourself; it needs neither the agent nor the core. Look before deleting, and stop if anything differs from what the recipe expects — a symlink, or files you did not create. For those states, or if you would rather delegate the removal, ask the agent to do it instead: the governance contract's removal workflow governs that path, with per-step approval.
 
-- Your canonical files are deleted only with explicit per-file approval, and you may keep them.
-- The platform rule file is removed from its conventional path (`.claude/rules/draftsman.md` or `.opencode/rules/draftsman.md`).
-- The manifest is removed last, and the `.draftsman/` directory is removed only when it is empty.
+```sh
+ls -A .draftsman .draftsman-staging            # 0. inventory: see what exists
+rm -f .draftsman/manifest.json \
+      .draftsman/governance.md \
+      .draftsman/glossary.md                   # 1. canonical files — skip one to keep it
+rm -rf .draftsman-staging                      # 2. transient seeding scratch, if present
+rmdir .draftsman                               # 3. only succeeds when empty (you kept nothing)
+rm -f .claude/rules/draftsman.md               # 4. the rule file (OpenCode: .opencode/rules/draftsman.md)
+```
 
-If the manifest is missing or invalid, removal proceeds through a recovery inventory with per-step approval before any deletion. After removal the project's language governance is considered uninitialised.
+On OpenCode, also remove the Draftsman entry from the `instructions` array in your `opencode.json` by hand; Draftsman never edits your configuration.
+
+The recipe is idempotent: interrupted at any point, running it again from where it stopped finishes the removal, and already-deleted files report as absent rather than failing. A canonical file you kept leaves `.draftsman/` in place holding it; delete it later whenever you like. After removal the project is uninitialised — sessions no longer load governance, and the integration itself can be uninstalled separately (see the installation guides).

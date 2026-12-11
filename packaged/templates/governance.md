@@ -129,7 +129,9 @@ A full reset discards project governance: remove Draftsman's project artefacts w
 
 ### Removal Workflow
 
-Removing Draftsman from a project is a conversational, agent-led workflow, and every destructive step requires explicit user approval, in this order:
+The user may remove Draftsman's project artefacts directly at any time, without the agent or the core: the canonical files, the `.draftsman-staging/` scratch, the manifest, and the platform's project rule file. A user-run removal is idempotent: interrupted at any point, continuing from where it stopped finishes it. After removal the project is uninitialised.
+
+When the removal is delegated to the agent, it is a conversational, agent-led workflow, and every destructive step requires explicit user approval, in this order:
 
 1. The canonical files' disposition. `glossary.md` and `governance.md` are user-owned; delete them only with explicit per-file approval, and let the user keep them.
 2. The platform's project rule file, at its conventional path — the one path seeding writes. Removal names it and deletes it only with your explicit approval.

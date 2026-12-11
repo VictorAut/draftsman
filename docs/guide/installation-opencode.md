@@ -6,9 +6,9 @@ This guide covers installing the Draftsman integration for OpenCode, verifying i
 
 The integration is the plugin package `@draftsman/opencode` with:
 
-- the default skills
-- the seeding command `/seed`
-- the bundled Draftsman core executable.
+- The default skills
+- The seeding command `/seed`
+- The bundled Draftsman core executable.
 
 ## Install
 
@@ -74,3 +74,9 @@ Seeding creates the canonical files under `.draftsman/` and one project rule fil
 **`AGENTS.md` is never modified by Draftsman.** Governance delivery uses the rule file and the `instructions` entry instead.
 
 From there, the [governance guide](governance.md) covers seeding, maintenance and removal, and the [limitations catalogue](limitations.md) lists what governance will and will not do.
+
+## Uninstall
+
+Remove the package the same way you installed it: if it was added globally with `opencode plugin add @draftsman/opencode`, remove it through the same plugin mechanism; if it was added as a `"plugins": ["@draftsman/opencode"]` entry in your `opencode.json`, delete that entry yourself — Draftsman never edits your configuration. That removes the default skills, the `/seed` command and the bundled core; nothing else needs deleting.
+
+Uninstalling touches no project: it does not remove `.draftsman/`, the rule file under `.opencode/rules/`, or the `instructions` entry in your `opencode.json`. If you seeded governance and want it gone as well, run the removal recipe in [Remove Draftsman](governance.md#remove-draftsman).

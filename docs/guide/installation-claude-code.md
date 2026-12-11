@@ -8,9 +8,9 @@ For what Draftsman's governance feature does once it is seeded, see the [governa
 
 The integration is a Claude Code plugin with:
 
-- the default skills;
-- the governance seeding entry point: `/draftsman:seed`;
-- the bundled Draftsman core executable.
+- The default skills;
+- The governance seeding entry point: `/draftsman:seed`;
+- The bundled Draftsman core executable.
 
 ## Install
 
@@ -37,3 +37,9 @@ Seeding creates the canonical files under `.draftsman/` and one project rule fil
 **`CLAUDE.md` is never modified by Draftsman.** Governance delivery uses the project rule file under `.claude/rules/` instead.
 
 From there, the [governance guide](governance.md) covers seeding, maintenance and removal, and the [limitations catalogue](limitations.md) lists what governance will and will not do.
+
+## Uninstall
+
+Remove the plugin through the same native mechanism you installed it with. That removes the default skills, the `/draftsman:seed` command and the bundled core; nothing else needs deleting.
+
+Uninstalling touches no project: it does not remove `.draftsman/`, the rule file under `.claude/rules/`, or any configuration, and `CLAUDE.md` is never modified. If you seeded governance and want it gone as well, run the removal recipe in [Remove Draftsman](governance.md#remove-draftsman).

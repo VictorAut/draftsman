@@ -3,8 +3,8 @@
 #
 # Runs every package test script against the assembled package in dist/; each
 # is standalone-failable. The suite is POSIX sh + coreutils + a built core
-# binary; `npm` is used by pack_test.sh (skipped when absent) and `node` by
-# registration_test.sh Part B (that part skipped when node is absent).
+# binary; `npm` is used by test_pack.sh (skipped when absent) and `node` by
+# test_registration.sh Part B (that part skipped when node is absent).
 #
 # The core is a build input, never a committed file. It is taken from
 # DRAFTSMAN_BIN when set, otherwise from the first of
@@ -19,13 +19,13 @@ PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
 REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
 
 tests="
-layout_test.sh
-assembly_test.sh
-executable_test.sh
-pack_test.sh
-registration_test.sh
-init_handoff_test.sh
-hygiene_test.sh
+test_layout.sh
+test_assembly.sh
+test_executable.sh
+test_pack.sh
+test_registration.sh
+test_init_handoff.sh
+test_hygiene.sh
 "
 
 failed=0

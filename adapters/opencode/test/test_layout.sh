@@ -98,7 +98,7 @@ done
 
 # Copied authored files are byte-identical in both trees. bin/draftsman has no
 # authored counterpart: it is the --core-bin build input, checked by
-# assembly_test.sh against that input.
+# test_assembly.sh against that input.
 for f in package.json README.md src/index.ts src/resources.ts; do
     cmp -s "$PKG/$f" "$DIST/$f" || fail "dist/$f is not a byte copy of the authored file"
 done

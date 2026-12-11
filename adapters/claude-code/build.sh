@@ -100,5 +100,5 @@ sed -e "s|__VERSION__|$version|g" \
 printf 'assembled %s\n' "$OUT"
 
 if [ "$skip_checks" != yes ]; then
-    sh "$HERE/tests/package.test.sh"
+    sh "$HERE/tests/test_package.sh"
 fi

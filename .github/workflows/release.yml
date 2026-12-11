@@ -107,7 +107,7 @@ jobs:
           set -eu
           sh adapters/claude-code/build.sh --version "$RELEASE_VERSION" \
               --core-bin "$CORE_ARTEFACT"
-          sh adapters/claude-code/tests/package.test.sh
+          sh adapters/claude-code/tests/test_package.sh
 
       - name: Run the OpenCode package suite
         run: DRAFTSMAN_BIN="$GITHUB_WORKSPACE/$CORE_ARTEFACT" sh adapters/opencode/test/run.sh

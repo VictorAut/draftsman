@@ -110,7 +110,7 @@ sh scripts/build-release.sh
 ( cd core && mise exec -- cargo clippy --all-targets -- -D warnings )
 ( cd core && mise exec -- cargo test )
 sh adapters/claude-code/build.sh --version <version> --core-bin dist/draftsman-linux-x86_64
-sh adapters/claude-code/tests/package.test.sh
+sh adapters/claude-code/tests/test_package.sh
 DRAFTSMAN_BIN="$PWD/dist/draftsman-linux-x86_64" sh adapters/opencode/test/run.sh
 sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
 ( cd adapters/opencode/dist && npm pack )
@@ -147,7 +147,7 @@ in practice means the current default-branch tip.
 | Stage | Steps |
 | --- | --- |
 | Build | Checkout at the tag and the mise toolchain; `scripts/build-release.sh` stages `dist/draftsman-linux-x86_64` |
-| Verify | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in `core/`; the Claude Code build plus `package.test.sh`; the OpenCode package suite with `DRAFTSMAN_BIN` pinned to the staged artifact |
+| Verify | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in `core/`; the Claude Code build plus `test_package.sh`; the OpenCode package suite with `DRAFTSMAN_BIN` pinned to the staged artifact |
 | Publish | Assemble `adapters/opencode/dist/`, pack it, and publish `@draftsman/opencode@<version>` to the public npm registry |
 | Distribute | Assemble the Claude Code plugin with the tag version, then force-push the tree to `claude-code-dist` |
 

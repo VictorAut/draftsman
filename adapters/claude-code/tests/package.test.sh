@@ -14,7 +14,7 @@ HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ADAPTER=$(CDPATH= cd -- "$HERE/.." && pwd)
 REPO=$(CDPATH= cd -- "$HERE/../../.." && pwd)
 PACKAGED="$REPO/packaged"
-SHARED="$REPO/adapters/shared/platform"
+SHARED="$REPO/adapters/shared"
 PLUGIN="$REPO/target/claude-code-plugin"
 
 fail() {
@@ -113,7 +113,7 @@ cmp -s "$PACKAGED/templates/glossary.md" "$PLUGIN/templates/glossary.md" \
 RULE="$PLUGIN/templates/rule-file.md"
 expected_rule="$tmp/rule-file.md"
 {
-    cat "$SHARED/rule-file-shared.md"
+    cat "$SHARED/rule-file.md"
     cat "$HERE/../platform/rule-file-block-close.md"
 } > "$expected_rule"
 cmp -s "$expected_rule" "$RULE" \

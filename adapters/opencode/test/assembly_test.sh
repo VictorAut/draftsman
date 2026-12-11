@@ -11,7 +11,7 @@ PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
 DIST="$PKG/dist"
 REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
 PACKAGED="$REPO/packaged"
-SHARED="$REPO/adapters/shared/platform"
+SHARED="$REPO/adapters/shared"
 
 fail() {
     printf 'assembly test: FAIL: %s\n' "$1" >&2
@@ -57,7 +57,7 @@ done
 # The shipped rule template is the static two-part composition.
 expected_rule="$tmp/rule-file.md"
 {
-    cat "$SHARED/rule-file-shared.md"
+    cat "$SHARED/rule-file.md"
     cat "$HERE/../platform/rule-file-block-close.md"
 } > "$expected_rule"
 cmp -s "$expected_rule" "$DIST/templates/rule-file.md" \

@@ -17,7 +17,7 @@ set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO=$(CDPATH= cd -- "$HERE/../.." && pwd)
 PACKAGED="$REPO/packaged"
-SHARED="$REPO/adapters/shared/platform"
+SHARED="$REPO/adapters/shared"
 PLATFORM="$HERE/platform"
 OUT="$REPO/target/claude-code-plugin"
 
@@ -56,7 +56,7 @@ esac
 [ -d "$PACKAGED/skills" ] || { echo "build.sh: missing $PACKAGED/skills" >&2; exit 2; }
 [ -d "$PACKAGED/commands" ] || { echo "build.sh: missing $PACKAGED/commands" >&2; exit 2; }
 [ -d "$PACKAGED/templates" ] || { echo "build.sh: missing $PACKAGED/templates" >&2; exit 2; }
-[ -s "$SHARED/rule-file-shared.md" ] || { echo "build.sh: missing or empty $SHARED/rule-file-shared.md" >&2; exit 2; }
+[ -s "$SHARED/rule-file.md" ] || { echo "build.sh: missing or empty $SHARED/rule-file.md" >&2; exit 2; }
 [ -s "$PLATFORM/rule-file-block-close.md" ] || { echo "build.sh: missing or empty $PLATFORM/rule-file-block-close.md" >&2; exit 2; }
 [ -s "$PLATFORM/seed-bootstrap.md" ] || { echo "build.sh: missing or empty $PLATFORM/seed-bootstrap.md" >&2; exit 2; }
 
@@ -85,7 +85,7 @@ done
 cp "$PACKAGED/templates/governance.md" "$OUT/templates/governance.md"
 cp "$PACKAGED/templates/glossary.md" "$OUT/templates/glossary.md"
 {
-    cat "$SHARED/rule-file-shared.md"
+    cat "$SHARED/rule-file.md"
     cat "$PLATFORM/rule-file-block-close.md"
 } > "$OUT/templates/rule-file.md"
 

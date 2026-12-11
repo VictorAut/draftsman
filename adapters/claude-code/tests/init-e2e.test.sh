@@ -8,7 +8,7 @@ set -u
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO=$(CDPATH= cd -- "$HERE/../../.." && pwd)
 PACKAGED="$REPO/packaged"
-SHARED="$REPO/adapters/shared/platform"
+SHARED="$REPO/adapters/shared"
 
 CORE=
 for candidate in "$REPO/dist/draftsman-linux-x86_64" "$REPO/target/release/draftsman"; do
@@ -32,7 +32,7 @@ trap cleanup EXIT INT TERM
 # closing.
 RULE_TEMPLATE="$tmp/rule-file.md"
 {
-    cat "$SHARED/rule-file-shared.md"
+    cat "$SHARED/rule-file.md"
     cat "$HERE/../platform/rule-file-block-close.md"
 } > "$RULE_TEMPLATE" \
     || { printf 'FAIL: could not assemble the Claude rule template\n' >&2; exit 1; }

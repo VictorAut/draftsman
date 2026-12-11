@@ -32,7 +32,7 @@ trap cleanup EXIT INT TERM
 # dist/. Copy the input out of the tree first: it is a previous assembly's
 # copy when this script is run standalone after an assembly.
 core=${DRAFTSMAN_BIN:-$DIST/bin/draftsman}
-[ -x "$core" ] || fail "no core binary: set DRAFTSMAN_BIN, or assemble once with scripts/assemble.sh --core-bin <path>"
+[ -x "$core" ] || fail "no core binary: set DRAFTSMAN_BIN, or build once with build.sh --core-bin <path>"
 cp "$core" "$tmp/core"
 core="$tmp/core"
 
@@ -45,7 +45,7 @@ listing() { # dir
 # is byte-exact: each seeding command is its packaged source plus the
 # separator and platform bootstrap, the rule template is the shared body and
 # the platform block closing, and the packaged templates are byte-verbatim.
-sh "$PKG/scripts/assemble.sh" --core-bin "$core" > /dev/null || fail "assembly failed"
+sh "$PKG/build.sh" --core-bin "$core" > /dev/null || fail "assembly failed"
 cmp -s "$DIST/bin/draftsman" "$core" \
     || fail "dist/bin/draftsman is not the --core-bin input"
 
@@ -90,7 +90,7 @@ cmp -s "$PACKAGED/templates/glossary.md" "$DIST/templates/glossary.md" \
 # Assembly behaviour: a fresh assembly passes --check, a rebuild is
 # deterministic, --check rejects stale, empty and missing trees, and the
 # core input is mandatory (exit 2 in every misuse).
-sh "$PKG/scripts/assemble.sh" --check --core-bin "$core" > /dev/null \
+sh "$PKG/build.sh" --check --core-bin "$core" > /dev/null \
     || fail "--check rejected a fresh assembly"
 
 hash_dist() {
@@ -98,31 +98,31 @@ hash_dist() {
         | while IFS= read -r f; do sha256sum "$f"; done) | sha256sum | cut -d' ' -f1
 }
 before=$(hash_dist)
-sh "$PKG/scripts/assemble.sh" --core-bin "$core" > /dev/null || fail "second assembly failed"
+sh "$PKG/build.sh" --core-bin "$core" > /dev/null || fail "second assembly failed"
 after=$(hash_dist)
 [ "$before" = "$after" ] || fail "assembly is not deterministic"
 
 cp -a "$DIST" "$tmp/corrupt"
 printf '\n' >> "$tmp/corrupt/skills/concise-communication/SKILL.md"
-sh "$PKG/scripts/assemble.sh" --check "$tmp/corrupt" --core-bin "$core" \
+sh "$PKG/build.sh" --check "$tmp/corrupt" --core-bin "$core" \
     && fail "--check accepted a modified tree"
 mkdir "$tmp/empty"
-sh "$PKG/scripts/assemble.sh" --check "$tmp/empty" --core-bin "$core" \
+sh "$PKG/build.sh" --check "$tmp/empty" --core-bin "$core" \
     && fail "--check accepted an empty tree"
-sh "$PKG/scripts/assemble.sh" --check "$tmp/does-not-exist" --core-bin "$core" \
+sh "$PKG/build.sh" --check "$tmp/does-not-exist" --core-bin "$core" \
     && fail "--check accepted a missing tree"
 
-sh "$PKG/scripts/assemble.sh" > /dev/null 2>&1
+sh "$PKG/build.sh" > /dev/null 2>&1
 rc=$?
 [ "$rc" -eq 2 ] || fail "build mode without --core-bin exits $rc, expected 2"
-sh "$PKG/scripts/assemble.sh" --check > /dev/null 2>&1
+sh "$PKG/build.sh" --check > /dev/null 2>&1
 rc=$?
 [ "$rc" -eq 2 ] || fail "check mode without --core-bin exits $rc, expected 2"
 mkdir "$tmp/not-a-file"
-sh "$PKG/scripts/assemble.sh" --core-bin "$tmp/not-a-file" > /dev/null 2>&1
+sh "$PKG/build.sh" --core-bin "$tmp/not-a-file" > /dev/null 2>&1
 rc=$?
 [ "$rc" -eq 2 ] || fail "a directory passed as --core-bin exits $rc, expected 2"
-sh "$PKG/scripts/assemble.sh" --core-bin "$DIST/bin/draftsman" > /dev/null 2>&1
+sh "$PKG/build.sh" --core-bin "$DIST/bin/draftsman" > /dev/null 2>&1
 rc=$?
 [ "$rc" -eq 2 ] || fail "a core inside dist/ exits $rc, expected 2"
 
@@ -139,14 +139,12 @@ for d in skills commands templates metadata; do
 done
 top=$(listing "$PKG")
 case $top in
-    "README.md dist package.json platform scripts src tests "|\
-    "README.md package.json platform scripts src tests ") : ;;
+    "README.md build.sh dist package.json platform src tests "|\
+    "README.md build.sh package.json platform src tests ") : ;;
     *) fail "unexpected authored top-level entries: $top" ;;
 esac
 [ "$(listing "$PKG/src")" = "index.ts resources.ts " ] \
     || fail "src/ must contain exactly the server part"
-[ "$(listing "$PKG/scripts")" = "assemble.sh " ] \
-    || fail "scripts/ must contain exactly assemble.sh"
 [ ! -e "$PKG/bin" ] || fail "the authored package must not contain bin/"
 
 [ "$(listing "$DIST")" = "README.md bin commands package.json skills src templates " ] \
@@ -319,7 +317,7 @@ fi
 # and clean, and no non-regular file ships.
 grep -Eq '"(preinstall|install|postinstall|prepare|prepack|prepublish)"' "$DIST/package.json" \
     && fail "dist/package.json carries an install-time or pack-time script"
-[ "$(grep -c -F '"prepublishOnly": "sh ../scripts/assemble.sh --check . --core-bin bin/draftsman"' "$DIST/package.json")" -eq 1 ] \
+[ "$(grep -c -F '"prepublishOnly": "sh ../build.sh --check . --core-bin bin/draftsman"' "$DIST/package.json")" -eq 1 ] \
     || fail "dist/package.json does not carry exactly the publish guard"
 grep -q '"private"' "$DIST/package.json" \
     && fail "dist/package.json is marked private and cannot be published"

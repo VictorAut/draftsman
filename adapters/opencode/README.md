@@ -30,7 +30,7 @@ the entry at the assembled directory:
 
 ```sh
 sh scripts/build-release.sh
-sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
+sh adapters/opencode/build.sh --core-bin dist/draftsman-linux-x86_64
 ```
 
 ```jsonc

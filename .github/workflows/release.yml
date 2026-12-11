@@ -119,7 +119,7 @@ jobs:
       - name: Assemble the OpenCode package and pack the tarball
         run: |
           set -eu
-          sh adapters/opencode/scripts/assemble.sh --core-bin "$CORE_ARTEFACT"
+          sh adapters/opencode/build.sh --core-bin "$CORE_ARTEFACT"
           grep -Fq "\"version\": \"$RELEASE_VERSION\"" adapters/opencode/dist/package.json
           mkdir -p dist/release
           ( cd adapters/opencode/dist && npm pack --pack-destination "$GITHUB_WORKSPACE/dist/release" )

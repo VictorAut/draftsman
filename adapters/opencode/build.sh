@@ -1,10 +1,10 @@
 #!/bin/sh
-# Assembles the publishable OpenCode plugin package into adapters/opencode/dist/.
+# Builds the publishable OpenCode plugin package into adapters/opencode/dist/.
 #
 # Usage:
-#   assemble.sh --core-bin <path>
+#   build.sh --core-bin <path>
 #       build a fresh dist/ (the npm publish root)
-#   assemble.sh --check [<dir>] --core-bin <path>
+#   build.sh --check [<dir>] --core-bin <path>
 #       build into a temporary tree and verify that <dir> (default: dist/) is
 #       byte-identical to it
 #
@@ -30,8 +30,8 @@
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
-REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
+PKG="$HERE"
+REPO=$(CDPATH= cd -- "$HERE/../.." && pwd)
 PACKAGED="$REPO/packaged"
 SHARED="$REPO/adapters/shared"
 PLATFORM="$PKG/platform"
@@ -41,8 +41,8 @@ SKILL_IDS="concise-communication structured-communication accessible-communicati
 technical-documentation user-facing-prose commit-and-review-writing"
 COMMAND_NAMES="seed"
 
-fail() { echo "assemble.sh: $1" >&2; exit 2; }
-mismatch() { echo "assemble.sh: --check: $1" >&2; exit 1; }
+fail() { echo "build.sh: $1" >&2; exit 2; }
+mismatch() { echo "build.sh: --check: $1" >&2; exit 1; }
 
 mode=build
 core_bin=
@@ -181,4 +181,4 @@ exes=$(cd "$check_root" && find . -type f -perm -u=x | LC_ALL=C sort | tr '\n' '
 [ "$exes" = "./bin/draftsman " ] \
     || mismatch "$check_root has an unexpected executable set: $exes"
 
-printf 'assemble.sh: %s matches a fresh assembly\n' "$check_root"
+printf 'build.sh: %s matches a fresh assembly\n' "$check_root"

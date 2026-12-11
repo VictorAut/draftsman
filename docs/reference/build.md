@@ -113,7 +113,7 @@ sh adapters/claude-code/build.sh --version <version> --core-bin dist/draftsman-l
 sh adapters/claude-code/tests/test_package.sh
 DRAFTSMAN_BIN="$PWD/dist/draftsman-linux-x86_64" sh adapters/opencode/tests/test_package.sh
 DRAFTSMAN_BIN="$PWD/dist/draftsman-linux-x86_64" sh adapters/opencode/tests/test_init.sh
-sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
+sh adapters/opencode/build.sh --core-bin dist/draftsman-linux-x86_64
 ( cd adapters/opencode/dist && npm pack )
 ( cd adapters/opencode/dist && npm publish --dry-run --registry https://registry.npmjs.org/ )
 ```
@@ -216,7 +216,7 @@ repository path carries a committed executable:
 
 ```sh
 sh scripts/build-release.sh
-sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
+sh adapters/opencode/build.sh --core-bin dist/draftsman-linux-x86_64
 sh adapters/claude-code/build.sh --version <version> \
     --core-bin dist/draftsman-linux-x86_64
 ```
@@ -228,7 +228,7 @@ package therefore still bundles the core, while the repository carries only
 sources.
 
 The OpenCode assembly's `--check` mode needs the same argument. The package's
-publish guard runs `sh ../scripts/assemble.sh --check . --core-bin bin/draftsman`
+publish guard runs `sh ../build.sh --check . --core-bin bin/draftsman`
 from `dist/`, so the check compares the tree against a fresh assembly built
 from its own bundled core. It proves the tree is complete and current.
 

@@ -2,7 +2,7 @@
 # Assembles the Draftsman Claude Code plugin package.
 #
 # Usage:
-#   build.sh --version <string> --core-bin <path> [--skip-checks]
+#   build.sh --version <string> --core-bin <path>
 #
 # Both parameters are required; there are no silent defaults. The shared
 # packaged/ content tree is copied verbatim and never modified; the rule-file
@@ -23,7 +23,6 @@ OUT="$REPO/target/claude-code-plugin"
 
 version=
 core_bin=
-skip_checks=no
 
 while [ "$#" -gt 0 ]; do
     case $1 in
@@ -33,8 +32,6 @@ while [ "$#" -gt 0 ]; do
         --core-bin)
             [ "$#" -ge 2 ] || { echo "build.sh: --core-bin needs a value" >&2; exit 2; }
             core_bin=$2; shift 2 ;;
-        --skip-checks)
-            skip_checks=yes; shift ;;
         *)
             echo "build.sh: unknown argument: $1" >&2; exit 2 ;;
     esac
@@ -95,10 +92,8 @@ chmod +x "$OUT/core/draftsman"
 
 # Manifest: substitute the version placeholder in the JSON template.
 sed -e "s|__VERSION__|$version|g" \
-    "$HERE/packaging/plugin.json.template" > "$OUT/.claude-plugin/plugin.json"
+    "$HERE/plugin.json.template" > "$OUT/.claude-plugin/plugin.json"
 
 printf 'assembled %s\n' "$OUT"
 
-if [ "$skip_checks" != yes ]; then
-    sh "$HERE/tests/test_package.sh"
-fi
+sh "$HERE/tests/test_package.sh"

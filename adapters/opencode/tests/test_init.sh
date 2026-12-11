@@ -24,7 +24,7 @@ trap cleanup EXIT INT TERM
 
 [ -x "$CORE" ] || {
     printf 'init handoff test: FAIL: assembled core missing: %s\n' "$CORE" >&2
-    printf '  run scripts/assemble.sh --core-bin <path> first\n' >&2
+    printf '  run build.sh --core-bin <path> first\n' >&2
     exit 1
 }
 

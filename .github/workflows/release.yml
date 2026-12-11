@@ -109,8 +109,12 @@ jobs:
               --core-bin "$CORE_ARTEFACT"
           sh adapters/claude-code/tests/test_package.sh
 
-      - name: Run the OpenCode package suite
-        run: DRAFTSMAN_BIN="$GITHUB_WORKSPACE/$CORE_ARTEFACT" sh adapters/opencode/test/run.sh
+      - name: Run the OpenCode package tests
+        run: |
+          DRAFTSMAN_BIN="$GITHUB_WORKSPACE/$CORE_ARTEFACT" \
+              sh adapters/opencode/tests/test_package.sh
+          DRAFTSMAN_BIN="$GITHUB_WORKSPACE/$CORE_ARTEFACT" \
+              sh adapters/opencode/tests/test_init.sh
 
       - name: Assemble the OpenCode package and pack the tarball
         run: |

@@ -111,7 +111,8 @@ sh scripts/build-release.sh
 ( cd core && mise exec -- cargo test )
 sh adapters/claude-code/build.sh --version <version> --core-bin dist/draftsman-linux-x86_64
 sh adapters/claude-code/tests/test_package.sh
-DRAFTSMAN_BIN="$PWD/dist/draftsman-linux-x86_64" sh adapters/opencode/test/run.sh
+DRAFTSMAN_BIN="$PWD/dist/draftsman-linux-x86_64" sh adapters/opencode/tests/test_package.sh
+DRAFTSMAN_BIN="$PWD/dist/draftsman-linux-x86_64" sh adapters/opencode/tests/test_init.sh
 sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
 ( cd adapters/opencode/dist && npm pack )
 ( cd adapters/opencode/dist && npm publish --dry-run --registry https://registry.npmjs.org/ )

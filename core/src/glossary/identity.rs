@@ -1,4 +1,4 @@
-//! Term identity (architecture A.4): NFC → trim → whitespace collapse,
+//! Term identity: NFC → trim → whitespace collapse,
 //! case-sensitive comparison, ASCII case folding for case-insensitive
 //! comparisons.
 
@@ -48,7 +48,7 @@ pub fn folded_key(key: &IdentityKey) -> FoldedKey {
 }
 
 /// The Unicode version of the normalisation data the identity pipeline uses
-/// (§A.4), reported by `version` (§11.10). The value comes from the
+///, reported by `version`. The value comes from the
 /// `unicode-normalization` crate, which is pinned exactly, so it cannot
 /// drift without a deliberate dependency change.
 pub fn unicode_version() -> String {

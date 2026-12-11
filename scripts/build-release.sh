@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build, verify and stage the Draftsman core release artifact
-# (architecture §14.3, §20.1).
+#.
 #
 # Verifies that the release binary is fully static (no dynamic linker, no
 # shared libc), smoke-runs `draftsman version`, then stages the

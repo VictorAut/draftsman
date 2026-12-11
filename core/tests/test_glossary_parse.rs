@@ -1,4 +1,4 @@
-//! A.1 structural rules (spec §3, todos 2.1–2.6): heading recognition,
+//! Structural rules: heading recognition,
 //! fences, entries and sections, term-section list items, `Related`.
 
 use draftsman_core::glossary::codes;

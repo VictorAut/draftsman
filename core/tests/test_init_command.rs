@@ -1,5 +1,5 @@
 //! End-to-end integration tests for the hidden internal initialisation
-//! subcommand (§8.4, §6.6): the staged-file handoff, the refusal ladder, the
+//! subcommand: the staged-file handoff, the refusal ladder, the
 //! governance-content rule, the input-path defects, the manifest content and
 //! the non-regular-path edges.
 //! The engine-level cases are unit tests beside their modules.
@@ -58,7 +58,7 @@ fn write_file(path: &Path, bytes: &[u8]) {
     std::fs::write(path, bytes).unwrap();
 }
 
-/// Stages the two inputs under the §12.5 staging convention and returns
+/// Stages the two inputs under the staging convention and returns
 /// their paths.
 fn stage(root: &Path, glossary: &[u8], governance: &[u8]) -> (PathBuf, PathBuf) {
     let dir = root.join(".draftsman-staging/agent");

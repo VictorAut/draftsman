@@ -1,4 +1,4 @@
-//! The internal initialisation engine (§8.4, §6.6): the refusal ladder,
+//! The internal initialisation engine: the refusal ladder,
 //! the staged input files, candidate-glossary validation, the manifest-last
 //! write sequence and the outcome composition.
 //!
@@ -9,12 +9,12 @@
 //! written before every refusal check, every input read and every
 //! candidate-validation check has passed.
 //!
-//! Exit mapping (§8.4, §11.5): the refusal findings and an invalid input
+//! Exit mapping: the refusal findings and an invalid input
 //! path exit as an invocation failure; a non-regular or unreadable input
 //! exits as an operational failure; the governance-content and
 //! candidate-validation findings exit as a **validation failure** regardless
 //! of their invocation domain — an architecture-stated domain-to-category
-//! override of the same kind as the §11.5 pinned edges; write and rollback
+//! override of the same kind as the pinned edges; write and rollback
 //! failures exit as an operational failure.
 
 pub mod inputs;
@@ -49,7 +49,7 @@ pub struct InitOutcome {
     pub exit: ExitCategory,
 }
 
-/// Runs the initialisation ladder (§8.4): the refusal checks, the two input
+/// Runs the initialisation ladder: the refusal checks, the two input
 /// reads, the governance-content check, candidate validation and the staged
 /// writes — aborting at the first failing step, with nothing written before
 /// the write phase.
@@ -101,7 +101,7 @@ pub fn run(params: InitParams) -> InitOutcome {
         }
     };
 
-    // The governance-content check (§8.4): the marker prefix on the
+    // The governance-content check: the marker prefix on the
     // candidate content. A content defect is an invocation-domain finding
     // exiting as a validation failure.
     if let Err(error) = inputs::check_governance(&governance_bytes) {
@@ -111,7 +111,7 @@ pub fn run(params: InitParams) -> InitOutcome {
         };
     }
 
-    // Candidate validation (§12.1): the candidate glossary is validated
+    // Candidate validation: the candidate glossary is validated
     // exactly as `validate` would validate a glossary file; error-severity
     // findings fail the operation before anything is written. Warnings and
     // informational findings do not block and are reported in the final
@@ -149,7 +149,7 @@ pub fn run(params: InitParams) -> InitOutcome {
 }
 
 /// Converts a glossary-engine finding into the Appendix B envelope type
-/// (§11.7, AD-004): the `.draftsman/glossary.md:<line>` location.
+///: the `.draftsman/glossary.md:<line>` location.
 pub fn convert_glossary_finding(finding: &GlossaryFinding) -> Finding {
     Finding::new(
         domain::GLOSSARY,
@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn governance_content_findings_exit_validation_failure() {
-        // The pinned §8.4 mapping: the invocation-domain governance-content
+        // The pinned mapping: the invocation-domain governance-content
         // finding exits as a validation failure, not the default invocation
         // mapping.
         let fixture = unique_dir("pinned-mapping");

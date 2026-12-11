@@ -1,6 +1,6 @@
 //! The draftsman core library: the deterministic glossary engine, the
 //! manifest model, the envelope and exit vocabulary, and the internal
-//! initialisation engine (§8.4). The binary wires commands around it.
+//! initialisation engine. The binary wires commands around it.
 //!
 //! The library contains no CLI types: the command wiring converts engine
 //! findings into the Appendix B envelope.

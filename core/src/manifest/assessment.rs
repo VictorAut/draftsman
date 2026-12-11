@@ -1,4 +1,4 @@
-//! Manifest assessment: the manifest's structural state (architecture §12.2
+//! Manifest assessment: the manifest's structural state
 //! validity rule) realised as a pure function of manifest bytes.
 
 use serde_json::Value;
@@ -6,7 +6,7 @@ use serde_json::Value;
 use crate::manifest::model::ManifestProblem;
 use crate::manifest::validity;
 
-/// The assessment outcome for a manifest (§12.2).
+/// The assessment outcome for a manifest.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ManifestState {
     /// Read, but not a parseable JSON object.
@@ -19,7 +19,7 @@ pub enum ManifestState {
 
 /// Assesses manifest bytes against the shape rules.
 ///
-/// Pipeline (§12.2): parse; classify a non-object as `NotAnObject`; run the
+/// Pipeline: parse; classify a non-object as `NotAnObject`; run the
 /// shape validator. The assessment performs no filesystem access.
 pub fn assess(bytes: &[u8]) -> ManifestState {
     let Ok(value) = serde_json::from_slice::<Value>(bytes) else {

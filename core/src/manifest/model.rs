@@ -1,12 +1,12 @@
-//! Typed views over the parsed manifest (architecture §12.2): the named
+//! Typed views over the parsed manifest: the named
 //! shape problems the validators share.
 //!
 //! The manifest itself is inspected as a `serde_json::Value`, never a
-//! derived struct (§12.2): missing-field and wrong-type failures must be
+//! derived struct: missing-field and wrong-type failures must be
 //! named, stable problems rather than serialisation error strings, and
 //! unknown fields are tolerated by default.
 
-/// A named, stable manifest shape problem (§12.2 validity rule).
+/// A named, stable manifest shape problem.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManifestProblem {
     /// The manifest location the problem names, e.g. `initialised.state`.

@@ -1,4 +1,4 @@
-//! Process exit categories (architecture §11.5).
+//! Process exit categories.
 
 /// The four exit categories with stable, documented numeric values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

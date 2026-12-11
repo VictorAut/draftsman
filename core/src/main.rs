@@ -1,5 +1,5 @@
 //! Entry point: parse → dispatch → explicit exit-code mapping
-//! (architecture §11.5, §11.6).
+//!.
 
 mod cli;
 mod commands;

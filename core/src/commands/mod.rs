@@ -1,5 +1,4 @@
-//! Shared command prelude and per-command bodies (architecture §11.5,
-//! §11.8 step 1, §14.2).
+//! Shared command prelude and per-command bodies.
 
 pub mod internal;
 pub mod validate;
@@ -56,7 +55,7 @@ pub fn non_regular_manifest_finding(path: &Path) -> Finding {
 }
 
 /// The `filesystem`-domain error finding for a non-regular canonical path
-/// a command observes (§11.5 edge 7): the message names the path.
+/// a command observes: the message names the path.
 pub fn non_regular_canonical_path_finding(path: &Path) -> Finding {
     Finding::new(
         domain::FILESYSTEM,
@@ -103,11 +102,11 @@ pub(crate) fn failure_envelope(
 
 /// The shared prelude, in order:
 ///
-/// 1. resolve the project root (§11.3); on failure, an envelope without
+/// 1. resolve the project root; on failure, an envelope without
 ///    `project_root`, `invocation_failure`, exit 2;
 /// 2. the manifest probe (lstat classification).
 ///
-/// `version` never uses this prelude (§11.10).
+/// `version` never uses this prelude.
 pub fn prelude(
     command: &'static str,
     raw_root: &std::ffi::OsStr,

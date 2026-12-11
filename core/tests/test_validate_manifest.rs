@@ -1,5 +1,5 @@
-//! End-to-end `validate` manifest-integration tests (architecture §11.7,
-//! §12.2): the manifest assessment's findings are manifest-domain warnings —
+//! End-to-end `validate` manifest-integration tests: the manifest
+//! assessment's findings are manifest-domain warnings —
 //! validate never fails on them — and the missing-glossary condition applies
 //! only when the manifest assesses as initialised.
 
@@ -76,7 +76,7 @@ fn code_at(envelope: &Value, index: usize) -> String {
         .to_string()
 }
 
-// --- §11.7: a valid manifest adds no manifest finding ---
+// --- a valid manifest adds no manifest finding ---
 
 #[test]
 fn validate_valid_manifest_no_manifest_findings() {
@@ -144,7 +144,7 @@ fn validate_legacy_manifest_still_validates_the_glossary() {
     cleanup(&dir);
 }
 
-// --- §11.7: manifest problems are warnings; the glossary is still validated ---
+// --- manifest problems are warnings; the glossary is still validated ---
 
 #[test]
 fn validate_shape_invalid_manifest_warning_glossary_still_validated() {
@@ -173,7 +173,7 @@ fn validate_shape_invalid_manifest_warning_glossary_still_validated() {
     cleanup(&dir);
 }
 
-// --- §11.5 edge 4: the missing-glossary matrix over manifest states ---
+// --- the missing-glossary matrix over manifest states ---
 
 #[test]
 fn missing_glossary_valid_manifest_validation_failure() {
@@ -189,7 +189,7 @@ fn missing_glossary_valid_manifest_validation_failure() {
 
 #[test]
 fn missing_glossary_invalid_manifest_no_missing_glossary() {
-    // A shape-invalid manifest is not an initialised project (§6.5): the
+    // A shape-invalid manifest is not an initialised project: the
     // manifest finding is the sole carrier and edge 4 does not apply.
     let dir = unique_dir("missing-invalid");
     write_manifest(&dir, "{}");
@@ -204,7 +204,7 @@ fn missing_glossary_invalid_manifest_no_missing_glossary() {
 
 #[test]
 fn missing_glossary_no_manifest_not_initialised() {
-    // Continuity of the no-manifest ladder (§11.5 edge 2).
+    // Continuity of the no-manifest ladder.
     let dir = unique_dir("missing-no-manifest");
     std::fs::create_dir_all(dir.join(".draftsman")).unwrap();
     let (code, envelope, _) = run_json(&dir);
@@ -213,7 +213,7 @@ fn missing_glossary_no_manifest_not_initialised() {
     cleanup(&dir);
 }
 
-// --- §11.5 edges 6 and 7: the manifest's own readability ---
+// --- the manifest's own readability ---
 
 #[test]
 fn validate_manifest_unreadable_operational_failure() {
@@ -235,7 +235,7 @@ fn validate_manifest_unreadable_operational_failure() {
 #[test]
 #[cfg(unix)]
 fn validate_manifest_io_unreadable_reports_the_manifest_unreadable_finding() {
-    // §11.5 edge 6: a manifest that exists as a regular file but cannot be
+    // A manifest that exists as a regular file but cannot be
     // read for I/O reasons exits operational_failure (root-guarded).
     use std::os::unix::fs::PermissionsExt;
     let dir = unique_dir("io-unreadable");
@@ -269,7 +269,7 @@ fn validate_manifest_non_regular_operational_failure() {
     cleanup(&dir);
 }
 
-// --- §11.5's exit precedence: a filesystem error dominates ---
+// --- exit precedence: a filesystem error dominates ---
 
 #[test]
 fn filesystem_error_dominates_with_a_manifest_problem_also_present() {

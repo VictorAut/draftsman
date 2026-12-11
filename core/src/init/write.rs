@@ -1,5 +1,5 @@
 //! The manifest-last write sequence of the internal initialisation operation
-//! (§6.6, §12.1): the canonical files are written first and the manifest is
+//!: the canonical files are written first and the manifest is
 //! committed last as the single commit point. The refusal ladder established
 //! that no canonical file exists, so every file this sequence writes is
 //! created by this run. On a failure before the commit point those created
@@ -11,8 +11,8 @@
 //! Canonical paths are never followed through symlinks for writes: the
 //! refusal probe established every component as a real directory or regular
 //! file under lstat semantics, and writes go to the literal canonical path
-//! (§11.5 edge 7). The lstat→write race is the documented residual
-//! limitation (§12.3, §12.6).
+//!. The lstat→write race is the documented residual
+//! limitation.
 
 use std::path::{Path, PathBuf};
 
@@ -40,7 +40,7 @@ struct WriteState {
     created: Vec<PathBuf>,
 }
 
-/// Executes the write sequence (§6.6): creation of `.draftsman/` when
+/// Executes the write sequence: creation of `.draftsman/` when
 /// absent, the glossary write, the governance write, and the manifest write
 /// last — the single commit point. Every failure before the commit point
 /// applies the best-effort rollback and reports the original error plus any
@@ -101,7 +101,7 @@ fn write_canonical_files(
         );
     }
 
-    // The manifest is committed last (§6.6).
+    // The manifest is committed last.
     let manifest_bytes = manifest_init::serialise(&manifest_init::initial_manifest()).into_bytes();
     state.created.push(manifest_path.clone());
     if let Err(error) = atomic_write(&manifest_path, &manifest_bytes) {
@@ -112,14 +112,14 @@ fn write_canonical_files(
         );
     }
 
-    // The commit point has passed: the project is initialised (§6.5).
+    // The commit point has passed: the project is initialised.
     WriteReport {
         committed: true,
         findings,
     }
 }
 
-/// The failure path (§6.6): the original error finding, then the
+/// The failure path: the original error finding, then the
 /// best-effort rollback applied in reverse write order, then the honest
 /// incomplete-rollback report.
 fn fail(mut findings: Vec<Finding>, original: Finding, state: &WriteState) -> WriteReport {

@@ -38,7 +38,7 @@ Your responsibility is to complete the individual work item assigned by the lead
 2. Read its approved `spec.md`, `plan.md` and `todo.md`.
 3. Read the relevant sections of `.dev/SYSTEM.md` and applicable project instructions.
 4. Inspect the existing implementation before making changes.
-5. Invoke the skills `incremental-implementation` and/or `test-driven-implementation`
+5. Invoke the skills `incremental-implementation` and/or `test-driven-development`
 6. Implement the assigned scope.
 7. Update the checkboxes in the assigned `todo.md` as work progresses.
 8. Write and maintain appropriate tests.

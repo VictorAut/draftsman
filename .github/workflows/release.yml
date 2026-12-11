@@ -48,25 +48,49 @@ jobs:
           cache: false
 
       - name: Validate the tag and the hand-maintained versions
-        id: tag
         run: |
           set -eu
-          # A file in between, so the step's success does not depend on the
-          # shell's pipefail setting.
-          sh scripts/release/check-tag.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/tag.env"
-          cat "$RUNNER_TEMP/tag.env"
-          cat "$RUNNER_TEMP/tag.env" >> "$GITHUB_ENV"
-          cat "$RUNNER_TEMP/tag.env" >> "$GITHUB_OUTPUT"
+          fail() {
+              printf 'release: %s\n' "$1" >&2
+              exit 1
+          }
 
-      - name: Vendor the core dependencies
-        run: |
-          set -eu
-          # core/vendor/ is not tracked, and core/.cargo/config.toml replaces
-          # crates.io with it. cargo vendor ignores [source] configuration by
-          # default, so it fetches from crates.io into the expected directory;
-          # --locked pins the committed Cargo.lock.
-          ( cd core && mise exec -- cargo vendor --locked vendor > /dev/null )
-          test -d core/vendor
+          tag="$GITHUB_REF_NAME"
+
+          # The tag filter above is a glob and admits more than this.
+          printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+              || fail "tag must be v<major>.<minor>.<patch>: $tag"
+          version=${tag#v}
+
+          # The checkout must be the tagged commit.
+          tagged=$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}") \
+              || fail "the tag $tag is not present in this checkout (fetch tags: fetch-depth 0)"
+          commit=$(git rev-parse --verify HEAD)
+          [ "$commit" = "$tagged" ] \
+              || fail "HEAD is $commit but $tag points at $tagged"
+
+          # Both hand-maintained versions must already say the tagged version.
+          core_version=$(sed -n '/^\[package\]/,/^\[/s/^version = "\([^"]*\)"$/\1/p' \
+              core/Cargo.toml | head -n 1)
+          [ -n "$core_version" ] || fail "could not read the version from core/Cargo.toml"
+          [ "$core_version" = "$version" ] \
+              || fail "core/Cargo.toml version $core_version does not match tag $tag"
+
+          package_version=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+              adapters/opencode/package.json | head -n 1)
+          [ -n "$package_version" ] \
+              || fail "could not read the version from adapters/opencode/package.json"
+          [ "$package_version" = "$version" ] \
+              || fail "adapters/opencode/package.json version $package_version does not match tag $tag"
+
+          # Written only after every check passes, so a failure exports nothing.
+          env_file="$RUNNER_TEMP/tag.env"
+          printf 'RELEASE_VERSION=%s\n' "$version" > "$env_file"
+          printf 'RELEASE_COMMIT=%s\n' "$commit" >> "$env_file"
+          printf 'CORE_VERSION=%s\n' "$core_version" >> "$env_file"
+          printf 'PACKAGE_VERSION=%s\n' "$package_version" >> "$env_file"
+          cat "$env_file"
+          cat "$env_file" >> "$GITHUB_ENV"
 
       - name: Build the core from the tagged source
         run: sh scripts/build-release.sh
@@ -83,15 +107,19 @@ jobs:
           set -eu
           sh adapters/claude-code/build.sh --version "$RELEASE_VERSION" \
               --core-bin "$CORE_ARTEFACT"
-          sh adapters/claude-code/tests/package.test.sh
+          sh adapters/claude-code/tests/test_package.sh
 
-      - name: Run the OpenCode package suite
-        run: DRAFTSMAN_BIN="$GITHUB_WORKSPACE/$CORE_ARTEFACT" sh adapters/opencode/test/run.sh
+      - name: Run the OpenCode package tests
+        run: |
+          DRAFTSMAN_BIN="$GITHUB_WORKSPACE/$CORE_ARTEFACT" \
+              sh adapters/opencode/tests/test_package.sh
+          DRAFTSMAN_BIN="$GITHUB_WORKSPACE/$CORE_ARTEFACT" \
+              sh adapters/opencode/tests/test_init.sh
 
       - name: Assemble the OpenCode package and pack the tarball
         run: |
           set -eu
-          sh adapters/opencode/scripts/assemble.sh --core-bin "$CORE_ARTEFACT"
+          sh adapters/opencode/build.sh --core-bin "$CORE_ARTEFACT"
           grep -Fq "\"version\": \"$RELEASE_VERSION\"" adapters/opencode/dist/package.json
           mkdir -p dist/release
           ( cd adapters/opencode/dist && npm pack --pack-destination "$GITHUB_WORKSPACE/dist/release" )
@@ -100,20 +128,80 @@ jobs:
       - name: Publish the OpenCode package to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: sh scripts/release/publish-npm.sh --expect-version "$RELEASE_VERSION"
+        run: sh scripts/release/publish-npm.sh "$RELEASE_VERSION"
 
       - name: Push the Claude Code plugin to the distribution branch
         id: claude
         run: |
           set -eu
-          sh scripts/release/push-dist-branch.sh \
-              --tree target/claude-code-plugin \
-              --branch "$CLAUDE_DIST_BRANCH" \
-              --version "$RELEASE_VERSION" \
-              --source-commit "$RELEASE_COMMIT" \
-              --remote origin > "$RUNNER_TEMP/claude.env"
-          cat "$RUNNER_TEMP/claude.env"
-          cat "$RUNNER_TEMP/claude.env" >> "$GITHUB_OUTPUT"
+          fail() {
+              printf 'release: %s\n' "$1" >&2
+              exit 1
+          }
+
+          tree=target/claude-code-plugin
+
+          # The branch name is a workflow variable, so it is still guarded.
+          case $CLAUDE_DIST_BRANCH in
+              main|master) fail "refusing to force-push $CLAUDE_DIST_BRANCH" ;;
+          esac
+
+          # The contents of the branch are exactly the assembled plugin tree.
+          [ -d "$tree" ] || fail "not a directory: $tree"
+          [ -f "$tree/.claude-plugin/plugin.json" ] \
+              || fail "missing $tree/.claude-plugin/plugin.json: is this an assembled plugin?"
+          [ -x "$tree/core/draftsman" ] || fail "missing executable $tree/core/draftsman"
+          if [ -e "$tree/marketplace.json" ]; then
+              fail "refusing to publish $tree/marketplace.json: the marketplace manifest is out of scope"
+          fi
+          grep -Fq "\"version\": \"$RELEASE_VERSION\"" "$tree/.claude-plugin/plugin.json" \
+              || fail "plugin.json version is not $RELEASE_VERSION"
+
+          git_dir=$(git rev-parse --absolute-git-dir) \
+              || fail "could not resolve the git directory"
+
+          # Reserve a private index path, then unlink it: git treats an existing
+          # empty file as a corrupt index, and the first staging command creates
+          # the file.
+          index=$(mktemp)
+          rm -f "$index"
+          cleanup() { rm -f "$index"; }
+          trap cleanup EXIT INT TERM
+
+          # Stage the tree into a throwaway index. The tree is made the
+          # work-tree root, so the recorded paths are root-relative (no
+          # target/claude-code-plugin/ prefix); -f keeps any ignored name out of
+          # the ignore rules' reach. The real index is never read or written.
+          (
+              cd "$tree"
+              GIT_DIR="$git_dir" GIT_WORK_TREE="$PWD" GIT_INDEX_FILE="$index" \
+                  git add -A -f -- .
+          ) || fail "could not stage the plugin tree"
+          tree_sha=$(GIT_DIR="$git_dir" GIT_INDEX_FILE="$index" git write-tree) \
+              || fail "could not write the plugin tree object"
+
+          # One parentless commit, force-pushed, so the branch always holds
+          # exactly the latest release.
+          commit=$(
+              GIT_DIR="$git_dir" \
+              GIT_AUTHOR_NAME='github-actions[bot]' \
+              GIT_AUTHOR_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' \
+              GIT_COMMITTER_NAME='github-actions[bot]' \
+              GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' \
+              git commit-tree "$tree_sha" \
+                  -m "Release v$RELEASE_VERSION" \
+                  -m "Plugin version: $RELEASE_VERSION
+          Source commit: $RELEASE_COMMIT"
+          ) || fail "could not create the release commit"
+
+          git --git-dir="$git_dir" push --force origin \
+              "$commit:refs/heads/$CLAUDE_DIST_BRANCH"
+
+          claude_env="$RUNNER_TEMP/claude.env"
+          printf 'commit=%s\n' "$commit" > "$claude_env"
+          printf 'branch=%s\n' "$CLAUDE_DIST_BRANCH" >> "$claude_env"
+          cat "$claude_env"
+          cat "$claude_env" >> "$GITHUB_OUTPUT"
 
       - name: Upload the release artefacts
         if: always()

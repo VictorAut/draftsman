@@ -1,7 +1,7 @@
 //! End-to-end integration tests for the hidden internal initialisation
-//! subcommand (§8.4, §6.6): the staged-file handoff, the refusal ladder and
-//! override behaviour, the governance-content and retention rules, the
-//! input-path defects, the manifest content and the non-regular-path edges.
+//! subcommand (§8.4, §6.6): the staged-file handoff, the refusal ladder, the
+//! governance-content rule, the input-path defects, the manifest content and
+//! the non-regular-path edges.
 //! The engine-level cases are unit tests beside their modules.
 
 use std::os::unix::ffi::OsStrExt;
@@ -10,8 +10,6 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::Value;
-
-use draftsman_core::manifest::sha256_hex;
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -32,15 +30,9 @@ fn cleanup(path: &Path) {
     let _ = std::fs::remove_file(path);
 }
 
-/// Runs `draftsman --json init` against `root` with the two staged paths.
-fn run_init(
-    root: &Path,
-    glossary: &Path,
-    governance: &Path,
-    extra_args: &[&str],
-) -> (Option<i32>, Value) {
+/// Runs `draftsman init` against `root` with the two staged paths.
+fn run_init(root: &Path, glossary: &Path, governance: &Path) -> (Option<i32>, Value) {
     let output = Command::new(env!("CARGO_BIN_EXE_draftsman"))
-        .arg("--json")
         .arg("init")
         .arg("--project-root")
         .arg(root)
@@ -48,7 +40,6 @@ fn run_init(
         .arg(glossary)
         .arg("--governance-file")
         .arg(governance)
-        .args(extra_args)
         .output()
         .expect("the binary can be spawned");
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -87,15 +78,21 @@ const GLOSSARY_RELATIVE: &str = ".draftsman/glossary.md";
 const GOVERNANCE_RELATIVE: &str = ".draftsman/governance.md";
 const MANIFEST_RELATIVE: &str = ".draftsman/manifest.json";
 
-const HASH_A: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-
-/// A valid v1 manifest (§12.2) that claims initialisation.
+/// A valid manifest that claims initialisation.
 fn valid_manifest_json() -> String {
     serde_json::json!({
-        "schema_version": 1,
+        "initialised": {"state": true}
+    })
+    .to_string()
+}
+
+/// A valid manifest carrying every legacy field: still valid, so `init`
+/// refuses it as already initialised.
+fn legacy_manifest_json() -> String {
+    serde_json::json!({
+        "schema_version": 2,
         "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 1,
-        "glossary_hash": HASH_A,
+        "generator_version": 7,
         "artefacts": []
     })
     .to_string()
@@ -116,16 +113,16 @@ fn finding_by_code<'a>(envelope: &'a Value, code: &str) -> &'a Value {
 fn init_happy_path_writes_canonical_files_and_manifest() {
     let fixture = unique_dir("happy");
     let (glossary, governance) = staged_defaults(&fixture);
-    let (code, envelope) = run_init(&fixture, &glossary, &governance, &[]);
+    let (code, envelope) = run_init(&fixture, &glossary, &governance);
     assert_eq!(code, Some(0));
     assert_eq!(envelope["command"], "init");
     assert_eq!(envelope["outcome"], "success");
     assert_eq!(envelope["exit_category"], "success");
     assert_eq!(envelope["findings"], serde_json::json!([]));
-    // Presence table: compatibility present, artefacts and generation absent.
-    assert!(envelope["compatibility"].is_object());
-    assert!(envelope.get("artefacts").is_none());
-    assert!(envelope.get("generation").is_none());
+    // Presence table: project_root present, no version keys.
+    assert!(envelope["project_root"].is_string());
+    assert!(envelope.get("version").is_none());
+    assert!(envelope.get("unicode_version").is_none());
     // The written files are exactly the staged inputs.
     assert_eq!(
         std::fs::read(fixture.join(GLOSSARY_RELATIVE)).unwrap(),
@@ -135,10 +132,10 @@ fn init_happy_path_writes_canonical_files_and_manifest() {
         std::fs::read(fixture.join(GOVERNANCE_RELATIVE)).unwrap(),
         GOVERNANCE
     );
-    // The manifest records the hash of the committed glossary bytes.
+    // The manifest records initialisation.
     let manifest = std::fs::read_to_string(fixture.join(MANIFEST_RELATIVE)).unwrap();
     let value: Value = serde_json::from_str(&manifest).unwrap();
-    assert_eq!(value["glossary_hash"], sha256_hex(GLOSSARY));
+    assert_eq!(value["initialised"]["state"], true);
     cleanup(&fixture);
 }
 
@@ -146,22 +143,22 @@ fn init_happy_path_writes_canonical_files_and_manifest() {
 fn init_manifest_content_exact() {
     let fixture = unique_dir("manifest-exact");
     let (glossary, governance) = staged_defaults(&fixture);
-    let (_, envelope) = run_init(&fixture, &glossary, &governance, &[]);
+    let (_, envelope) = run_init(&fixture, &glossary, &governance);
     assert_eq!(envelope["outcome"], "success");
     let manifest = std::fs::read_to_string(fixture.join(MANIFEST_RELATIVE)).unwrap();
-    // Exactly the five normative fields (§12.2), pretty JSON with one
-    // trailing LF, deterministic bytes.
-    let expected = serde_json::json!({
-        "schema_version": 1,
-        "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 6,
-        "glossary_hash": sha256_hex(GLOSSARY),
-        "artefacts": []
-    });
-    let expected_text = serde_json::to_string_pretty(&expected).unwrap() + "\n";
+    // Exactly the one section, pretty JSON with one trailing LF,
+    // deterministic bytes.
+    let expected_text = "{\n  \"initialised\": {\n    \"state\": true\n  }\n}\n";
     assert_eq!(manifest, expected_text);
     let value: Value = serde_json::from_str(&manifest).unwrap();
-    assert!(value.as_object().unwrap().len() == 5, "{value}");
+    let keys: Vec<&str> = value
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(keys, ["initialised"], "{value}");
+    assert!(value.get("artefacts").is_none());
     cleanup(&fixture);
 }
 
@@ -171,7 +168,7 @@ fn init_swapped_files_fail_the_marker_check() {
     // enforces the content contract at the file level.
     let fixture = unique_dir("swapped");
     let (glossary, governance) = stage(&fixture, GOVERNANCE, GLOSSARY);
-    let (code, envelope) = run_init(&fixture, &glossary, &governance, &[]);
+    let (code, envelope) = run_init(&fixture, &glossary, &governance);
     assert_eq!(code, Some(3));
     assert_eq!(
         finding_by_code(&envelope, "GOVERNANCE_MARKER_MISSING")["domain"],
@@ -186,12 +183,12 @@ fn an_empty_draftsman_directory_alone_does_not_refuse() {
     let fixture = unique_dir("empty-dir");
     std::fs::create_dir_all(fixture.join(".draftsman")).unwrap();
     let (glossary, governance) = staged_defaults(&fixture);
-    let (code, envelope) = run_init(&fixture, &glossary, &governance, &[]);
+    let (code, envelope) = run_init(&fixture, &glossary, &governance);
     assert_eq!(code, Some(0), "{envelope}");
     cleanup(&fixture);
 }
 
-// --- AC 2: refusals and override behaviour --------------------------------
+// --- AC 2: refusals -------------------------------------------------------
 
 #[test]
 fn init_refuses_valid_initialised_manifest() {
@@ -204,7 +201,7 @@ fn init_refuses_valid_initialised_manifest() {
     // resolving or reading either input.
     let missing_glossary = fixture.join("absent-glossary.md");
     let missing_governance = fixture.join("absent-governance.md");
-    let (code, envelope) = run_init(&fixture, &missing_glossary, &missing_governance, &[]);
+    let (code, envelope) = run_init(&fixture, &missing_glossary, &missing_governance);
     assert_eq!(code, Some(2));
     assert_eq!(envelope["exit_category"], "invocation_failure");
     let finding = finding_by_code(&envelope, "ALREADY_INITIALISED");
@@ -215,31 +212,33 @@ fn init_refuses_valid_initialised_manifest() {
 }
 
 #[test]
-fn init_refuses_newer_schema_manifest_as_initialised() {
-    let fixture = unique_dir("refusal-newer");
-    let manifest = serde_json::json!({
-        "schema_version": 2,
-        "initialised": {"state": true, "glossary_schema_version": 1},
-        "generator_version": 1,
-        "glossary_hash": HASH_A,
-        "artefacts": []
-    })
-    .to_string();
-    write_file(&fixture.join(MANIFEST_RELATIVE), manifest.as_bytes());
+fn init_refuses_a_legacy_field_manifest_as_already_initialised() {
+    // A valid manifest carrying legacy version fields is simply valid: it
+    // refuses initialisation with the single unit refusal, whose message
+    // names no version.
+    let fixture = unique_dir("refusal-legacy-fields");
+    write_file(
+        &fixture.join(MANIFEST_RELATIVE),
+        legacy_manifest_json().as_bytes(),
+    );
     let missing_glossary = fixture.join("absent-glossary.md");
     let missing_governance = fixture.join("absent-governance.md");
-    let (code, envelope) = run_init(&fixture, &missing_glossary, &missing_governance, &[]);
-    assert_eq!(code, Some(2));
+    let (code, envelope) = run_init(&fixture, &missing_glossary, &missing_governance);
+    assert_eq!(code, Some(2), "{envelope}");
+    let findings = envelope["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "a single refusal: {envelope}");
     let finding = finding_by_code(&envelope, "ALREADY_INITIALISED");
-    assert!(
-        finding["message"].as_str().unwrap().contains("2"),
-        "the message names the recorded schema version: {finding}"
+    assert_eq!(finding["message"], "the project is already initialised");
+    // The manifest was not overwritten.
+    assert_eq!(
+        std::fs::read(fixture.join(MANIFEST_RELATIVE)).unwrap(),
+        legacy_manifest_json().into_bytes()
     );
     cleanup(&fixture);
 }
 
 #[test]
-fn init_refuses_existing_canonical_files_without_override() {
+fn init_refuses_existing_canonical_files() {
     // Each canonical file alone and in combination: one finding naming
     // every pre-existing path in the fixed order glossary, governance,
     // manifest.
@@ -259,7 +258,7 @@ fn init_refuses_existing_canonical_files_without_override() {
         }
         let missing_glossary = fixture.join("absent-glossary.md");
         let missing_governance = fixture.join("absent-governance.md");
-        let (code, envelope) = run_init(&fixture, &missing_glossary, &missing_governance, &[]);
+        let (code, envelope) = run_init(&fixture, &missing_glossary, &missing_governance);
         assert_eq!(code, Some(2), "{envelope}");
         assert_eq!(envelope["exit_category"], "invocation_failure");
         let exists = envelope["findings"]
@@ -300,7 +299,7 @@ fn init_refusals_precede_the_input_reads() {
     write_file(&fixture.join(GLOSSARY_RELATIVE), b"pre-existing");
     let missing_glossary = fixture.join("absent-glossary.md");
     let missing_governance = fixture.join("absent-governance.md");
-    let (code, envelope) = run_init(&fixture, &missing_glossary, &missing_governance, &[]);
+    let (code, envelope) = run_init(&fixture, &missing_glossary, &missing_governance);
     assert_eq!(code, Some(2));
     assert_eq!(
         finding_by_code(&envelope, "ALREADY_EXISTS")["domain"],
@@ -310,92 +309,7 @@ fn init_refusals_precede_the_input_reads() {
     cleanup(&fixture);
 }
 
-#[test]
-fn init_override_overwrites_preexisting_files() {
-    let fixture = unique_dir("override");
-    write_file(&fixture.join(GLOSSARY_RELATIVE), b"old glossary");
-    write_file(&fixture.join(GOVERNANCE_RELATIVE), b"old governance");
-    write_file(&fixture.join(MANIFEST_RELATIVE), b"not json");
-    let (glossary, governance) = staged_defaults(&fixture);
-    let (code, envelope) = run_init(&fixture, &glossary, &governance, &["--override"]);
-    assert_eq!(code, Some(0), "{envelope}");
-    assert_eq!(
-        std::fs::read(fixture.join(GLOSSARY_RELATIVE)).unwrap(),
-        GLOSSARY
-    );
-    assert_eq!(
-        std::fs::read(fixture.join(GOVERNANCE_RELATIVE)).unwrap(),
-        GOVERNANCE
-    );
-    let manifest = std::fs::read_to_string(fixture.join(MANIFEST_RELATIVE)).unwrap();
-    let value: Value = serde_json::from_str(&manifest).unwrap();
-    assert_eq!(value["glossary_hash"], sha256_hex(GLOSSARY));
-    // The core's own restore staging entries are cleaned on success.
-    assert!(
-        std::fs::read_dir(fixture.join(".draftsman-staging/core"))
-            .map(|entries| entries.count())
-            .unwrap_or(0)
-            == 0
-    );
-    cleanup(&fixture);
-}
-
-#[test]
-fn init_override_never_lifts_valid_manifest_refusal() {
-    let fixture = unique_dir("override-refused");
-    write_file(
-        &fixture.join(MANIFEST_RELATIVE),
-        valid_manifest_json().as_bytes(),
-    );
-    let (glossary, governance) = staged_defaults(&fixture);
-    let (code, envelope) = run_init(&fixture, &glossary, &governance, &["--override"]);
-    assert_eq!(code, Some(2));
-    assert_eq!(
-        finding_by_code(&envelope, "ALREADY_INITIALISED")["domain"],
-        "invocation"
-    );
-    // The manifest was not overwritten.
-    assert_eq!(
-        std::fs::read(fixture.join(MANIFEST_RELATIVE)).unwrap(),
-        valid_manifest_json().into_bytes()
-    );
-    cleanup(&fixture);
-}
-
-#[test]
-fn init_retention_requires_override() {
-    let fixture = unique_dir("retention-needs-override");
-    let (glossary, governance) = staged_defaults(&fixture);
-    let (code, envelope) = run_init(&fixture, &glossary, &governance, &["--retain-governance"]);
-    assert_eq!(code, Some(2));
-    assert_eq!(
-        finding_by_code(&envelope, "RETENTION_REQUIRES_OVERRIDE")["domain"],
-        "invocation"
-    );
-    assert!(!fixture.join(".draftsman").exists());
-    cleanup(&fixture);
-}
-
-#[test]
-fn init_retention_requires_existing_governance() {
-    let fixture = unique_dir("retention-needs-governance");
-    let (glossary, governance) = staged_defaults(&fixture);
-    let (code, envelope) = run_init(
-        &fixture,
-        &glossary,
-        &governance,
-        &["--override", "--retain-governance"],
-    );
-    assert_eq!(code, Some(2));
-    assert_eq!(
-        finding_by_code(&envelope, "RETENTION_WITHOUT_EXISTING_GOVERNANCE")["domain"],
-        "invocation"
-    );
-    assert!(!fixture.join(".draftsman").exists());
-    cleanup(&fixture);
-}
-
-// --- AC 3: the governance marker check and the retention exception --------
+// --- AC 3: the governance marker check ------------------------------------
 
 #[test]
 fn init_governance_file_without_marker_fails_before_any_write() {
@@ -409,7 +323,7 @@ fn init_governance_file_without_marker_fails_before_any_write() {
     {
         let fixture = unique_dir(&format!("wrong-marker-{index}"));
         let (glossary, governance) = stage(&fixture, GLOSSARY, governance_content);
-        let (code, envelope) = run_init(&fixture, &glossary, &governance, &[]);
+        let (code, envelope) = run_init(&fixture, &glossary, &governance);
         assert_eq!(code, Some(3), "{envelope}");
         assert_eq!(envelope["exit_category"], "validation_failure");
         assert_eq!(
@@ -422,49 +336,6 @@ fn init_governance_file_without_marker_fails_before_any_write() {
     }
 }
 
-#[test]
-fn init_retention_accepts_markerless_nonempty_governance() {
-    let fixture = unique_dir("retention-happy");
-    write_file(&fixture.join(GOVERNANCE_RELATIVE), b"prior governance");
-    let (glossary, governance) = stage(&fixture, GLOSSARY, b"the user-approved retained content");
-    let (code, envelope) = run_init(
-        &fixture,
-        &glossary,
-        &governance,
-        &["--override", "--retain-governance"],
-    );
-    assert_eq!(code, Some(0), "{envelope}");
-    // The retained content is written verbatim.
-    assert_eq!(
-        std::fs::read(fixture.join(GOVERNANCE_RELATIVE)).unwrap(),
-        b"the user-approved retained content"
-    );
-    assert!(fixture.join(MANIFEST_RELATIVE).exists());
-    cleanup(&fixture);
-}
-
-#[test]
-fn init_retention_rejects_empty_governance() {
-    let fixture = unique_dir("retention-empty");
-    write_file(&fixture.join(GOVERNANCE_RELATIVE), b"prior governance");
-    let (glossary, governance) = stage(&fixture, GLOSSARY, b"");
-    let (code, envelope) = run_init(
-        &fixture,
-        &glossary,
-        &governance,
-        &["--override", "--retain-governance"],
-    );
-    assert_eq!(code, Some(3));
-    assert_eq!(
-        finding_by_code(&envelope, "EMPTY_GOVERNANCE_STREAM")["domain"],
-        "invocation"
-    );
-    // Nothing else was written.
-    assert!(!fixture.join(GLOSSARY_RELATIVE).exists());
-    assert!(!fixture.join(MANIFEST_RELATIVE).exists());
-    cleanup(&fixture);
-}
-
 // --- AC 5: input path and regular-file defects ---------------------------
 
 #[test]
@@ -472,7 +343,7 @@ fn init_missing_input_is_unreadable() {
     let fixture = unique_dir("missing-input");
     let (glossary, _governance) = stage(&fixture, GLOSSARY, GOVERNANCE);
     let missing = fixture.join(".draftsman-staging/agent/absent-governance.md");
-    let (code, envelope) = run_init(&fixture, &glossary, &missing, &[]);
+    let (code, envelope) = run_init(&fixture, &glossary, &missing);
     assert_eq!(code, Some(4), "{envelope}");
     assert_eq!(envelope["exit_category"], "operational_failure");
     let finding = finding_by_code(&envelope, "INIT_INPUT_UNREADABLE");
@@ -503,7 +374,7 @@ fn init_non_regular_input_is_rejected() {
     std::fs::create_dir_all(fixture.join("directory-input")).unwrap();
 
     for bad in ["link.md", "escape.md", "directory-input"] {
-        let (code, envelope) = run_init(&fixture, &fixture.join(bad), &governance, &[]);
+        let (code, envelope) = run_init(&fixture, &fixture.join(bad), &governance);
         assert_eq!(code, Some(4), "{bad}: {envelope}");
         assert_eq!(envelope["exit_category"], "operational_failure", "{bad}");
         let finding = finding_by_code(&envelope, "INIT_INPUT_NOT_REGULAR");
@@ -533,12 +404,7 @@ fn init_input_under_draftsman_is_path_invalid() {
     std::fs::create_dir_all(fixture.join(".draftsman")).unwrap();
     std::fs::write(fixture.join(".draftsman/input.md"), GLOSSARY).unwrap();
     let (_, governance) = stage(&fixture, b"unused", GOVERNANCE);
-    let (code, envelope) = run_init(
-        &fixture,
-        &fixture.join(".draftsman/input.md"),
-        &governance,
-        &[],
-    );
+    let (code, envelope) = run_init(&fixture, &fixture.join(".draftsman/input.md"), &governance);
     assert_eq!(code, Some(2), "{envelope}");
     assert_eq!(envelope["exit_category"], "invocation_failure");
     let finding = finding_by_code(&envelope, "INIT_INPUT_PATH_INVALID");
@@ -561,7 +427,7 @@ fn init_input_outside_the_root_is_path_invalid() {
     let outside = unique_dir("input-outside-other");
     std::fs::write(outside.join("glossary.md"), GLOSSARY).unwrap();
     let (_, governance) = stage(&fixture, b"unused", GOVERNANCE);
-    let (code, envelope) = run_init(&fixture, &outside.join("glossary.md"), &governance, &[]);
+    let (code, envelope) = run_init(&fixture, &outside.join("glossary.md"), &governance);
     assert_eq!(code, Some(2), "{envelope}");
     assert_eq!(
         finding_by_code(&envelope, "INIT_INPUT_PATH_INVALID")["domain"],
@@ -575,15 +441,16 @@ fn init_input_outside_the_root_is_path_invalid() {
 #[test]
 fn init_missing_parent_then_dotdot_escape_is_refused_without_reading_outside() {
     // The lexical form of `absent/../../<outside>/glossary.md` would name a
-    // file outside the root, but the missing `absent` prefix must stop the
-    // walk first: the input is unreadable and the outside file is never read.
+    // file outside the root, but the missing `absent` prefix must stop
+    // canonicalisation first: the input is unreadable and the outside file is
+    // never read.
     let fixture = unique_dir("escape-missing-prefix");
     let outside = unique_dir("escape-missing-prefix-outside");
     std::fs::write(outside.join("glossary.md"), GLOSSARY).unwrap();
     let outside_name = outside.file_name().unwrap().to_str().unwrap();
     let relative = format!("absent/../../{outside_name}/glossary.md");
     let (_, governance) = stage(&fixture, b"unused", GOVERNANCE);
-    let (code, envelope) = run_init(&fixture, Path::new(&relative), &governance, &[]);
+    let (code, envelope) = run_init(&fixture, Path::new(&relative), &governance);
     assert_eq!(code, Some(4), "{envelope}");
     assert_eq!(envelope["exit_category"], "operational_failure");
     assert_eq!(
@@ -604,7 +471,7 @@ fn init_missing_parent_then_dotdot_escape_is_refused_without_reading_outside() {
 
 #[test]
 fn init_existing_directory_then_excess_dotdot_is_path_invalid() {
-    // The prefix exists, so the walk resolves `..` physically and detects
+    // The prefix exists, so resolution applies `..` physically and detects
     // the escape.
     let fixture = unique_dir("escape-existing-dir");
     std::fs::create_dir_all(fixture.join("existing-dir")).unwrap();
@@ -613,7 +480,6 @@ fn init_existing_directory_then_excess_dotdot_is_path_invalid() {
         &fixture,
         Path::new("existing-dir/../../escape.md"),
         &governance,
-        &[],
     );
     assert_eq!(code, Some(2), "{envelope}");
     assert_eq!(
@@ -628,7 +494,7 @@ fn init_existing_directory_then_excess_dotdot_is_path_invalid() {
 fn init_missing_prefix_before_a_symlink_is_refused_without_following() {
     // A missing component followed by `..` and a symlink whose target is
     // outside the root, or into `.draftsman/`: the missing prefix short-
-    // circuits the walk, so the symlink is never followed.
+    // circuits canonicalisation, so the symlink is never followed.
     let fixture = unique_dir("escape-missing-symlink");
     let outside = unique_dir("escape-missing-symlink-outside");
     std::fs::write(outside.join("glossary.md"), GLOSSARY).unwrap();
@@ -640,7 +506,7 @@ fn init_missing_prefix_before_a_symlink_is_refused_without_following() {
         "absent/../outside-link/glossary.md",
         "absent/../dot-link/glossary.md",
     ] {
-        let (code, envelope) = run_init(&fixture, Path::new(relative), &governance, &[]);
+        let (code, envelope) = run_init(&fixture, Path::new(relative), &governance);
         assert_eq!(code, Some(4), "{relative}: {envelope}");
         assert_eq!(
             envelope["exit_category"], "operational_failure",
@@ -682,7 +548,7 @@ fn init_invalid_candidate_glossary_writes_nothing() {
     {
         let fixture = unique_dir(&format!("invalid-candidate-{index}"));
         let (glossary, governance) = stage(&fixture, candidate, GOVERNANCE);
-        let (exit, envelope) = run_init(&fixture, &glossary, &governance, &[]);
+        let (exit, envelope) = run_init(&fixture, &glossary, &governance);
         assert_eq!(exit, Some(3), "{envelope}");
         assert_eq!(envelope["exit_category"], "validation_failure");
         let finding = finding_by_code(&envelope, code);
@@ -708,7 +574,7 @@ fn init_glossary_warnings_and_infos_pass() {
     // and is reported informationally.
     let fixture = unique_dir("empty-glossary");
     let (glossary, governance) = stage(&fixture, b"", GOVERNANCE);
-    let (code, envelope) = run_init(&fixture, &glossary, &governance, &[]);
+    let (code, envelope) = run_init(&fixture, &glossary, &governance);
     assert_eq!(code, Some(0), "{envelope}");
     let finding = finding_by_code(&envelope, "EMPTY_GLOSSARY");
     assert_eq!(finding["severity"], "info");
@@ -734,7 +600,7 @@ fn init_absent_from_all_help_output() {
             .any(|line| line.trim_start().starts_with("init")),
         "init is not listed in the top-level help"
     );
-    for name in ["validate", "generate", "status", "version"] {
+    for name in ["validate", "version"] {
         let help = run_help(&[name, "--help"]);
         assert!(
             !help
@@ -750,7 +616,6 @@ fn init_missing_argument_is_a_parse_failure_without_an_envelope() {
     let fixture = unique_dir("missing-argument");
     let (glossary, _governance) = stage(&fixture, GLOSSARY, GOVERNANCE);
     let output = Command::new(env!("CARGO_BIN_EXE_draftsman"))
-        .arg("--json")
         .arg("init")
         .arg("--project-root")
         .arg(&fixture)
@@ -778,7 +643,7 @@ fn init_root_edge_unchanged() {
     let _ = std::fs::remove_dir_all(&missing);
     let missing_glossary = missing.join("absent-glossary.md");
     let missing_governance = missing.join("absent-governance.md");
-    let (code, envelope) = run_init(&missing, &missing_glossary, &missing_governance, &[]);
+    let (code, envelope) = run_init(&missing, &missing_glossary, &missing_governance);
     assert_eq!(code, Some(2));
     assert!(envelope.get("project_root").is_none());
     assert_eq!(envelope["findings"][0]["code"], "PROJECT_ROOT_UNRESOLVABLE");
@@ -792,7 +657,7 @@ fn init_non_regular_paths_fail_operational() {
     let target = unique_dir("symlink-target-dir");
     std::os::unix::fs::symlink(&target, fixture.join(".draftsman")).unwrap();
     let (glossary, governance) = staged_defaults(&fixture);
-    let (code, envelope) = run_init(&fixture, &glossary, &governance, &[]);
+    let (code, envelope) = run_init(&fixture, &glossary, &governance);
     assert_eq!(code, Some(4));
     assert_eq!(envelope["exit_category"], "operational_failure");
     let finding = finding_by_code(&envelope, "NON_REGULAR_CANONICAL_PATH");
@@ -816,7 +681,7 @@ fn init_non_regular_paths_fail_operational() {
         std::fs::create_dir_all(fixture.join(".draftsman")).unwrap();
         std::os::unix::fs::symlink(fixture.join("target.md"), fixture.join(relative)).unwrap();
         let (glossary, governance) = staged_defaults(&fixture);
-        let (code, envelope) = run_init(&fixture, &glossary, &governance, &[]);
+        let (code, envelope) = run_init(&fixture, &glossary, &governance);
         assert_eq!(code, Some(4), "{envelope}");
         let finding = finding_by_code(&envelope, "NON_REGULAR_CANONICAL_PATH");
         assert!(
@@ -841,7 +706,7 @@ fn init_a_non_utf8_root_path_round_trips() {
     let root = fixture.join(std::ffi::OsStr::from_bytes(b"pr\xFFoj"));
     std::fs::create_dir_all(&root).unwrap();
     let (glossary, governance) = staged_defaults(&root);
-    let (code, envelope) = run_init(&root, &glossary, &governance, &[]);
+    let (code, envelope) = run_init(&root, &glossary, &governance);
     assert_eq!(code, Some(0), "{envelope}");
     assert!(envelope["project_root"].is_string());
     assert!(root.join(MANIFEST_RELATIVE).exists());
@@ -849,9 +714,9 @@ fn init_a_non_utf8_root_path_round_trips() {
 }
 
 #[test]
-fn init_human_mode_reports_the_findings() {
-    // Human output renders the findings (the refusal case).
-    let fixture = unique_dir("human-refusal");
+fn init_refusal_envelope_goes_to_stdout() {
+    // The refusal case puts one envelope on stdout and nothing on stderr.
+    let fixture = unique_dir("refusal-envelope");
     write_file(&fixture.join(GLOSSARY_RELATIVE), b"pre-existing");
     let missing_glossary = fixture.join("absent-glossary.md");
     let missing_governance = fixture.join("absent-governance.md");
@@ -867,7 +732,14 @@ fn init_human_mode_reports_the_findings() {
         .expect("the binary can be spawned");
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-    assert!(stderr.contains("ALREADY_EXISTS"), "{stderr}");
-    assert!(String::from_utf8_lossy(&output.stdout).is_empty());
+    assert!(stderr.is_empty(), "the envelope is the only output");
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(stdout.ends_with("}\n"), "{stdout}");
+    assert_eq!(stdout.lines().count(), 1, "{stdout}");
+    let envelope: Value = serde_json::from_str(&stdout).expect("one envelope object");
+    assert_eq!(envelope["command"], "init");
+    assert_eq!(envelope["outcome"], "failure");
+    assert_eq!(envelope["exit_category"], "invocation_failure");
+    assert_eq!(envelope["findings"][0]["code"], "ALREADY_EXISTS");
     cleanup(&fixture);
 }

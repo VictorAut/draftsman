@@ -3,15 +3,13 @@
 
 mod cli;
 mod commands;
-mod generate;
-mod output;
 mod root;
 
-// The shared envelope, exit and contract modules are library code (the
-// init engine is a library surface); the binary consumes them through the
-// library crate. The root-level imports keep every `crate::<name>` path
-// inside the command modules resolving unchanged.
-use draftsman_core::{contract, envelope, exit};
+// The shared envelope and exit modules are library code (the init engine is
+// a library surface); the binary consumes them through the library crate.
+// The root-level imports keep every `crate::<name>` path inside the command
+// modules resolving unchanged.
+use draftsman_core::{envelope, exit};
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -27,37 +25,23 @@ fn main() -> ExitCode {
         Err(error) => return handle_parse_error(error),
     };
 
-    let run = match cli.command {
+    let envelope = match cli.command {
         Command::Version => commands::version::run(),
         Command::Validate(scope) => commands::validate::run(scope.project_root.as_os_str()),
-        Command::Generate(scope) => commands::generate::run(scope.project_root.as_os_str()),
-        Command::Status(scope) => commands::status::run(scope.project_root.as_os_str()),
         Command::Init(scope) => {
             let root = scope.scope.project_root;
             commands::internal::run_init(
                 root.as_os_str(),
                 scope.glossary_file,
                 scope.governance_file,
-                scope.override_,
-                scope.retain_governance,
             )
         }
     };
 
-    write_output(&run, cli.json);
-    ExitCode::from(run.exit_code() as u8)
-}
-
-/// Stream discipline: JSON envelopes go to stdout always; human output goes
-/// to stdout on success and stderr on failure.
-fn write_output(run: &commands::Run, json: bool) {
-    if json {
-        write_stdout(&run.envelope.to_json());
-    } else if run.envelope.outcome().as_str() == "success" {
-        write_stdout(&run.human);
-    } else {
-        write_stderr(&run.human);
-    }
+    // Stream discipline: the envelope is the only output format and always
+    // goes to stdout, including envelopes that report a failure.
+    write_stdout(&envelope.to_json());
+    ExitCode::from(envelope.exit_category().code() as u8)
 }
 
 fn write_stdout(text: &str) {

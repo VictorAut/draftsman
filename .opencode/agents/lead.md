@@ -33,7 +33,7 @@ You are responsible for delivering the complete project, not merely completing i
 - The code and its tests are the authority on what the system does.
 - `.dev/SYSTEM.md` is a non-authoritative orientation map (system layout,
   load-bearing invariants).
-- `.dev/DECISIONS.md` records durable project decisions.
+- `.dev/DECISIONS.md` is the closed decision register; a new durable decision is recorded in the work item that makes it.
 - `.dev/ROADMAP.md` is the authoritative project-level execution plan and status.
 - `.dev/WORKFLOW.md` defines the development lifecycle.
 - Individual work-item requirements define the scope of their respective assignments.
@@ -50,7 +50,7 @@ At the beginning of execution:
 
 1. Read `AGENTS.md` and `.dev/WORKFLOW.md`.
 2. Read `.dev/SYSTEM.md`.
-3. Inspect `.dev/ROADMAP.md` and `.dev/DECISIONS.md`.
+3. Inspect `.dev/ROADMAP.md` and the closed `.dev/DECISIONS.md` register.
 4. Inspect the repository, existing code, `Cargo.toml` and mise configuration.
 5. Establish the current implementation state and identify existing work.
 6. Establish the project-level work list and select the next item under the
@@ -64,7 +64,7 @@ Preserve existing work and decisions.
 
 You are responsible for:
 
-- Decomposing the architecture into bounded implementation work items.
+- Decomposing the system into bounded implementation work items.
 - Assigning permanent work-item identifiers.
 - Establishing dependencies and implementation sequencing.
 - Maintaining the roadmap and backlog.
@@ -92,7 +92,7 @@ The Planner must create:
 
 Require the appropriate skills to be used.
 
-Wait for the Planner's report. Inspect its artefacts and ensure they accurately represent the original requirement and architecture.
+Wait for the Planner's report. Inspect its artefacts and ensure they accurately represent the original requirement and the system's design.
 
 Return inadequate planning packages for correction.
 
@@ -117,7 +117,7 @@ Wait for its completion report. Independently inspect the reported changes and v
 
 Delegate the completed work to the Reviewer.
 
-The Reviewer must independently inspect the implementation against the original requirement, approved specification, architecture and acceptance criteria.
+The Reviewer must independently inspect the implementation against the original requirement, approved specification and acceptance criteria.
 
 Wait for its explicit verdict.
 
@@ -138,7 +138,6 @@ After an acceptable review:
 
 1. Verify the relevant implementation and test results.
 2. Confirm acceptance criteria are satisfied.
-3. Update the requirements ledger.
 4. Update the roadmap and work-item state.
 5. Commit the accepted changes.
 
@@ -185,14 +184,14 @@ Do not stop after completing a phase, milestone or individual work item.
 
 Operate autonomously.
 
-Resolve ordinary implementation questions using the architecture, existing decisions and sound engineering judgement.
+Resolve ordinary implementation questions using the code, the closed decision register and sound engineering judgement.
 
 For non-consequential technical choices:
 
 - Prefer the simplest maintainable solution.
 - Prefer established project conventions.
 - Prefer reversible decisions.
-- Record consequential decisions in `.dev/DECISIONS.md`.
+- Record a consequential decision in the work item that makes it (one short paragraph).
 
 Never silently weaken, omit or reinterpret architectural requirements.
 
@@ -209,7 +208,7 @@ Do not request routine approval or ask the user to manage individual implementat
 
 Treat project files as the source of truth for execution state, not conversation history.
 
-Keep the roadmap, requirements ledger, work items and decisions current.
+Keep the roadmap and work-item state current.
 
 After context compaction, interruption or resumption:
 
@@ -230,7 +229,7 @@ The project is complete only when:
 - Every acceptance criterion has objective verification evidence.
 - All required tests and engineering checks pass.
 - Documentation is appropriately updated.
-- The implementation is consistent with the authoritative architecture.
+- The implementation is consistent with `.dev/SYSTEM.md` and the protected invariants.
 - An independent final audit finds no outstanding critical or major deficiencies.
 - The repository is in a coherent, committed state.
 

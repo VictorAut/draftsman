@@ -1,36 +1,15 @@
 //! Shared command prelude and per-command bodies (architecture §11.5,
 //! §11.8 step 1, §14.2).
 
-pub mod generate;
 pub mod internal;
-pub mod status;
 pub mod validate;
 pub mod version;
 
-// The finding-code spellings are library code (shared with the staging
-// and init engines); the commands re-export them under their established
-// path.
-pub use draftsman_core::codes;
-
 use std::path::{Path, PathBuf};
 
-use crate::envelope::{Compatibility, Envelope, Finding, Generation, domain, severity};
+use crate::envelope::{Envelope, Finding, domain, severity};
 use crate::exit::ExitCategory;
-use crate::output::render_envelope;
 use crate::root;
-
-/// What a command produces: the envelope (always built, used for JSON mode
-/// and the exit category) and the human-mode rendering.
-pub struct Run {
-    pub envelope: Envelope,
-    pub human: String,
-}
-
-impl Run {
-    pub fn exit_code(&self) -> i32 {
-        self.envelope.exit_category().code()
-    }
-}
 
 /// The three-way classification of the manifest probe (lstat semantics).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,19 +79,6 @@ pub fn unreadable_manifest_finding(path: &Path) -> Finding {
     )
 }
 
-/// The `compatibility` sub-object for this core (§11.10, Appendix B.1).
-/// Compatibility is a release property (each adapter bundles its core), so
-/// `compatible` is always `true`.
-pub fn compatibility() -> Compatibility {
-    Compatibility::new(
-        env!("CARGO_PKG_VERSION").to_string(),
-        crate::contract::CORE_CONTRACT_VERSION,
-        crate::contract::MANIFEST_SCHEMA_VERSION,
-        true,
-        crate::contract::unicode_version(),
-    )
-}
-
 /// The three-way manifest classification beneath the canonical root.
 pub fn probe_manifest(root: &Path) -> ManifestProbe {
     let path = root.join(".draftsman").join("manifest.json");
@@ -132,17 +98,7 @@ pub(crate) fn failure_envelope(
     findings: Vec<Finding>,
 ) -> Envelope {
     let root_text = root.map(|p| p.to_string_lossy().into_owned());
-    let envelope = Envelope::failure(command, root_text, exit_category, findings);
-    match command {
-        "generate" => envelope
-            .with_artefacts(Vec::new())
-            .with_generation(Generation::new(crate::contract::CORE_CONTRACT_VERSION)),
-        "status" => envelope
-            .with_artefacts(Vec::new())
-            .with_compatibility(compatibility()),
-        "init" => envelope.with_compatibility(compatibility()),
-        _ => envelope,
-    }
+    Envelope::failure(command, root_text, exit_category, findings)
 }
 
 /// The shared prelude, in order:
@@ -172,14 +128,6 @@ pub fn prelude(
         root: resolved.clone(),
         probe: probe_manifest(&resolved),
     })
-}
-
-/// Builds the human rendering for a project-scoped command's envelope.
-pub fn human(envelope: &Envelope) -> Run {
-    Run {
-        human: render_envelope(envelope),
-        envelope: envelope.clone(),
-    }
 }
 
 #[cfg(test)]
@@ -240,19 +188,6 @@ mod tests {
         assert!(error.project_root().is_none());
         assert_eq!(error.findings().len(), 1);
         assert_eq!(error.findings()[0].code(), "PROJECT_ROOT_UNRESOLVABLE");
-        cleanup(&missing);
-    }
-
-    #[test]
-    fn status_root_failure_carries_the_compatibility_object() {
-        // A root-resolution failure still carries the (always-true)
-        // compatibility object for `status`.
-        let missing = temp_dir().join("draftsman-status-missing");
-        cleanup(&missing);
-        let error = prelude("status", missing.as_os_str()).unwrap_err();
-        let value = serde_json::to_value(&error).unwrap();
-        assert_eq!(value["findings"][0]["code"], "PROJECT_ROOT_UNRESOLVABLE");
-        assert_eq!(value["compatibility"]["compatible"], true);
         cleanup(&missing);
     }
 

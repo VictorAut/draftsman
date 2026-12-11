@@ -12,19 +12,12 @@ fn serialize_exit_category<S: serde::Serializer>(
     serializer.serialize_str(category.as_str())
 }
 
-/// The Appendix B contract counter. Bumped only on Appendix B breaking
-/// changes; never a hardcoded literal in output paths (this constant is the
-/// single source).
-pub const ENVELOPE_SCHEMA_VERSION: u64 = 4;
-
-/// Finding domains (Appendix B.2, stable set of seven).
+/// Finding domains (Appendix B.2, stable set of five).
 pub mod domain {
     pub const GLOSSARY: &str = "glossary";
     pub const MANIFEST: &str = "manifest";
-    pub const ARTEFACT: &str = "artefact";
     pub const FILESYSTEM: &str = "filesystem";
     pub const INVOCATION: &str = "invocation";
-    pub const COMPATIBILITY: &str = "compatibility";
     pub const INTERNAL: &str = "internal";
 }
 
@@ -104,106 +97,11 @@ impl Finding {
     }
 }
 
-/// The `compatibility` sub-object (Appendix B.1 fixed shape, plus the
-/// additive `unicode_version`).
-#[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct Compatibility {
-    core_version: String,
-    core_contract_version: u64,
-    manifest_schema_version: u64,
-    compatible: bool,
-    unicode_version: String,
-}
-
-impl Compatibility {
-    pub fn new(
-        core_version: String,
-        core_contract_version: u64,
-        manifest_schema_version: u64,
-        compatible: bool,
-        unicode_version: String,
-    ) -> Self {
-        Compatibility {
-            core_version,
-            core_contract_version,
-            manifest_schema_version,
-            compatible,
-            unicode_version,
-        }
-    }
-
-    pub fn compatible(&self) -> bool {
-        self.compatible
-    }
-
-    pub fn core_version(&self) -> &str {
-        &self.core_version
-    }
-
-    pub fn core_contract_version(&self) -> u64 {
-        self.core_contract_version
-    }
-
-    pub fn manifest_schema_version(&self) -> u64 {
-        self.manifest_schema_version
-    }
-
-    pub fn unicode_version(&self) -> &str {
-        &self.unicode_version
-    }
-}
-
-/// The `generation` sub-object (Appendix B.1 fixed shape): the core contract
-/// version of the run that refreshed the manifest's generation record.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct Generation {
-    generator_version: u64,
-}
-
-impl Generation {
-    pub fn new(generator_version: u64) -> Self {
-        Generation { generator_version }
-    }
-}
-
-/// A per-artefact entry (Appendix B.3). `status` entries always carry
-/// `action: none` and the cheap health vocabulary. In v1 `generate` emits an
-/// empty `artefacts` array; there is no artefact state machine.
-#[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct ArtefactEntry {
-    path: String,
-    action: &'static str,
-    state: &'static str,
-}
-
-impl ArtefactEntry {
-    pub fn new(path: impl Into<String>, action: &'static str, state: &'static str) -> Self {
-        ArtefactEntry {
-            path: path.into(),
-            action,
-            state,
-        }
-    }
-
-    pub fn path(&self) -> &str {
-        &self.path
-    }
-
-    pub fn action(&self) -> &'static str {
-        self.action
-    }
-
-    pub fn state(&self) -> &'static str {
-        self.state
-    }
-}
-
-/// The Appendix B envelope. Field declaration order follows Appendix B's
-/// example; fields the presence table does not assign to a command are
-/// omitted via `skip_serializing_if`.
+/// The envelope. Field declaration order is the contract; optional fields
+/// are omitted via `skip_serializing_if` where the command does not carry
+/// them.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Envelope {
-    schema_version: u64,
     command: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     project_root: Option<String>,
@@ -212,11 +110,9 @@ pub struct Envelope {
     exit_category: ExitCategory,
     findings: Vec<Finding>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    artefacts: Option<Vec<ArtefactEntry>>,
+    version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    generation: Option<Generation>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    compatibility: Option<Compatibility>,
+    unicode_version: Option<String>,
 }
 
 impl Envelope {
@@ -228,15 +124,13 @@ impl Envelope {
         findings: Vec<Finding>,
     ) -> Self {
         Envelope {
-            schema_version: ENVELOPE_SCHEMA_VERSION,
             command: command.into(),
             project_root,
             outcome: outcome.as_str(),
             exit_category,
             findings,
-            artefacts: None,
-            generation: None,
-            compatibility: None,
+            version: None,
+            unicode_version: None,
         }
     }
 
@@ -271,22 +165,15 @@ impl Envelope {
         )
     }
 
-    pub fn with_artefacts(mut self, artefacts: Vec<ArtefactEntry>) -> Self {
-        self.artefacts = Some(artefacts);
-        self
-    }
-
-    pub fn artefacts(&self) -> Option<&[ArtefactEntry]> {
-        self.artefacts.as_deref()
-    }
-
-    pub fn with_generation(mut self, generation: Generation) -> Self {
-        self.generation = Some(generation);
-        self
-    }
-
-    pub fn with_compatibility(mut self, compatibility: Compatibility) -> Self {
-        self.compatibility = Some(compatibility);
+    /// Attaches the product and Unicode normalisation versions (`version`
+    /// only).
+    pub fn with_version(
+        mut self,
+        version: impl Into<String>,
+        unicode_version: impl Into<String>,
+    ) -> Self {
+        self.version = Some(version.into());
+        self.unicode_version = Some(unicode_version.into());
         self
     }
 
@@ -327,37 +214,28 @@ impl Envelope {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contract::{MANIFEST_SCHEMA_VERSION, unicode_version};
+    use crate::glossary::unicode_version;
     use serde_json::Value;
 
     const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-    fn version_compatibility(compatible: bool) -> Compatibility {
-        Compatibility::new(
-            CORE_VERSION.to_string(),
-            crate::contract::CORE_CONTRACT_VERSION,
-            MANIFEST_SCHEMA_VERSION,
-            compatible,
-            unicode_version(),
-        )
+    fn version_envelope() -> Envelope {
+        Envelope::success("version", None, Vec::new()).with_version(CORE_VERSION, unicode_version())
     }
 
     #[test]
-    fn version_envelope_has_the_appendix_b_shape() {
-        let envelope = Envelope::success("version", None, Vec::new())
-            .with_compatibility(version_compatibility(true));
-        let text = envelope.to_json();
-        // Field declaration order follows Appendix B's example; check the
-        // order in the serialised text (to_value's map is sorted).
+    fn version_envelope_keys_are_in_declaration_order() {
+        let text = version_envelope().to_json();
+        // Check the order in the serialised text (to_value's map is sorted).
         let positions = [
-            "schema_version",
-            "command",
-            "outcome",
-            "exit_category",
-            "findings",
-            "compatibility",
+            "\"command\":",
+            "\"outcome\":",
+            "\"exit_category\":",
+            "\"findings\":",
+            "\"version\":",
+            "\"unicode_version\":",
         ]
-        .map(|key| text.find(&format!("\"{key}\"")).expect("key present"));
+        .map(|needle| text.find(needle).expect("key present"));
         let mut sorted = positions;
         sorted.sort();
         assert_eq!(positions, sorted, "keys appear in declaration order");
@@ -365,26 +243,16 @@ mod tests {
 
     #[test]
     fn version_envelope_fields_and_omissions() {
-        let envelope = Envelope::success("version", None, Vec::new())
-            .with_compatibility(version_compatibility(true));
-        let value: Value = serde_json::to_value(&envelope).unwrap();
+        let value: Value = serde_json::to_value(version_envelope()).unwrap();
 
-        assert_eq!(value["schema_version"], 4);
         assert_eq!(value["command"], "version");
         assert_eq!(value["outcome"], "success");
         assert_eq!(value["exit_category"], "success");
         assert_eq!(value["findings"], serde_json::json!([]));
-        // project_root, artefacts, generation are not assigned to `version`.
+        // project_root is not assigned to `version`.
         assert!(value.get("project_root").is_none());
-        assert!(value.get("artefacts").is_none());
-        assert!(value.get("generation").is_none());
-
-        let compatibility = &value["compatibility"];
-        assert_eq!(compatibility["core_version"], CORE_VERSION);
-        assert_eq!(compatibility["core_contract_version"], 6);
-        assert_eq!(compatibility["manifest_schema_version"], 1);
-        assert_eq!(compatibility["compatible"], true);
-        assert_eq!(compatibility["unicode_version"], "15.0.0");
+        assert_eq!(value["version"], CORE_VERSION);
+        assert_eq!(value["unicode_version"], "15.0.0");
     }
 
     #[test]
@@ -406,51 +274,25 @@ mod tests {
         assert_eq!(value["outcome"], "failure");
         assert_eq!(value["exit_category"], "invocation_failure");
         assert!(value.get("project_root").is_none());
-        assert!(value.get("compatibility").is_none());
+        assert!(value.get("version").is_none());
+        assert!(value.get("unicode_version").is_none());
         assert_eq!(value["findings"][0]["domain"], "invocation");
         assert_eq!(value["findings"][0]["severity"], "error");
         assert_eq!(value["findings"][0]["code"], "PROJECT_ROOT_UNRESOLVABLE");
-        // Presence table for validate: no artefacts or generation.
-        assert!(value.get("artefacts").is_none());
-        assert!(value.get("generation").is_none());
     }
 
     #[test]
-    fn presence_table_status_has_compatibility_and_artefacts() {
-        let envelope = Envelope::success("status", Some("/p".to_string()), Vec::new())
-            .with_artefacts(Vec::new())
-            .with_compatibility(version_compatibility(true));
-        let value: Value = serde_json::to_value(&envelope).unwrap();
-        assert_eq!(value["project_root"], "/p");
-        assert_eq!(value["artefacts"], serde_json::json!([]));
-        assert!(value["compatibility"].is_object());
-        assert!(value.get("generation").is_none());
-    }
-
-    #[test]
-    fn presence_table_generate_has_generation_and_artefacts() {
-        let envelope = Envelope::success("generate", Some("/p".to_string()), Vec::new())
-            .with_artefacts(Vec::new())
-            .with_generation(Generation::new(1));
-        let value: Value = serde_json::to_value(&envelope).unwrap();
-        assert_eq!(value["artefacts"], serde_json::json!([]));
-        assert_eq!(value["generation"]["generator_version"], 1);
-        assert!(value.get("compatibility").is_none());
-    }
-
-    #[test]
-    fn presence_table_validate_has_neither() {
+    fn scoped_success_envelope_carries_project_root_only() {
         let envelope = Envelope::success("validate", Some("/p".to_string()), Vec::new());
         let value: Value = serde_json::to_value(&envelope).unwrap();
-        assert!(value.get("artefacts").is_none());
-        assert!(value.get("generation").is_none());
-        assert!(value.get("compatibility").is_none());
+        assert_eq!(value["project_root"], "/p");
+        assert!(value.get("version").is_none());
+        assert!(value.get("unicode_version").is_none());
     }
 
     #[test]
     fn compact_output_has_no_indent_and_one_trailing_newline() {
-        let envelope = Envelope::success("version", None, Vec::new());
-        let text = envelope.to_json();
+        let text = version_envelope().to_json();
         assert!(text.ends_with("}\n"));
         assert!(!text.ends_with("\n\n"));
         assert!(!text.contains("\n  \"command\""));

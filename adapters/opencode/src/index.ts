@@ -1,7 +1,7 @@
 // Draftsman OpenCode plugin — server part.
 //
 // The entire plugin is this registration: it exposes the packaged skills and
-// the three seeding commands through the host's native registries and does
+// the seeding command through the host's native registries and does
 // nothing else. No project-side writes happen at load time; nothing is
 // created in any project until the user explicitly seeds.
 

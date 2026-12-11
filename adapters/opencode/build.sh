@@ -1,10 +1,10 @@
 #!/bin/sh
-# Assembles the publishable OpenCode plugin package into adapters/opencode/dist/.
+# Builds the publishable OpenCode plugin package into adapters/opencode/dist/.
 #
 # Usage:
-#   assemble.sh --core-bin <path>
+#   build.sh --core-bin <path>
 #       build a fresh dist/ (the npm publish root)
-#   assemble.sh --check [<dir>] --core-bin <path>
+#   build.sh --check [<dir>] --core-bin <path>
 #       build into a temporary tree and verify that <dir> (default: dist/) is
 #       byte-identical to it
 #
@@ -17,9 +17,9 @@
 #
 # The authored package files (package.json, README.md, src/) are copied
 # verbatim. The skills, commands and rule-file template are derived
-# from packaged/ and the shared platform sources at assembly time: the rule
-# template is the stable head, one blank line, the shared block opening and the
-# platform block closing; each seeding command is its packaged source plus the
+# from packaged/ and the shared adapter source at assembly time: the rule
+# template is the shared body (adapters/shared/rule-file.md) and the platform
+# block closing; each seeding command is its packaged source plus the
 # six-line platform bootstrap. The authored tree is never modified; dist/ is
 # the only output.
 #
@@ -30,19 +30,19 @@
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-PKG=$(CDPATH= cd -- "$HERE/.." && pwd)
-REPO=$(CDPATH= cd -- "$PKG/../.." && pwd)
+PKG="$HERE"
+REPO=$(CDPATH= cd -- "$HERE/../.." && pwd)
 PACKAGED="$REPO/packaged"
-SHARED="$REPO/adapters/shared/platform"
+SHARED="$REPO/adapters/shared"
 PLATFORM="$PKG/platform"
 DIST="$PKG/dist"
 
 SKILL_IDS="concise-communication structured-communication accessible-communication
 technical-documentation user-facing-prose commit-and-review-writing"
-COMMAND_NAMES="seed seed-auto seed-pedantic"
+COMMAND_NAMES="seed"
 
-fail() { echo "assemble.sh: $1" >&2; exit 2; }
-mismatch() { echo "assemble.sh: --check: $1" >&2; exit 1; }
+fail() { echo "build.sh: $1" >&2; exit 2; }
+mismatch() { echo "build.sh: --check: $1" >&2; exit 1; }
 
 mode=build
 core_bin=
@@ -102,8 +102,7 @@ fi
 [ -d "$PACKAGED/skills" ] || fail "missing $PACKAGED/skills"
 [ -d "$PACKAGED/commands" ] || fail "missing $PACKAGED/commands"
 [ -d "$PACKAGED/templates" ] || fail "missing $PACKAGED/templates"
-[ -s "$SHARED/rule-file-head.md" ] || fail "missing or empty $SHARED/rule-file-head.md"
-[ -s "$SHARED/rule-file-block-open.md" ] || fail "missing or empty $SHARED/rule-file-block-open.md"
+[ -s "$SHARED/rule-file.md" ] || fail "missing or empty $SHARED/rule-file.md"
 [ -s "$PLATFORM/rule-file-block-close.md" ] || fail "missing or empty $PLATFORM/rule-file-block-close.md"
 [ -s "$PLATFORM/seed-bootstrap.md" ] || fail "missing or empty $PLATFORM/seed-bootstrap.md"
 [ -f "$PKG/package.json" ] || fail "missing $PKG/package.json"
@@ -149,9 +148,7 @@ done
 cp "$PACKAGED/templates/governance.md" "$out/templates/governance.md"
 cp "$PACKAGED/templates/glossary.md" "$out/templates/glossary.md"
 {
-    cat "$SHARED/rule-file-head.md"
-    printf '\n'
-    cat "$SHARED/rule-file-block-open.md"
+    cat "$SHARED/rule-file.md"
     cat "$PLATFORM/rule-file-block-close.md"
 } > "$out/templates/rule-file.md"
 
@@ -184,4 +181,4 @@ exes=$(cd "$check_root" && find . -type f -perm -u=x | LC_ALL=C sort | tr '\n' '
 [ "$exes" = "./bin/draftsman " ] \
     || mismatch "$check_root has an unexpected executable set: $exes"
 
-printf 'assemble.sh: %s matches a fresh assembly\n' "$check_root"
+printf 'build.sh: %s matches a fresh assembly\n' "$check_root"

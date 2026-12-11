@@ -21,8 +21,9 @@ gate. When in doubt about whether something is a new kind, ask.
 - `.dev/SYSTEM.md` is a short, non-authoritative orientation map: what the
   system is, where things live, and the load-bearing invariants. Where it
   disagrees with the code, the code wins — fix the map when noticed.
-- `.dev/DECISIONS.md` records durable decisions (history intact; new entries
-  are one short paragraph).
+- `.dev/DECISIONS.md` is the closed decision register (history intact;
+  AD-047 froze it). A new durable decision is recorded in the work item that
+  makes it.
 - `.dev/ROADMAP.md` tracks project-level work and progress.
 - `.dev/WORKFLOW.md` defines the development lifecycle.
 - `.dev/archive/` holds historical specifications. Provenance only — never

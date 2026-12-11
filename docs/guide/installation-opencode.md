@@ -7,7 +7,7 @@ This guide covers installing the Draftsman integration for OpenCode, verifying i
 The integration is the plugin package `@draftsman/opencode` with:
 
 - the default skills
-- the three seeding commands `/seed`, `/seed-auto` and `/seed-pedantic`
+- the seeding command `/seed`
 - the bundled Draftsman core executable.
 
 ## Install
@@ -32,7 +32,7 @@ containing the assembled package's `package.json`):
 
 ```sh
 sh scripts/build-release.sh
-sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
+sh adapters/opencode/build.sh --core-bin dist/draftsman-linux-x86_64
 ```
 
 ```jsonc
@@ -49,7 +49,7 @@ package on a consumer machine; install it from npm instead.
 
 ## Verify
 
-After installation, run the bundled core from the installed package to confirm the version and compatibility:
+After installation, run the bundled core from the installed package to confirm the installed version:
 
 ```sh
 <package root>/bin/draftsman version

@@ -1,10 +1,4 @@
-[source.crates-io]
-replace-with = "vendored-sources"
-
-[source.vendored-sources]
-directory = "vendor/"
-
-# Release target (architecture §14.3): fully static musl linking, pinned
+# Release target: fully static musl linking, pinned
 # explicitly so the linkage does not drift with toolchain defaults.
 [target.x86_64-unknown-linux-musl]
 rustflags = ["-C", "target-feature=+crt-static"]

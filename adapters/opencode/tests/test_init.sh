@@ -24,23 +24,19 @@ trap cleanup EXIT INT TERM
 
 [ -x "$CORE" ] || {
     printf 'init handoff test: FAIL: assembled core missing: %s\n' "$CORE" >&2
-    printf '  run scripts/assemble.sh --core-bin <path> first\n' >&2
+    printf '  run build.sh --core-bin <path> first\n' >&2
     exit 1
 }
 
-# Stages the candidate glossary and governance content under the staging
-# convention with transport sidecars, and creates the platform rule file
-# before the initialisation operation runs (the coordinated sequencing).
+# Stages the candidate glossary and governance content as two plain files
+# under .draftsman-staging/agent/, and creates the platform rule file before
+# the initialisation operation runs (the coordinated sequencing).
 stage_and_prepare() { # project-dir flow-id
     stage_proj=$1
     stage_flow=$2
     mkdir -p "$stage_proj/.draftsman-staging/agent/$stage_flow"
     cp "$TEMPLATES/glossary.md" "$stage_proj/.draftsman-staging/agent/$stage_flow/glossary.md"
     cp "$TEMPLATES/governance.md" "$stage_proj/.draftsman-staging/agent/$stage_flow/governance.md"
-    printf '{"sidecar_version": 1, "flow": "%s", "role": "transport", "target": ".draftsman/glossary.md", "correlation_id": "%s-glossary"}\n' \
-        "$stage_flow" "$stage_flow" > "$stage_proj/.draftsman-staging/agent/$stage_flow/glossary.md.sidecar.json"
-    printf '{"sidecar_version": 1, "flow": "%s", "role": "transport", "target": ".draftsman/governance.md", "correlation_id": "%s-governance"}\n' \
-        "$stage_flow" "$stage_flow" > "$stage_proj/.draftsman-staging/agent/$stage_flow/governance.md.sidecar.json"
     mkdir -p "$stage_proj/.opencode/rules"
     cp "$RULE_TEMPLATE" "$stage_proj/.opencode/rules/draftsman.md"
 }
@@ -50,7 +46,7 @@ proj="$tmp/s1"
 stage_and_prepare "$proj" seed-success
 cp "$proj/.opencode/rules/draftsman.md" "$tmp/s1-rule-before"
 
-"$CORE" --json init --project-root "$proj" \
+"$CORE" init --project-root "$proj" \
     --glossary-file "$proj/.draftsman-staging/agent/seed-success/glossary.md" \
     --governance-file "$proj/.draftsman-staging/agent/seed-success/governance.md" \
     > "$tmp/s1-envelope" 2> /dev/null
@@ -101,7 +97,7 @@ fi
 mkdir -p "$proj/.draftsman-staging/agent/seed-reinit"
 cp "$TEMPLATES/glossary.md" "$proj/.draftsman-staging/agent/seed-reinit/glossary.md"
 cp "$TEMPLATES/governance.md" "$proj/.draftsman-staging/agent/seed-reinit/governance.md"
-"$CORE" --json init --project-root "$proj" \
+"$CORE" init --project-root "$proj" \
     --glossary-file "$proj/.draftsman-staging/agent/seed-reinit/glossary.md" \
     --governance-file "$proj/.draftsman-staging/agent/seed-reinit/governance.md" \
     > "$tmp/s2-envelope" 2> /dev/null
@@ -115,7 +111,7 @@ fi
 # ------------------------------------------- scenario 3: missing input file
 proj="$tmp/s3"
 mkdir -p "$proj"
-"$CORE" --json init --project-root "$proj" \
+"$CORE" init --project-root "$proj" \
     --glossary-file "$proj/.draftsman-staging/agent/missing/glossary.md" \
     --governance-file "$TEMPLATES/governance.md" \
     > "$tmp/s3-envelope" 2> /dev/null
@@ -131,7 +127,7 @@ fi
 proj="$tmp/s4"
 mkdir -p "$proj/.draftsman"
 printf 'glossary under .draftsman\n' > "$proj/.draftsman/input.md"
-"$CORE" --json init --project-root "$proj" \
+"$CORE" init --project-root "$proj" \
     --glossary-file "$proj/.draftsman/input.md" \
     --governance-file "$TEMPLATES/governance.md" \
     > "$tmp/s4-envelope" 2> /dev/null
@@ -148,7 +144,7 @@ proj="$tmp/s5"
 mkdir -p "$proj/.draftsman-staging/agent/seed-swapped"
 cp "$TEMPLATES/governance.md" "$proj/.draftsman-staging/agent/seed-swapped/glossary.md"
 cp "$TEMPLATES/glossary.md" "$proj/.draftsman-staging/agent/seed-swapped/governance.md"
-"$CORE" --json init --project-root "$proj" \
+"$CORE" init --project-root "$proj" \
     --glossary-file "$proj/.draftsman-staging/agent/seed-swapped/glossary.md" \
     --governance-file "$proj/.draftsman-staging/agent/seed-swapped/governance.md" \
     > "$tmp/s5-envelope" 2> /dev/null

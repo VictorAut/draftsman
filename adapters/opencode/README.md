@@ -1,7 +1,7 @@
 # @Draftsman/Opencode
 
 Draftsman language governance for [OpenCode](https://opencode.ai): six default
-communication and editorial skills, three seeding commands, governance
+communication and editorial skills, one seeding command, governance
 delivery, and a bundled deterministic core executable.
 
 Draftsman helps a project define its terminology in a glossary and a
@@ -30,7 +30,7 @@ the entry at the assembled directory:
 
 ```sh
 sh scripts/build-release.sh
-sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
+sh adapters/opencode/build.sh --core-bin dist/draftsman-linux-x86_64
 ```
 
 ```jsonc
@@ -44,8 +44,7 @@ built executable, the assembly copies it to `dist/bin/draftsman`, and there is
 no fallback, so an assembly without it fails. The assembly also needs the
 repository checkout, because it assembles the shipped skills, commands and rule
 template from the repository's shared sources; the rule template is a static
-concatenation of a shared head, a shared block opening and the platform block
-closing. Installing the package from a
+concatenation of a shared body and the platform block closing. Installing the package from a
 git URL is not supported, because nothing assembles the package on a consumer
 machine; install it from npm instead. A registry install receives the
 assembled package with its bundled core.
@@ -63,11 +62,7 @@ assembly.
 <package root>/bin/draftsman version
 ```
 
-The JSON envelope also reports compatibility:
-
-```sh
-<package root>/bin/draftsman --json version
-```
+`version` prints the JSON envelope, which reports the product and Unicode normalisation versions.
 
 ## What Installation Does and Does Not Do
 
@@ -81,8 +76,7 @@ The JSON envelope also reports compatibility:
   created until you explicitly seed.
 - The bundled core executable is a Linux x86-64 binary. On other hosts it is
   present but cannot execute; the skills remain usable and every operation
-  that needs the core reports the incompatibility instead of simulating a
-  result.
+  that needs the core reports the failure instead of simulating a result.
 - Your own skills and commands with the same IDs or names take precedence
   under OpenCode's native rules; the Draftsman defaults are ordinary
   replaceable skills.
@@ -91,8 +85,9 @@ The JSON envelope also reports compatibility:
 
 Run `/seed` in a project to begin: it investigates the project's
 terminology, proposes a glossary, and — after your approval — initialises
-governance. `/seed-auto` prepares the proposal with minimal interruptions;
-`/seed-pedantic` approves entry by entry.
+governance. It first asks one short question about how carefully to review —
+guided (the default), autonomous, or entry by entry — and the chosen mode
+holds for the rest of the flow.
 
 ## After Seeding
 

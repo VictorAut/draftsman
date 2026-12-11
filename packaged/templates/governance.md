@@ -20,7 +20,7 @@ Governance applies to user-facing communication, editorial output, the default s
 
 ### Working with Delegated Agents
 
-When work that produces governed output is delegated to another agent, pass that agent the complete glossary and governance instructions; a pointer without the content does not satisfy the handoff, because the delegate carries the same complete-load and fail-closed obligations as this session. A delegate that cannot receive the complete context is restricted to non-governed work. Delegated agents never run mutating core operations, such as generation: they report the need back, and the primary session performs the operation.
+When work that produces governed output is delegated to another agent, pass that agent the complete glossary and governance instructions; a pointer without the content does not satisfy the handoff, because the delegate carries the same complete-load and fail-closed obligations as this session. A delegate that cannot receive the complete context is restricted to non-governed work. Delegated agents never run mutating core operations, such as seeding: they report the need back, and the primary session performs the operation.
 
 ## Refresh and Fail-Closed Obligations
 
@@ -38,7 +38,7 @@ Commit messages, PR descriptions, code-review comments, source code and configur
 
 ### External Glossary Edits
 
-After an observed external edit to the glossary, propose regeneration rather than running it unprompted. The `status` command's inputs-changed signal is the marker that the glossary changed outside the session.
+After an observed external edit to the glossary, propose validation and a re-read rather than acting unprompted.
 
 ### Keeping the Glossary Compact
 
@@ -46,14 +46,14 @@ Keep the glossary small enough to load in full at session entry; a soft guidelin
 
 ### Verification
 
-Verification of the canonical files means: both files exist, were read in full, and are structurally plausible as read. The glossary shows recognisable entries when it contains entries; a zero-entry glossary is the declared-empty case only when the file has parseable document structure; an empty or whitespace-only glossary file is a verification failure. The plausibility test for `governance.md` is non-empty. Full structural validation remains core work and is not required for governance to count as active.
+Verification of the canonical files means: both files exist, were read in full, and pass the structure check below. The glossary shows recognisable entries when it contains entries; a zero-entry glossary is the declared-empty case only when the file has parseable document structure; an empty or whitespace-only glossary file is a verification failure. The check for `governance.md` is that it is non-empty. Full structural validation remains core work and is not required for governance to count as active.
 
 ### The Four Governance States
 
 Four conditions have distinct consequences:
 
 1. Load failure: a canonical file is missing, unreadable or was not read in full. Fail closed.
-2. Verification failure: a canonical file was read in full but is structurally implausible. Fail closed.
+2. Verification failure: a canonical file was read in full but fails the structure check. Fail closed.
 3. Staleness: the files may have changed since they were last loaded. Not a failure; address it through the refresh and re-read moments.
 4. Core absence: the core is missing or cannot run. Never by itself a governance failure; governed work continues.
 
@@ -65,7 +65,7 @@ One repair path stays open inside a suspension: glossary-maintenance edits whose
 
 ### Core Operations
 
-Core absence never by itself suspends governed work, but operations that require the core, such as validation and generation, fail clearly and are never simulated. Never claim that the manifest's generation record is current when that cannot be verified.
+Core absence never by itself suspends governed work, but operations that require the core, such as validation, fail clearly and are never simulated.
 
 ## Exemptions
 
@@ -99,15 +99,11 @@ Explicit user approval is required for substantive changes: adding a new concept
 
 ### Batching
 
-Multiple user-approved glossary edits made in one interaction may share a single `validate` and `generate` cycle instead of one cycle per edit. On a glossary-domain validation failure the whole batch is reverted to its pre-batch content and the failure is reported. Safety is unchanged: validation still gates generation, and every edit in the batch was individually approved.
+Multiple user-approved glossary edits made in one interaction may share a single `validate` cycle instead of one cycle per edit. On a glossary-domain validation failure the whole batch is reverted to its pre-batch content and the failure is reported. Safety is unchanged: validation still gates the edit, and every edit in the batch was individually approved.
 
 ### Session-Entry Staging Leftovers
 
-Look at `.draftsman-staging/` in the project root. If it does not exist, move on. If it exists, read each entry's sidecar file (`<entry>.sidecar.json`), which carries `sidecar_version`, `flow`, `role`, `target` and `correlation_id`. Report leftovers grouped by role, and distinguish entries that may be a revert source from entries that are safe scratch. When you clean up, remove only the entries your own flow created, matched by their correlation id; never delete a staging directory or subtree you did not create.
-
-Handle the roles as follows:
-
-- `restore` or `transport`: report the entry for disposition.
+Look at `.draftsman-staging/` in the project root. If it does not exist, move on. If it exists, report the entries under `agent/` to the user by path: they are staged seeding inputs from an unfinished run. When you clean up, remove only the entries this run created, whose paths you know; never delete a staging directory or subtree you did not create.
 
 ### The Approved-Edit Protocol
 
@@ -115,19 +111,19 @@ After approval, edit the authoritative glossary directly, keeping the pre-edit c
 
 Core unavailable at edit time: defer the write. Do not write an edit you cannot validate; explain the operational failure and apply the edit once the core can run `validate`.
 
-Immediate validation: write the approved edit and immediately run `validate`; on success run `generate`, so the manifest's generation record is current.
+Immediate validation: write the approved edit and immediately run `validate`.
 
-Reversion on validation failure: if validation fails with glossary-domain findings, revert the glossary to the pre-edit content, re-run `validate` to confirm restoration, and report the failure. Never claim the generation record is current after a failed edit.
+Reversion on validation failure: if validation fails with glossary-domain findings, revert the glossary to the pre-edit content, re-run `validate` to confirm restoration, and report the failure.
 
-Scope: reversion triggers on glossary-domain validation failure. If generation fails for operational reasons, the validated edit is kept and the failure is reported for retry.
+Scope: reversion triggers on glossary-domain validation failure. An operational failure of the validation run leaves the approved edit in place and is reported for retry.
 
-Session loss: if the session is lost after the write but before validation completes, the glossary is written but unvalidated. The next session runs `validate` before further glossary edits, which the `status` inputs-changed signal makes detectable; an ordinary `generate` re-validates in any case.
+Session loss: if the session is lost after the write but before validation completes, the glossary is written but unvalidated. The next session runs `validate` before further glossary edits.
 
-Failed reversion: if reversion itself fails, suspend governed work, report the unrevertable edit, and help the user repair the glossary manually. Generation remains suspended until the glossary validates.
+Failed reversion: if reversion itself fails, suspend governed work, report the unrevertable edit, and help the user repair the glossary manually. Governance remains suspended until the glossary validates.
 
 ### Re-Seeding and Full Reset
 
-A wholesale replacement of the glossary's content (re-seeding an initialised project) is a substantive change requiring explicit user approval of the proposed replacement. After approval, write the glossary, run `validate`, then run `generate`, with the pre-replacement glossary retained as the revert source and the approved-edit protocol applied to the replacement. The project's initialisation state is unchanged by re-seeding, and `governance.md` is never rewritten by it.
+A wholesale replacement of the glossary's content (re-seeding an initialised project) is a substantive change requiring explicit user approval of the proposed replacement. After approval, write the glossary and run `validate`, with the pre-replacement glossary retained as the revert source and the approved-edit protocol applied to the replacement. The project's initialisation state is unchanged by re-seeding, and `governance.md` is never rewritten by it.
 
 A full reset discards project governance: remove Draftsman's project artefacts with explicit user approval, following the removal safeguards, and then run first-time seeding.
 
@@ -136,22 +132,17 @@ A full reset discards project governance: remove Draftsman's project artefacts w
 Removing Draftsman from a project is a conversational, agent-led workflow, and every destructive step requires explicit user approval, in this order:
 
 1. The canonical files' disposition. `glossary.md` and `governance.md` are user-owned; delete them only with explicit per-file approval, and let the user keep them.
-2. Manifest-tracked artefacts from earlier versions. They are no longer generated or maintained. Verify their content against the manifest records with `status`, then take one batch approval covering the files whose content still matches their records. Report changed files and decide them per file. When `status` cannot report health (a newer-schema manifest), treat every recorded file as unverified and keep per-file approval. The core never recreates or rewrites these files.
-3. The platform's project rule file, at its conventional path — the one path seeding writes. Removal names it and deletes it only with your explicit approval.
-4. Before removing the manifest, inventory `.draftsman/` and `.draftsman-staging/`, and name any unrecognised contents in the approval request; they are deleted only with approval of those contents.
-5. The manifest is removed last. The `.draftsman/` directory is removed only when it is empty afterwards; if the user kept a canonical file, the directory remains holding it.
+2. The platform's project rule file, at its conventional path — the one path seeding writes. Removal names it and deletes it only with your explicit approval.
+3. Before removing the manifest, inventory `.draftsman/` and `.draftsman-staging/`, and name any unrecognised contents in the approval request; they are deleted only with approval of those contents.
+4. The manifest is removed last. The `.draftsman/` directory is removed only when it is empty afterwards; if the user kept a canonical file, the directory remains holding it.
 
-If the manifest is missing or invalid, removal proceeds through the recovery inventory with per-step approval before any deletion. An interrupted removal must be resumed before further `generate` runs: until the manifest is removed, `generate` preserves the records but never recreates the files, so a file the user approved for deletion stays deleted. Removal's health-verification step requires the core; when the core cannot run, stop with an explanation. After removal the project is uninitialised. Removal never touches user-authored files outside the canonical set.
+If the manifest is missing or invalid, removal proceeds through the recovery inventory with per-step approval before any deletion. An interrupted removal is resumed from where it stopped; a file the user approved for deletion stays deleted. Removal does not require the core. After removal the project is uninitialised. Removal never touches user-authored files outside the canonical set.
 
 ### Recovery Workflow
 
-Recovery from a missing or invalid manifest is user-directed. First, the user may restore the manifest from Git history or a backup. Otherwise, offer agent-assisted recovery with explicit user approval per step: inventory the `.draftsman/` files and candidate artefact files from earlier versions, explain what was found, and act on a destructive or re-initialising step only after that step is approved.
+Recovery from a missing or invalid manifest is user-directed. First, the user may restore the manifest from Git history or a backup. Otherwise, offer agent-assisted recovery with explicit user approval per step: inventory the `.draftsman/` files, explain what was found, and act on a destructive or re-initialising step only after that step is approved.
 
-Re-initialisation routes through the orphan-state flow of the seeding entry points, with the surviving glossary's disposition as the user's explicit choice: adopting the existing glossary is the default, and a fresh seed proposal is available only as an explicit alternative. When adoption fails candidate validation, name the continuations: the user corrects or splits the user-owned glossary and adoption is re-run, the manifest is restored from a backup, or the explicit fresh-seed alternative is chosen.
-
-Present the `governance.md` disposition on the override path: retention is the default for a file carrying a recognisable governance-template marker; replacement with the packaged default is the default for a marker-less file, with retention remaining an explicit choice; and the difference between the existing file and the default is presented. Persistent exemptions recorded in an existing file are user-authored content, not default template state.
-
-Artefacts written by earlier versions can be identified only by location and naming conventions; the user confirms their disposition. No repair command exists: recovery is conversational, and the core takes no part beyond operations the user has explicitly approved.
+Re-initialisation routes through the orphan-state flow of the seeding command, with the surviving glossary's disposition as the user's explicit choice: adopting the existing glossary is the default, and a fresh seed proposal is available only as an explicit alternative. When adoption fails candidate validation, name the continuations: the user corrects or splits the user-owned glossary and adoption is re-run, the manifest is restored from a backup, or the explicit fresh-seed alternative is chosen.
 
 ### Prioritisation and Communication
 

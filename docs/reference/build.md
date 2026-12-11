@@ -56,24 +56,29 @@ mise exec -- sh -c 'cd core && cargo build --release --target x86_64-unknown-lin
 ```
 
 The command runs from `core/` so that `core/.cargo/config.toml` applies; it
-pins the musl target's static linkage. The dependency tree is vendored into
-`core/vendor/`. That directory is not tracked — it is a build-time replica of
-the registry — so a fresh checkout creates it before building:
+pins the musl target's static linkage.
+
+The dependency tree comes from the public crates.io registry. The first build
+on a machine therefore needs network access to crates.io, or an
+already-populated Cargo cache; there is no vendored copy in the repository and
+no offline build path from a fresh checkout. Integrity is retained by the
+committed `Cargo.lock`, which pins every dependency version and records its
+registry checksum, so a build fetches exactly those crates or fails. The
+canonical output path is
+`target/x86_64-unknown-linux-musl/release/draftsman`.
+
+Day-to-day builds and tests need no target or vendor setup:
 
 ```sh
-mise exec -- sh -c 'cd core && cargo vendor --locked vendor'
+mise exec -- sh -c 'cd core && cargo build'
+mise exec -- sh -c 'cd core && cargo test'
 ```
-
-Once vendored, builds are hermetic — the same command with `--offline`
-succeeds without registry access. The release workflow performs this step on
-every run. The canonical output path is
-`target/x86_64-unknown-linux-musl/release/draftsman`.
 
 ## Release Procedure
 
-`scripts/build-release.sh` performs the full release run: build, mechanical
-static-linking checks, a smoke run of `draftsman version --json`, and
-staging:
+`scripts/build-release.sh` builds and stages the release artifact: the build,
+mechanical static-linking checks, a smoke run of `draftsman version`, and
+staging. It is a local build step, not a release: it publishes nothing.
 
 ```sh
 sh scripts/build-release.sh
@@ -91,6 +96,31 @@ A release is one action: push a version tag. `.github/workflows/release.yml`
 builds the core, verifies everything, publishes the OpenCode package to npm and
 pushes the Claude Code plugin to its distribution branch. No branch push and no
 pull request publishes anything.
+
+The workflow is the whole release chain. `scripts/release/publish-npm.sh` is its
+only helper, and it exists for the npm credential and registry handling that
+does not belong in a workflow file.
+
+There is no local preflight. To run the non-publishing stages by hand, from the
+repository root:
+
+```sh
+sh scripts/build-release.sh
+( cd core && mise exec -- cargo fmt --check )
+( cd core && mise exec -- cargo clippy --all-targets -- -D warnings )
+( cd core && mise exec -- cargo test )
+sh adapters/claude-code/build.sh --version <version> --core-bin dist/draftsman-linux-x86_64
+sh adapters/claude-code/tests/test_package.sh
+DRAFTSMAN_BIN="$PWD/dist/draftsman-linux-x86_64" sh adapters/opencode/tests/test_package.sh
+DRAFTSMAN_BIN="$PWD/dist/draftsman-linux-x86_64" sh adapters/opencode/tests/test_init.sh
+sh adapters/opencode/build.sh --core-bin dist/draftsman-linux-x86_64
+( cd adapters/opencode/dist && npm pack )
+( cd adapters/opencode/dist && npm publish --dry-run --registry https://registry.npmjs.org/ )
+```
+
+The tag/version agreement that the workflow's tag-validation step checks cannot
+be rehearsed this way without creating the tag; compare the two version numbers
+by hand before tagging.
 
 ### Before tagging
 
@@ -117,8 +147,8 @@ in practice means the current default-branch tip.
 
 | Stage | Steps |
 | --- | --- |
-| Build | Checkout at the tag and the mise toolchain; regenerate `core/vendor/`; `scripts/build-release.sh` stages `dist/draftsman-linux-x86_64` |
-| Verify | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in `core/`; the Claude Code build plus `package.test.sh`; the OpenCode package suite with `DRAFTSMAN_BIN` pinned to the staged artifact |
+| Build | Checkout at the tag and the mise toolchain; `scripts/build-release.sh` stages `dist/draftsman-linux-x86_64` |
+| Verify | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in `core/`; the Claude Code build plus `test_package.sh`; the OpenCode package suite with `DRAFTSMAN_BIN` pinned to the staged artifact |
 | Publish | Assemble `adapters/opencode/dist/`, pack it, and publish `@draftsman/opencode@<version>` to the public npm registry |
 | Distribute | Assemble the Claude Code plugin with the tag version, then force-push the tree to `claude-code-dist` |
 
@@ -186,7 +216,7 @@ repository path carries a committed executable:
 
 ```sh
 sh scripts/build-release.sh
-sh adapters/opencode/scripts/assemble.sh --core-bin dist/draftsman-linux-x86_64
+sh adapters/opencode/build.sh --core-bin dist/draftsman-linux-x86_64
 sh adapters/claude-code/build.sh --version <version> \
     --core-bin dist/draftsman-linux-x86_64
 ```
@@ -198,7 +228,7 @@ package therefore still bundles the core, while the repository carries only
 sources.
 
 The OpenCode assembly's `--check` mode needs the same argument. The package's
-publish guard runs `sh ../scripts/assemble.sh --check . --core-bin bin/draftsman`
+publish guard runs `sh ../build.sh --check . --core-bin bin/draftsman`
 from `dist/`, so the check compares the tree against a fresh assembly built
 from its own bundled core. It proves the tree is complete and current.
 
@@ -207,14 +237,14 @@ from `dist/draftsman-linux-x86_64`,
 `target/x86_64-unknown-linux-musl/release/draftsman` or
 `target/release/draftsman`.
 
-The rule-file template each integration ships is assembled from three static
-parts: a shared stable head, a shared block opening (the begin marker and the
-platform facts common to both platforms) and the platform block closing (the end
-marker and that platform's values). There is no composer, no token substitution
-and no residual-token check; each build concatenates the parts and fails if any
-one is missing or empty. Each of the three seeding commands also receives a short
-bootstrap that points the agent at the packaged template, because the project
-rule file does not exist yet when seeding starts.
+The rule-file template each integration ships is assembled from two static
+parts: a shared body (the generated-by comment, the session-entry obligations
+and the platform facts common to both) and the platform closing (that
+platform's expressions, paths and filenames). There is no composer, no token
+substitution and no residual-token check; each build concatenates the parts
+and fails if any one is missing or empty. The seeding command also
+receives a short bootstrap that points the agent at the packaged template,
+because the project rule file does not exist yet when seeding starts.
 
 ## Distribution and Updates
 

@@ -24,7 +24,7 @@ export interface SkillEntry {
     relativePath: string
 }
 
-/** The packaged seeding command documents, one per mode. */
+/** The packaged seeding command document. */
 export interface CommandEntry {
     name: string
     relativePath: string
@@ -41,8 +41,6 @@ export const SKILLS: readonly SkillEntry[] = [
 
 export const COMMANDS: readonly CommandEntry[] = [
     { name: "seed", relativePath: "commands/seed.md" },
-    { name: "seed-auto", relativePath: "commands/seed-auto.md" },
-    { name: "seed-pedantic", relativePath: "commands/seed-pedantic.md" },
 ]
 
 // ---------------------------------------------------------------------------
@@ -91,31 +89,15 @@ export interface PluginContextLike {
 }
 
 // ---------------------------------------------------------------------------
-// Package-root discovery: the directory containing this package's manifest,
-// found by walking up from the module's own location. Resolved once per
-// setup; it never depends on the working directory or any project state.
-
-function findPackageRoot(startDir: string): string | undefined {
-    let dir = startDir
-    for (;;) {
-        try {
-            const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
-                name?: unknown
-            }
-            if (manifest && manifest.name === "@draftsman/opencode") return dir
-        } catch {
-            // Not here; keep walking up.
-        }
-        const parent = dirname(dir)
-        if (parent === dir) return undefined
-        dir = parent
-    }
-}
+// Package-root discovery: this module is always shipped as src/resources.ts,
+// two levels below the package root, so the root follows from the module's
+// own location. It never depends on the working directory or any project
+// state.
 
 /** The installed package root, or undefined when it cannot be resolved. */
 export function packageRoot(): string | undefined {
     try {
-        return findPackageRoot(dirname(fileURLToPath(import.meta.url)))
+        return dirname(dirname(fileURLToPath(import.meta.url)))
     } catch {
         return undefined
     }

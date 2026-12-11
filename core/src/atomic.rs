@@ -2,7 +2,7 @@
 //! created in the target file's own directory (so source and target share
 //! a filesystem and the rename cannot fail cross-device), renamed over the
 //! target, with the temporary file removed on every failure path. Shared
-//! by the manifest generation-record write and the init engine.
+//! by the manifest write and the init engine.
 
 use std::io::{ErrorKind, Write};
 use std::path::Path;

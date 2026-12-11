@@ -1,10 +1,16 @@
 ---
-description: Investigate this project's terminology, propose a glossary, and initialise Draftsman governance after the user's approval. Guided mode: ask focused questions where material ambiguity exists, and support whole-glossary or per-entry review.
+description: Investigate this project's terminology, propose a glossary, and initialise Draftsman governance after the user's approval. Asks how carefully to review — guided (the default), autonomous, or entry by entry.
 ---
 
-## Guided Mode (the Default)
+## Review Mode
 
-In this mode you investigate the project, prepare one consolidated proposal, and ask focused questions wherever material ambiguity exists. Support both granularities of review: the user may approve the proposal as a whole, or decide entry by entry. Keep questions few and concrete; each one should be answerable in a sentence and should change what you propose.
+Ask one short question before you begin: how carefully should the review be conducted — guided (the default), autonomous, or entry by entry. A one-line answer is enough; there is no flag, no configuration and no separate step, and the answer is not asked for again.
+
+- Guided (the default): investigate the project, prepare one consolidated proposal, and ask focused questions wherever material ambiguity exists. Support both granularities of review: the user may approve the proposal as a whole, or decide entry by entry. Keep questions few and concrete; each one should be answerable in a sentence and should change what you propose.
+- Autonomous: perform the investigation and prepare the consolidated proposal autonomously, with minimal interruptions. Ask investigation-phase clarification questions only when ambiguity blocks constructing a proposal. Material ambiguity, meaning an ambiguity that would change the proposal's content or an entry's identity, is resolved autonomously instead: make the call, flag the resolution in the proposal, and let the resolution support per-entry review.
+- Entry by entry: work through the proposed glossary entries individually. Ask focused questions as each entry comes up, and obtain the user's approval entry by entry. No partially approved glossary is persisted: entry approvals accumulate in the conversation only, and the glossary is written only when the workflow completes and the result is explicitly finalised.
+
+In every mode the final user approval is never bypassed: present the consolidated proposal and wait for approval before anything is written. The chosen mode holds for the rest of this flow.
 
 ## Investigation
 
@@ -25,7 +31,7 @@ Before writing any project artefact, inventory `.draftsman/` and `.draftsman-sta
 Three branches follow from what the inventory finds:
 
 - A valid initialised manifest exists. The project is already initialised: ask whether the user wants glossary maintenance or re-seeding, and handle the request under the approval rules of the loaded governance contract, never as first-time seeding. The three seeding modes apply to re-seeding unchanged. `governance.md` is never written in this branch.
-- Draftsman-named files exist without a valid initialised manifest (a partial or orphaned state). Explain what is present, including any populated `.draftsman-staging/` contents, which may hold the only recoverable copy of pre-existing canonical files. The user then chooses how to proceed: explicitly direct you to adopt an existing glossary as the basis for governance, have you remove the leftover files after explicit approval, or remove them manually. Nothing is silently overwritten or adopted. A pre-existing `governance.md` gets an explicit disposition on any re-initialisation from this state: retention (the default when it carries a recognisable governance-template marker) or replacement with the packaged default (the default for a marker-less file, with retention remaining an explicit choice). The difference between the existing file and the packaged default is presented. Persistent exemptions recorded in the existing file are user-authored content, not default template state. The inventory also covers the platform's project rule file at its conventional path; report it in the same choice flow.
+- Draftsman-named files exist without a valid initialised manifest (a partial or orphaned state). Explain what is present, including any populated `.draftsman-staging/` contents. The core never overwrites a canonical file, so the user chooses how to proceed before the operation runs: explicitly direct you to adopt an existing glossary as the basis for governance, have you remove the leftover files after explicit approval, or remove them manually. Nothing is silently overwritten or adopted. The inventory also covers the platform's project rule file at its conventional path; report it in the same choice flow.
 - No Draftsman-named files exist. Seeding proceeds normally; any populated `.draftsman-staging/` contents are still reported to the user before writing.
 
 ## Nested Workspaces
@@ -50,7 +56,7 @@ Governance activates only after the approved glossary and required artefacts hav
 
 ## No Persistent Provisional State
 
-There is no provisional glossary file under `.draftsman/` or any other persistent project location, no approval database, no pending-entry registry and no resume mechanism. `.draftsman-staging/` is transient scratch: each flow cleans its own entries on success, and leftovers are reported when left populated. Unfinished seeding work is not persisted as project state; if seeding is interrupted, it is simply restarted from the beginning. Pedantic entry approvals accumulate in the conversation only, so an interrupted pedantic seed discards the accumulated review.
+There is no provisional glossary file under `.draftsman/` or any other persistent project location, no approval database, no pending-entry registry and no resume mechanism. `.draftsman-staging/` is transient scratch: each flow cleans its own entries on success, and leftovers are reported when left populated. Unfinished seeding work is not persisted as project state; if seeding is interrupted, it is simply restarted from the beginning. Entry-by-entry approvals accumulate in the conversation only, so an interrupted entry-by-entry seed discards the accumulated review.
 
 ## Handoff to Initialisation
 
@@ -60,9 +66,9 @@ The integration defines the platform-specific facts of this step: the platform's
 
 Work the step in this order:
 
-1. Stage the candidate glossary and the governance content as two regular files outside `.draftsman/`, under `.draftsman-staging/agent/`, each with a `transport` sidecar. Never stage input content under `.draftsman/`.
+1. Stage the candidate glossary and the governance content as two regular files outside `.draftsman/`, under `.draftsman-staging/agent/`; the core reads the two paths passed to `init`. Never stage input content under `.draftsman/`.
 2. Create the platform's project rule file before the initialisation operation runs, overwriting the conventional path as disclosed in the proposal.
-3. Invoke the hidden `init` subcommand with the two staged paths. Pass the override parameter only after the orphan-state choice or a recovery approval, and the retention parameter only when the approved disposition was retention of the pre-existing governance file.
+3. Invoke the hidden `init` subcommand with the two staged paths and no other parameter.
 4. Consume the operation's JSON envelope; never parse terminal prose.
 5. On success, clean your flow's own staged input entries and report success, naming `.draftsman-staging/` once as transient scratch the user may exclude in their own `.gitignore` (the integration never modifies `.gitignore`).
 6. On failure, report the envelope's findings honestly, remove the platform rule file if the operation failed after creating it, and name the outcome: the project is not initialised unless the manifest was committed.

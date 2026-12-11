@@ -4,11 +4,14 @@
 //!
 //! Each input is an ordinary project file staged by the adapter. A relative
 //! path resolves against the canonical project root; an absolute path must
-//! lie beneath it. The parent path is fully resolved with the containment
-//! walk (symlinks followed, `..` resolved physically, escape and loop
-//! detection): the final component is joined unresolved and probed with
-//! `symlink_metadata`, so a final symbolic link — including one that would
-//! escape the root — is refused and never followed or read.
+//! lie beneath it. The parent path is resolved with
+//! `std::fs::canonicalize` — the kernel follows symbolic links, resolves
+//! `..` physically, stops at a missing component and reports a loop as
+//! `ELOOP` — and must remain inside the root. The comparison is sound
+//! because the project root is itself canonical (`crate::root`). The final
+//! component is joined unresolved and probed with `symlink_metadata`, so a
+//! final symbolic link — including one that would escape the root — is
+//! refused and never followed or read.
 
 use std::ffi::OsStr;
 use std::io::ErrorKind;
@@ -17,9 +20,13 @@ use std::path::{Component, Path, PathBuf};
 use crate::codes;
 use crate::envelope::{Finding, domain, severity};
 use crate::exit::ExitCategory;
-use crate::manifest::paths::{
-    GOVERNANCE_DIRECTORY, PathCheckError, Resolution, WalkError, resolve_within,
-};
+use crate::manifest::GOVERNANCE_DIRECTORY;
+
+/// The kernel's symlink-loop errno (`ELOOP` on the supported Linux target).
+/// The pinned toolchain still gates `std::io::ErrorKind::FilesystemLoop`
+/// behind an unstable feature, so the loop arm recognises the errno the
+/// standard library maps to that kind.
+const ELOOP: i32 = 40;
 
 /// The fixed governance-template marker token (§8.4, §6.7): the replacement
 /// path's governance file must begin with these bytes, checked as a byte
@@ -150,10 +157,10 @@ fn split_final(relative: &Path) -> Option<(&Path, &OsStr)> {
 }
 
 /// Resolves, checks and reads one staged input (§8.4). The parent path is
-/// fully resolved with the containment walk; the final component is joined
-/// unresolved and probed with `symlink_metadata`, so a final symbolic link is
-/// never followed. The resolved target must remain inside the canonical root
-/// and outside `.draftsman/`.
+/// resolved with `std::fs::canonicalize` and must remain inside the
+/// canonical root; the final component is joined unresolved and probed with
+/// `symlink_metadata`, so a final symbolic link is never followed. The
+/// resolved target must remain inside the root and outside `.draftsman/`.
 pub fn read_input(
     root: &Path,
     given: &Path,
@@ -170,34 +177,37 @@ pub fn read_input(
     let Some((parent, file_name)) = split_final(relative) else {
         return Err(InputError::path_invalid(argument, given));
     };
-    let Some(parent_text) = parent.to_str() else {
-        // A non-UTF-8 parent component cannot be expressed to the string
-        // containment walk; the final file name itself is carried as an
-        // `OsStr` and is supported.
-        return Err(InputError::path_invalid(argument, given));
-    };
-
-    // The parent is resolved with full-resolution semantics: a missing
-    // component means the input cannot exist (unreadable), and an interior
-    // `..` is resolved physically, so a missing prefix followed by `..` can
-    // never be collapsed lexically into an escaping target.
-    let resolved_parent = match resolve_within(root, parent_text) {
-        Ok(Resolution::Target(parent)) => parent,
-        Ok(Resolution::Nonexistent) => {
-            return Err(InputError::unreadable(argument, given, None));
-        }
-        Err(PathCheckError::Escape) => return Err(InputError::path_invalid(argument, given)),
-        Err(PathCheckError::Walk(WalkError::Loop))
-        | Err(PathCheckError::Walk(WalkError::NotDirectory)) => {
+    // The parent is resolved with full-resolution semantics by the kernel's
+    // own path resolution: a missing component means the input cannot exist
+    // (unreadable), an interior `..` is resolved physically, a symlink loop
+    // is `ELOOP`, and a regular file in the chain is `ENOTDIR`. The resolved
+    // parent must remain inside the canonical root.
+    let resolved_parent = if parent.as_os_str().is_empty() {
+        root.to_path_buf()
+    } else {
+        let resolved = match std::fs::canonicalize(root.join(parent)) {
+            Ok(resolved) => resolved,
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                return Err(InputError::unreadable(argument, given, None));
+            }
+            Err(error)
+                if error.kind() == ErrorKind::NotADirectory
+                    || error.raw_os_error() == Some(ELOOP) =>
+            {
+                return Err(InputError::path_invalid(argument, given));
+            }
+            Err(error) => {
+                return Err(InputError::unreadable(
+                    argument,
+                    given,
+                    Some(error.to_string()),
+                ));
+            }
+        };
+        if !resolved.starts_with(root) {
             return Err(InputError::path_invalid(argument, given));
         }
-        Err(PathCheckError::Walk(WalkError::Io(error))) => {
-            return Err(InputError::unreadable(
-                argument,
-                given,
-                Some(error.to_string()),
-            ));
-        }
+        resolved
     };
 
     let target = resolved_parent.join(file_name);
@@ -222,6 +232,9 @@ pub fn read_input(
         Err(error) if error.kind() == ErrorKind::NotFound => {
             return Err(InputError::unreadable(argument, given, None));
         }
+        Err(error) if error.kind() == ErrorKind::NotADirectory => {
+            return Err(InputError::path_invalid(argument, given));
+        }
         Err(error) => {
             return Err(InputError::unreadable(
                 argument,
@@ -235,28 +248,19 @@ pub fn read_input(
         .map_err(|error| InputError::unreadable(argument, given, Some(error.to_string())))
 }
 
-/// A governance-content defect (§8.4): the marker check on the replacement
-/// path, the non-empty check on the retention path.
+/// A governance-content defect (§8.4): the candidate governance file lacks
+/// the template marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GovernanceError {
-    /// The replacement path's governance file lacks the template marker.
+    /// The governance file lacks the template marker.
     MarkerMissing,
-    /// The retention path's governance file is empty.
-    EmptyFile,
 }
 
-/// Checks the governance file's content (§8.4): on the replacement path it
-/// must begin with the fixed governance-template marker token (a byte prefix,
-/// with no trimming and no BOM handling); on the retention path it must
-/// merely be non-empty and is written as the retained governance content.
-pub fn check_governance(bytes: &[u8], retention: bool) -> Result<(), GovernanceError> {
-    if retention {
-        if bytes.is_empty() {
-            Err(GovernanceError::EmptyFile)
-        } else {
-            Ok(())
-        }
-    } else if bytes.starts_with(GOVERNANCE_MARKER_PREFIX.as_bytes()) {
+/// Checks the governance file's content (§8.4): it must begin with the
+/// fixed governance-template marker token (a byte prefix, with no trimming
+/// and no BOM handling).
+pub fn check_governance(bytes: &[u8]) -> Result<(), GovernanceError> {
+    if bytes.starts_with(GOVERNANCE_MARKER_PREFIX.as_bytes()) {
         Ok(())
     } else {
         Err(GovernanceError::MarkerMissing)
@@ -271,10 +275,6 @@ pub fn governance_finding(error: GovernanceError) -> Finding {
         GovernanceError::MarkerMissing => (
             codes::GOVERNANCE_MARKER_MISSING,
             "the governance file does not begin with the governance-template marker",
-        ),
-        GovernanceError::EmptyFile => (
-            codes::EMPTY_GOVERNANCE_STREAM,
-            "the governance file is empty on the retention path",
         ),
     };
     Finding::new(domain::INVOCATION, severity::ERROR, code, message)
@@ -380,13 +380,12 @@ mod tests {
         let fixture = unique_dir("intermediate-symlink");
         let outside = unique_dir("intermediate-symlink-outside");
         fs::write(outside.join("glossary.md"), GLOSSARY).unwrap();
-        symlink("..", fixture.join("up")).unwrap();
+        // The link target exists and resolves outside the root, so the
+        // escaping parent is classified as an invalid path rather than a
+        // missing one.
+        symlink(&outside, fixture.join("up")).unwrap();
         assert_kind(
-            read_input(
-                &fixture,
-                Path::new("up/intermediate-symlink-outside/glossary.md"),
-                "--glossary-file",
-            ),
+            read_input(&fixture, Path::new("up/glossary.md"), "--glossary-file"),
             InputErrorKind::PathInvalid,
         );
         cleanup(&fixture);
@@ -396,9 +395,9 @@ mod tests {
     #[test]
     fn a_missing_parent_followed_by_dotdot_escaping_is_unreadable() {
         // `absent/../../<outside>/secret.md` would lexically name a file
-        // outside the root, but the missing `absent` prefix means the walk
-        // stops first: the input cannot exist and the outside file is never
-        // read.
+        // outside the root, but the missing `absent` prefix means
+        // canonicalisation stops first: the input cannot exist and the
+        // outside file is never read.
         let fixture = unique_dir("missing-prefix-escape");
         let outside = unique_dir("missing-prefix-escape-outside");
         fs::write(outside.join("secret.md"), GLOSSARY).unwrap();
@@ -416,8 +415,8 @@ mod tests {
 
     #[test]
     fn an_existing_directory_followed_by_excess_dotdot_is_path_invalid() {
-        // The prefix exists, so the walk resolves `..` physically and detects
-        // the escape.
+        // The prefix exists, so resolution applies `..` physically and
+        // detects the escape.
         let fixture = unique_dir("existing-dir-escape");
         fs::create_dir_all(fixture.join("existing-dir")).unwrap();
         assert_kind(
@@ -435,7 +434,7 @@ mod tests {
     fn a_missing_prefix_before_a_symlink_is_unreadable_without_following() {
         // A missing component is followed by `..` and a symlink whose target
         // is outside the root (or into `.draftsman/`). The missing prefix
-        // short-circuits the walk; the symlink is never followed.
+        // short-circuits canonicalisation; the symlink is never followed.
         let fixture = unique_dir("missing-prefix-symlink");
         let outside = unique_dir("missing-prefix-symlink-outside");
         fs::write(outside.join("glossary.md"), GLOSSARY).unwrap();
@@ -455,6 +454,87 @@ mod tests {
         assert_eq!(fs::read(outside.join("glossary.md")).unwrap(), GLOSSARY);
         cleanup(&fixture);
         cleanup(&outside);
+    }
+
+    #[test]
+    fn a_symlink_loop_in_the_parent_is_path_invalid() {
+        let fixture = unique_dir("symlink-loop");
+        symlink("loop", fixture.join("loop")).unwrap();
+        assert_kind(
+            read_input(&fixture, Path::new("loop/f.md"), "--glossary-file"),
+            InputErrorKind::PathInvalid,
+        );
+        // A two-link cycle is refused the same way.
+        symlink("b", fixture.join("a")).unwrap();
+        symlink("a", fixture.join("b")).unwrap();
+        assert_kind(
+            read_input(&fixture, Path::new("a/f.md"), "--glossary-file"),
+            InputErrorKind::PathInvalid,
+        );
+        cleanup(&fixture);
+    }
+
+    #[test]
+    fn a_regular_file_in_the_parent_chain_is_path_invalid() {
+        // A regular file canonicalises as a file; only the final probe's
+        // `ENOTDIR` reveals that it cannot be a parent directory.
+        let fixture = unique_dir("regular-parent");
+        fs::write(fixture.join("file.md"), GLOSSARY).unwrap();
+        fs::write(fixture.join("b.md"), GLOSSARY).unwrap();
+        assert_kind(
+            read_input(&fixture, Path::new("file.md/x.md"), "--glossary-file"),
+            InputErrorKind::PathInvalid,
+        );
+        // A regular file in front of an interior `..` is likewise refused.
+        assert_kind(
+            read_input(&fixture, Path::new("file.md/../b.md"), "--glossary-file"),
+            InputErrorKind::PathInvalid,
+        );
+        cleanup(&fixture);
+    }
+
+    #[test]
+    fn a_dangling_intermediate_symlink_is_unreadable() {
+        let fixture = unique_dir("dangling-intermediate");
+        symlink("gone", fixture.join("link")).unwrap();
+        assert_kind(
+            read_input(&fixture, Path::new("link/f.md"), "--glossary-file"),
+            InputErrorKind::Unreadable,
+        );
+        cleanup(&fixture);
+    }
+
+    #[test]
+    fn a_symlink_resolving_into_the_governance_directory_is_path_invalid() {
+        // The `.draftsman/` exclusion applies to the resolved path, so a
+        // symlink that resolves into it is refused even when the link
+        // itself is outside.
+        let fixture = unique_dir("symlink-governance");
+        fs::create_dir_all(fixture.join(".draftsman")).unwrap();
+        symlink(".draftsman", fixture.join("dot-link")).unwrap();
+        assert_kind(
+            read_input(
+                &fixture,
+                Path::new("dot-link/glossary.md"),
+                "--glossary-file",
+            ),
+            InputErrorKind::PathInvalid,
+        );
+        cleanup(&fixture);
+    }
+
+    #[test]
+    fn an_intermediate_symlink_then_dotdot_escapes() {
+        // The link resolves to a directory inside the root; its target then
+        // resolves out with `..`, and the resolved parent is outside.
+        let fixture = unique_dir("symlink-dotdot-escape");
+        fs::create_dir_all(fixture.join("sub")).unwrap();
+        symlink("../..", fixture.join("sub/up")).unwrap();
+        assert_kind(
+            read_input(&fixture, Path::new("sub/up/x.md"), "--glossary-file"),
+            InputErrorKind::PathInvalid,
+        );
+        cleanup(&fixture);
     }
 
     #[test]
@@ -589,6 +669,23 @@ mod tests {
     }
 
     #[test]
+    fn a_non_utf8_parent_component_inside_the_root_is_accepted() {
+        // `canonicalize` takes a `Path`, so a non-UTF-8 parent component is
+        // carried through rather than refused; only containment decides.
+        let fixture = unique_dir("non-utf8-parent");
+        let directory = fixture.join(OsStr::from_bytes(b"staging-\xFF"));
+        fs::create_dir_all(&directory).unwrap();
+        let file = directory.join("glossary.md");
+        fs::write(&file, GLOSSARY).unwrap();
+        let relative = file.strip_prefix(&fixture).unwrap();
+        assert_eq!(
+            read_input(&fixture, relative, "--glossary-file").expect("reads"),
+            GLOSSARY
+        );
+        cleanup(&fixture);
+    }
+
+    #[test]
     fn a_missing_file_name_is_refused() {
         let fixture = unique_dir("no-file-name");
         for path in [Path::new("a/.."), Path::new(".."), Path::new(".")] {
@@ -620,51 +717,25 @@ mod tests {
 
     #[test]
     fn marker_prefix_is_checked_as_exact_bytes() {
-        assert!(check_governance(GOVERNANCE, false).is_ok());
+        assert!(check_governance(GOVERNANCE).is_ok());
         // The marker must begin the file: leading whitespace, a BOM and
-        // near-miss tokens are rejected.
-        assert_eq!(
-            check_governance(b"  <!-- draftsman:governance-template", false),
-            Err(GovernanceError::MarkerMissing)
-        );
-        assert_eq!(
-            check_governance(b"\xEF\xBB\xBF<!-- draftsman:governance-template", false),
-            Err(GovernanceError::MarkerMissing)
-        );
-        assert_eq!(
-            check_governance(b"<!-- draftsman:governance-templeXt", false),
-            Err(GovernanceError::MarkerMissing)
-        );
-        assert_eq!(
-            check_governance(b"x<!-- draftsman:governance-template", false),
-            Err(GovernanceError::MarkerMissing)
-        );
-        assert_eq!(
-            check_governance(b"", false),
-            Err(GovernanceError::MarkerMissing)
-        );
-        // The marker in the middle of the file is not a prefix.
-        assert_eq!(
-            check_governance(b"\n<!-- draftsman:governance-template", false),
-            Err(GovernanceError::MarkerMissing)
-        );
+        // near-miss tokens are rejected. An empty file has no marker.
+        for bytes in [
+            b"  <!-- draftsman:governance-template".as_slice(),
+            b"\xEF\xBB\xBF<!-- draftsman:governance-template".as_slice(),
+            b"<!-- draftsman:governance-templeXt".as_slice(),
+            b"x<!-- draftsman:governance-template".as_slice(),
+            b"".as_slice(),
+            b"\n<!-- draftsman:governance-template".as_slice(),
+        ] {
+            assert_eq!(check_governance(bytes), Err(GovernanceError::MarkerMissing));
+        }
     }
 
     #[test]
-    fn retention_requires_merely_a_non_empty_file() {
-        assert!(check_governance(b"any user-approved content", true).is_ok());
-        assert!(check_governance(b" ", true).is_ok());
-        assert_eq!(check_governance(b"", true), Err(GovernanceError::EmptyFile));
-    }
-
-    #[test]
-    fn the_governance_defect_findings_are_invocation_domain() {
+    fn the_governance_defect_finding_is_invocation_domain() {
         let marker = governance_finding(GovernanceError::MarkerMissing);
         assert_eq!(marker.domain(), "invocation");
         assert_eq!(marker.code(), "GOVERNANCE_MARKER_MISSING");
-        let empty = governance_finding(GovernanceError::EmptyFile);
-        assert_eq!(empty.domain(), "invocation");
-        assert_eq!(empty.code(), "EMPTY_GOVERNANCE_STREAM");
-        assert!(empty.message().contains("file is empty"));
     }
 }

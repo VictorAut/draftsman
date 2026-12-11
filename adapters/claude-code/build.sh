@@ -2,13 +2,13 @@
 # Assembles the Draftsman Claude Code plugin package.
 #
 # Usage:
-#   build.sh --version <string> --core-bin <path> [--skip-checks]
+#   build.sh --version <string> --core-bin <path>
 #
 # Both parameters are required; there are no silent defaults. The shared
 # packaged/ content tree is copied verbatim and never modified; the rule-file
-# template is assembled from the shared stable head, one blank line, the shared
-# block opening and the Claude block closing, and each seeding command gets the
-# six-line platform bootstrap appended at assembly time.
+# template is assembled from the shared body and the Claude closing, and each
+# seeding command gets the six-line platform bootstrap appended at assembly
+# time.
 # Output: target/claude-code-plugin/.
 #
 # POSIX sh + coreutils only.
@@ -17,13 +17,12 @@ set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO=$(CDPATH= cd -- "$HERE/../.." && pwd)
 PACKAGED="$REPO/packaged"
-SHARED="$REPO/adapters/shared/platform"
+SHARED="$REPO/adapters/shared"
 PLATFORM="$HERE/platform"
 OUT="$REPO/target/claude-code-plugin"
 
 version=
 core_bin=
-skip_checks=no
 
 while [ "$#" -gt 0 ]; do
     case $1 in
@@ -33,8 +32,6 @@ while [ "$#" -gt 0 ]; do
         --core-bin)
             [ "$#" -ge 2 ] || { echo "build.sh: --core-bin needs a value" >&2; exit 2; }
             core_bin=$2; shift 2 ;;
-        --skip-checks)
-            skip_checks=yes; shift ;;
         *)
             echo "build.sh: unknown argument: $1" >&2; exit 2 ;;
     esac
@@ -56,8 +53,7 @@ esac
 [ -d "$PACKAGED/skills" ] || { echo "build.sh: missing $PACKAGED/skills" >&2; exit 2; }
 [ -d "$PACKAGED/commands" ] || { echo "build.sh: missing $PACKAGED/commands" >&2; exit 2; }
 [ -d "$PACKAGED/templates" ] || { echo "build.sh: missing $PACKAGED/templates" >&2; exit 2; }
-[ -s "$SHARED/rule-file-head.md" ] || { echo "build.sh: missing or empty $SHARED/rule-file-head.md" >&2; exit 2; }
-[ -s "$SHARED/rule-file-block-open.md" ] || { echo "build.sh: missing or empty $SHARED/rule-file-block-open.md" >&2; exit 2; }
+[ -s "$SHARED/rule-file.md" ] || { echo "build.sh: missing or empty $SHARED/rule-file.md" >&2; exit 2; }
 [ -s "$PLATFORM/rule-file-block-close.md" ] || { echo "build.sh: missing or empty $PLATFORM/rule-file-block-close.md" >&2; exit 2; }
 [ -s "$PLATFORM/seed-bootstrap.md" ] || { echo "build.sh: missing or empty $PLATFORM/seed-bootstrap.md" >&2; exit 2; }
 
@@ -74,7 +70,7 @@ for src in "$PACKAGED/skills"/*/; do
 done
 
 # Seeding entry points: copy verbatim, then append the bootstrap pointer.
-for cmd in seed seed-auto seed-pedantic; do
+for cmd in seed; do
     cp "$PACKAGED/commands/$cmd.md" "$OUT/commands/$cmd.md"
     printf '\n' >> "$OUT/commands/$cmd.md"
     cat "$PLATFORM/seed-bootstrap.md" >> "$OUT/commands/$cmd.md"
@@ -82,13 +78,11 @@ done
 
 # Templates: the two packaged templates byte-verbatim (the §8.4
 # governance-content source and the empty-result skeleton), plus the adapter
-# rule-file template assembled from its three static parts.
+# rule-file template assembled from its two static parts.
 cp "$PACKAGED/templates/governance.md" "$OUT/templates/governance.md"
 cp "$PACKAGED/templates/glossary.md" "$OUT/templates/glossary.md"
 {
-    cat "$SHARED/rule-file-head.md"
-    printf '\n'
-    cat "$SHARED/rule-file-block-open.md"
+    cat "$SHARED/rule-file.md"
     cat "$PLATFORM/rule-file-block-close.md"
 } > "$OUT/templates/rule-file.md"
 
@@ -98,10 +92,8 @@ chmod +x "$OUT/core/draftsman"
 
 # Manifest: substitute the version placeholder in the JSON template.
 sed -e "s|__VERSION__|$version|g" \
-    "$HERE/packaging/plugin.json.template" > "$OUT/.claude-plugin/plugin.json"
+    "$HERE/plugin.json.template" > "$OUT/.claude-plugin/plugin.json"
 
 printf 'assembled %s\n' "$OUT"
 
-if [ "$skip_checks" != yes ]; then
-    sh "$HERE/tests/package.test.sh"
-fi
+sh "$HERE/tests/test_package.sh"

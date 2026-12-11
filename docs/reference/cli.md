@@ -6,66 +6,63 @@ synchronous process.
 
 ## Commands
 
-The public command surface is exactly four commands:
+The public command surface is exactly two commands:
 
 | Command | Responsibility | Side effects |
 |---|---|---|
 | `validate` | Validate glossary structure and integrity. | Read-only. |
-| `generate` | Validate the glossary and refresh the manifest's generation record. | Writes only the manifest. |
-| `status` | Report initialisation, compatibility and preserved-artefact health. | Strictly read-only. |
-| `version` | Report core version and compatibility information. | Read-only; does not require a project root. |
+| `version` | Report the product version and the Unicode normalisation version. | Read-only; does not require a project root. |
+
+The hidden `init` subcommand writes the canonical files and the manifest. It is
+not part of the public surface and is invoked only by the seeding workflow.
 
 ### Arguments
 
 | Argument | Applies to | Meaning |
 |---|---|---|
-| `--project-root <path>` | `validate`, `generate`, `status` | Required. The project root must already exist; it is resolved against the current working directory when relative, then canonicalised including symbolic-link resolution. The directory is never created implicitly and parent directories are never searched. Spaces and non-ASCII characters are supported. |
-| `--json` | All commands (accepted before or after the command name) | Request the JSON contract envelope instead of human-readable output. |
+| `--project-root <path>` | `validate`, `init` | Required. The project root must already exist; it is resolved against the current working directory when relative, then canonicalised including symbolic-link resolution. The directory is never created implicitly and parent directories are never searched. Spaces and non-ASCII characters are supported. |
+| `--glossary-file <path>` | `init` | Required. The staged candidate glossary, inside the project root. |
+| `--governance-file <path>` | `init` | Required. The staged governance content, inside the project root. |
 
 There is no `--verbose` or `--quiet` option, and no shell completion. There
-is no runtime compatibility negotiation: compatibility is guaranteed by
-release lockstep (each integration bundles the core it supports). The
-`compatibility` object in JSON output keeps its shape, with `compatible`
-always `true`; `version` reports it without any verdict line.
+is no runtime version negotiation and no schema or contract counter: each
+integration bundles the core it supports.
 
-### Generate Behaviour
+### Manifest
 
-`generate` validates the glossary before writing anything: an invalid or
-missing glossary exits `validation_failure` and the manifest is untouched.
-It produces no artefacts and writes no file other than the manifest. On
-success it refreshes the manifest's generation record (`glossary_hash` and
-`generator_version`), reports `artefacts: []` and `generation:
-{generator_version}`, and renders the fixed line
-`generation: no artefacts are generated in this version; the manifest
-generation record was refreshed` in human output. Generation is idempotent:
-identical inputs produce identical manifest bytes, and a run that would
-change nothing rewrites nothing.
+`init` writes exactly one section:
 
-A manifest written by an earlier version may carry artefact records. They are
-preserved verbatim as unknown kinds and are inert: `generate` never creates,
-rewrites or removes the files they name. `status` is the observation surface
-for their cheap health; removed validator configuration is no longer created,
-inspected or updated.
+```json
+{
+  "initialised": {
+    "state": true
+  }
+}
+```
 
-## Output Modes
+A manifest is valid when it is a JSON object containing an `initialised`
+object whose `state` is `true`. Every other field, of any JSON shape, is
+unknown data: not required, not type-checked, not interpreted, and never
+rewritten. No command writes the manifest except `init`, and `init` refuses to
+run when the manifest, `.draftsman/glossary.md` or `.draftsman/governance.md`
+already exists.
 
-- **Human-readable (default):** concise output for direct use. Machine state
-  and action vocabulary is rendered in plain words, for example `non-regular`
-  as "not a regular file (a directory or symbolic link)".
-- **JSON (`--json`):** one JSON object per invocation, the contract envelope
-  defined by the Draftsman architecture (operation status, findings,
-  preserved-artefact health, compatibility). Machine consumers must use this mode and must not
-  parse terminal prose.
+## Output
+
+Every invocation produces exactly one output format: a single compact JSON
+envelope object on **stdout**, terminated by one newline. The envelope carries
+the command name, the outcome, the project root where applicable, the findings
+and, for `version`, the product and Unicode normalisation versions. Success and
+failure use the same envelope; the exit code carries the category.
 
 Stream discipline:
 
-- JSON output always goes to **stdout**, including envelopes that report a
-  failure.
-- Human-readable output goes to **stdout** when the operation succeeded and
-  to **stderr** when it failed.
+- The envelope always goes to **stdout**, including envelopes that report a
+  failure. **stderr** stays empty for a command execution.
 - Parse-level failures (an unknown command or flag, a missing or malformed
-  argument value) are not command executions: they print an error message on
-  **stderr** and produce no JSON output.
+  argument value) are not command executions: they print clap's error on
+  **stderr**, produce no envelope and leave stdout empty.
+- `--help` and `--version` print their rendered text on **stdout** and exit 0.
 
 ## Exit Codes
 
@@ -80,5 +77,5 @@ Every invocation exits with one of four stable numeric values, by category:
 
 `invocation_failure` covers invalid invocations and arguments.
 `validation_failure` covers invalid input data.
-`operational_failure` covers filesystem and internal failures. In JSON mode
-the envelope reports the same category in its `exit_category` field.
+`operational_failure` covers filesystem and internal failures. The envelope
+reports the same category in its `exit_category` field.

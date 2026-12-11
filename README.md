@@ -11,12 +11,12 @@ There are fantastic agent skills out there that manage an agent's language produ
 - Tone
 - Style
 - Verbosity
-- Pedantism
+- Pedantry
 - Token usage
 
-However, such skills lack the ability to converge the agent's language to a specific sub-set, or "allowed" semantics. 
+However, such skills lack the ability to converge the agent's language to a specific sub-set, or "allowed" semantics.
 
-Draftsman was concieved to solve this with a glossary managed by a rust engine.
+Draftsman was conceived to solve this with a glossary managed by a Rust engine.
 
 
 ## Overview

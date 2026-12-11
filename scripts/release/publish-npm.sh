@@ -34,7 +34,7 @@ expect=$1
 [ -n "$expect" ] || { printf 'publish-npm: <version> must not be empty\n' >&2; exit 2; }
 
 [ -f "$PACKAGE_DIR/package.json" ] \
-    || fail "no assembled package: run adapters/opencode/scripts/assemble.sh --core-bin <path>"
+    || fail "no assembled package: run adapters/opencode/build.sh --core-bin <path>"
 [ -x "$PACKAGE_DIR/bin/draftsman" ] \
     || fail "the assembled package has no executable bin/draftsman"
 

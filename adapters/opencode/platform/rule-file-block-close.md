@@ -2,7 +2,7 @@
 ### Platform Values (OpenCode)
 
 - Everything the integration runs lives inside the installed plugin package, relative to its package root.
-- Core executable: `<package root>/bin/draftsman`. Packaged templates: `<package root>/templates/` (`governance.md`, `glossary.md` and `rule-file.md`, the source template for this project rule file).
+- Core executable: `<package root>/bin/draftsman`. Packaged templates: `<package root>/templates/` (`governance.md`, `glossary.md` and `rule-file.md`).
 - Project root: the directory of the project you are working in; pass it as `<root>`.
 - Conventional rule-file path: `.opencode/rules/draftsman.md`.
 - Resolve the package root through whichever anchor is available:

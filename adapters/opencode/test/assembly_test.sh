@@ -1,8 +1,7 @@
 #!/bin/sh
 # Assembly test: every assembled seeding command byte-equals its packaged source
 # plus a blank-line separator and the six-line platform bootstrap, and the rule
-# template is the stable head, one blank line, the shared block opening and the
-# platform block closing. Also verifies the shared content tree is untouched,
+# template is the shared body and the platform block closing. Also verifies the shared content tree is untouched,
 # that a fresh assembly passes --check, that the assembly is deterministic, and
 # that --check rejects stale, empty and missing trees.
 set -u
@@ -55,16 +54,14 @@ for cmd in seed; do
     check_appended "$PACKAGED/commands/$cmd.md" "$DIST/commands/$cmd.md" "command $cmd"
 done
 
-# The shipped rule template is the static three-part composition.
+# The shipped rule template is the static two-part composition.
 expected_rule="$tmp/rule-file.md"
 {
-    cat "$SHARED/rule-file-head.md"
-    printf '\n'
-    cat "$SHARED/rule-file-block-open.md"
+    cat "$SHARED/rule-file-shared.md"
     cat "$HERE/../platform/rule-file-block-close.md"
 } > "$expected_rule"
 cmp -s "$expected_rule" "$DIST/templates/rule-file.md" \
-    || fail "templates/rule-file.md is not the head plus shared opening plus OpenCode closing"
+    || fail "templates/rule-file.md is not the shared body plus OpenCode closing"
 
 # The packaged templates are byte-verbatim copies.
 cmp -s "$PACKAGED/templates/governance.md" "$DIST/templates/governance.md" \

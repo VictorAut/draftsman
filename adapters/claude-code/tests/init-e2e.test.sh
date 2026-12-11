@@ -28,13 +28,11 @@ tmp=$(mktemp -d)
 cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT INT TERM
 
-# The rule template is assembled from the shared stable head, one blank line,
-# the shared block opening and the Claude block closing.
+# The rule template is assembled from the shared body and the Claude block
+# closing.
 RULE_TEMPLATE="$tmp/rule-file.md"
 {
-    cat "$SHARED/rule-file-head.md"
-    printf '\n'
-    cat "$SHARED/rule-file-block-open.md"
+    cat "$SHARED/rule-file-shared.md"
     cat "$HERE/../platform/rule-file-block-close.md"
 } > "$RULE_TEMPLATE" \
     || { printf 'FAIL: could not assemble the Claude rule template\n' >&2; exit 1; }

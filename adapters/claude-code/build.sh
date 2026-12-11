@@ -6,9 +6,9 @@
 #
 # Both parameters are required; there are no silent defaults. The shared
 # packaged/ content tree is copied verbatim and never modified; the rule-file
-# template is assembled from the shared stable head, one blank line, the shared
-# block opening and the Claude block closing, and each seeding command gets the
-# six-line platform bootstrap appended at assembly time.
+# template is assembled from the shared body and the Claude closing, and each
+# seeding command gets the six-line platform bootstrap appended at assembly
+# time.
 # Output: target/claude-code-plugin/.
 #
 # POSIX sh + coreutils only.
@@ -56,8 +56,7 @@ esac
 [ -d "$PACKAGED/skills" ] || { echo "build.sh: missing $PACKAGED/skills" >&2; exit 2; }
 [ -d "$PACKAGED/commands" ] || { echo "build.sh: missing $PACKAGED/commands" >&2; exit 2; }
 [ -d "$PACKAGED/templates" ] || { echo "build.sh: missing $PACKAGED/templates" >&2; exit 2; }
-[ -s "$SHARED/rule-file-head.md" ] || { echo "build.sh: missing or empty $SHARED/rule-file-head.md" >&2; exit 2; }
-[ -s "$SHARED/rule-file-block-open.md" ] || { echo "build.sh: missing or empty $SHARED/rule-file-block-open.md" >&2; exit 2; }
+[ -s "$SHARED/rule-file-shared.md" ] || { echo "build.sh: missing or empty $SHARED/rule-file-shared.md" >&2; exit 2; }
 [ -s "$PLATFORM/rule-file-block-close.md" ] || { echo "build.sh: missing or empty $PLATFORM/rule-file-block-close.md" >&2; exit 2; }
 [ -s "$PLATFORM/seed-bootstrap.md" ] || { echo "build.sh: missing or empty $PLATFORM/seed-bootstrap.md" >&2; exit 2; }
 
@@ -82,13 +81,11 @@ done
 
 # Templates: the two packaged templates byte-verbatim (the §8.4
 # governance-content source and the empty-result skeleton), plus the adapter
-# rule-file template assembled from its three static parts.
+# rule-file template assembled from its two static parts.
 cp "$PACKAGED/templates/governance.md" "$OUT/templates/governance.md"
 cp "$PACKAGED/templates/glossary.md" "$OUT/templates/glossary.md"
 {
-    cat "$SHARED/rule-file-head.md"
-    printf '\n'
-    cat "$SHARED/rule-file-block-open.md"
+    cat "$SHARED/rule-file-shared.md"
     cat "$PLATFORM/rule-file-block-close.md"
 } > "$OUT/templates/rule-file.md"
 

@@ -18,8 +18,8 @@
 # The authored package files (package.json, README.md, src/) are copied
 # verbatim. The skills, commands and rule-file template are derived
 # from packaged/ and the shared platform sources at assembly time: the rule
-# template is the stable head, one blank line, the shared block opening and the
-# platform block closing; each seeding command is its packaged source plus the
+# template is the shared body and the platform block closing; each seeding
+# command is its packaged source plus the
 # six-line platform bootstrap. The authored tree is never modified; dist/ is
 # the only output.
 #
@@ -102,8 +102,7 @@ fi
 [ -d "$PACKAGED/skills" ] || fail "missing $PACKAGED/skills"
 [ -d "$PACKAGED/commands" ] || fail "missing $PACKAGED/commands"
 [ -d "$PACKAGED/templates" ] || fail "missing $PACKAGED/templates"
-[ -s "$SHARED/rule-file-head.md" ] || fail "missing or empty $SHARED/rule-file-head.md"
-[ -s "$SHARED/rule-file-block-open.md" ] || fail "missing or empty $SHARED/rule-file-block-open.md"
+[ -s "$SHARED/rule-file-shared.md" ] || fail "missing or empty $SHARED/rule-file-shared.md"
 [ -s "$PLATFORM/rule-file-block-close.md" ] || fail "missing or empty $PLATFORM/rule-file-block-close.md"
 [ -s "$PLATFORM/seed-bootstrap.md" ] || fail "missing or empty $PLATFORM/seed-bootstrap.md"
 [ -f "$PKG/package.json" ] || fail "missing $PKG/package.json"
@@ -149,9 +148,7 @@ done
 cp "$PACKAGED/templates/governance.md" "$out/templates/governance.md"
 cp "$PACKAGED/templates/glossary.md" "$out/templates/glossary.md"
 {
-    cat "$SHARED/rule-file-head.md"
-    printf '\n'
-    cat "$SHARED/rule-file-block-open.md"
+    cat "$SHARED/rule-file-shared.md"
     cat "$PLATFORM/rule-file-block-close.md"
 } > "$out/templates/rule-file.md"
 

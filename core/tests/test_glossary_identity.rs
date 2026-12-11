@@ -1,4 +1,4 @@
-//! Identity pipeline (spec §4, todos 1.4–1.5): whitespace folding, NFC →
+//! Identity pipeline: whitespace folding, NFC →
 //! trim → collapse ordering, ASCII case-insensitive comparison through the
 //! public behaviour.
 

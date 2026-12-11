@@ -1,7 +1,7 @@
 # Draftsman Build and Release Reference
 
 How the Draftsman core is built for release, what the release artifact is,
-the packaging metadata integrations consume, and how a tagged release
+the packaging configuration integrations consume, and how a tagged release
 publishes both integrations. The core is a standalone
 native binary: a release build has no runtime dependency on Rust, Python or
 any other language runtime.
@@ -207,7 +207,7 @@ same core version.
 
 `@draftsman/opencode` cannot be installed from a git URL: nothing assembles the
 package on a consumer machine, so the installed tree would lack the derived
-skills, commands, templates and metadata. Install it from npm.
+skills, commands and templates. Install it from npm.
 
 ## Consuming the Core in the Adapter Packages
 

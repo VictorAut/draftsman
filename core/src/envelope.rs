@@ -1,4 +1,4 @@
-//! Appendix B JSON envelope types (architecture §11.4, Appendix B).
+//! Appendix B JSON envelope types.
 
 use serde::Serialize;
 

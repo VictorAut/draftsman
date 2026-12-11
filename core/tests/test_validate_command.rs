@@ -1,5 +1,5 @@
-//! End-to-end `validate` command tests (spec §8, todos 4.1–4.9): the built
-//! binary is spawned in temp project trees, verifying the §11.5/§11.7
+//! End-to-end `validate` command tests: the built
+//! binary is spawned in temp project trees, verifying the
 //! behaviour, the Appendix B envelope shape, the A.7 example,
 //! supplementary-content preservation and the Unicode version reporting.
 
@@ -51,7 +51,7 @@ fn run_json(root: &Path) -> (Option<i32>, Value, String) {
 
 fn initialise(dir: &Path) {
     std::fs::create_dir_all(dir.join(".draftsman")).unwrap();
-    // A valid manifest (§12.2): the manifest-present ladder branch.
+    // A valid manifest: the manifest-present ladder branch.
     std::fs::write(
         dir.join(".draftsman/manifest.json"),
         "{\"initialised\":{\"state\":true}}\n",

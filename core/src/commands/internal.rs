@@ -1,4 +1,4 @@
-//! The hidden internal subcommand (architecture §8.4): `init` runs the
+//! The hidden internal subcommand: `init` runs the
 //! staged, manifest-last initialisation engine.
 
 use std::ffi::OsStr;
@@ -10,7 +10,7 @@ use crate::commands::prelude;
 use crate::envelope::Envelope;
 use crate::exit::ExitCategory;
 
-/// The `init` body (§8.4): the shared prelude, then the initialisation
+/// The `init` body: the shared prelude, then the initialisation
 /// engine with the two staged input paths. The engine never touches either
 /// input on a refusal path.
 pub fn run_init(raw_root: &OsStr, glossary_file: PathBuf, governance_file: PathBuf) -> Envelope {

@@ -1,4 +1,4 @@
-//! The staged-file inputs of the internal initialisation operation (§8.4):
+//! The staged-file inputs of the internal initialisation operation:
 //! path resolution and containment, the lstat regular-file check, the file
 //! read and the governance-content checks.
 //!
@@ -28,12 +28,12 @@ use crate::manifest::GOVERNANCE_DIRECTORY;
 /// standard library maps to that kind.
 const ELOOP: i32 = 40;
 
-/// The fixed governance-template marker token (§8.4, §6.7): the replacement
+/// The fixed governance-template marker token: the replacement
 /// path's governance file must begin with these bytes, checked as a byte
 /// prefix.
 pub const GOVERNANCE_MARKER_PREFIX: &str = "<!-- draftsman:governance-template";
 
-/// The class of an input defect (§8.4).
+/// The class of an input defect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InputErrorKind {
     /// Outside the canonical root, under `.draftsman/`, or unresolvable.
@@ -44,7 +44,7 @@ pub enum InputErrorKind {
     Unreadable,
 }
 
-/// One failed input (§8.4): the defect class, the argument spelling to name
+/// One failed input: the defect class, the argument spelling to name
 /// and the path as the caller gave it.
 #[derive(Debug)]
 pub struct InputError {
@@ -87,7 +87,7 @@ impl InputError {
         self.kind
     }
 
-    /// The exit category of the input defect (§8.4): a path violation is an
+    /// The exit category of the input defect: a path violation is an
     /// invocation failure; a non-regular or unreadable input is an
     /// operational failure.
     pub fn exit_category(&self) -> ExitCategory {
@@ -99,7 +99,7 @@ impl InputError {
         }
     }
 
-    /// The envelope finding for the input defect (§8.4).
+    /// The envelope finding for the input defect.
     pub fn into_finding(self) -> Finding {
         match self.kind {
             InputErrorKind::PathInvalid => Finding::new(
@@ -156,7 +156,7 @@ fn split_final(relative: &Path) -> Option<(&Path, &OsStr)> {
     Some((relative.parent().unwrap_or_else(|| Path::new("")), name))
 }
 
-/// Resolves, checks and reads one staged input (§8.4). The parent path is
+/// Resolves, checks and reads one staged input. The parent path is
 /// resolved with `std::fs::canonicalize` and must remain inside the
 /// canonical root; the final component is joined unresolved and probed with
 /// `symlink_metadata`, so a final symbolic link is never followed. The
@@ -248,7 +248,7 @@ pub fn read_input(
         .map_err(|error| InputError::unreadable(argument, given, Some(error.to_string())))
 }
 
-/// A governance-content defect (§8.4): the candidate governance file lacks
+/// A governance-content defect: the candidate governance file lacks
 /// the template marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GovernanceError {
@@ -256,7 +256,7 @@ pub enum GovernanceError {
     MarkerMissing,
 }
 
-/// Checks the governance file's content (§8.4): it must begin with the
+/// Checks the governance file's content: it must begin with the
 /// fixed governance-template marker token (a byte prefix, with no trimming
 /// and no BOM handling).
 pub fn check_governance(bytes: &[u8]) -> Result<(), GovernanceError> {
@@ -267,7 +267,7 @@ pub fn check_governance(bytes: &[u8]) -> Result<(), GovernanceError> {
     }
 }
 
-/// The finding for a governance-content defect (§8.4): an `invocation`-domain
+/// The finding for a governance-content defect: an `invocation`-domain
 /// error exiting as a validation failure (the architecture-stated
 /// domain-to-category override).
 pub fn governance_finding(error: GovernanceError) -> Finding {

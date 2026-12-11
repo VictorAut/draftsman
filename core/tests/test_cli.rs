@@ -516,7 +516,7 @@ fn contract_range_is_a_parse_level_failure_without_an_envelope() {
     cleanup(&fixture);
 }
 
-// --- Criterion 4b: the per-command key sets and declaration order (§2) ---
+// --- Criterion 4b: the per-command key sets and declaration order ---
 
 #[test]
 fn every_command_emits_exactly_its_presence_table_keys_in_order() {

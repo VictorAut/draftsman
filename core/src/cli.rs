@@ -1,6 +1,6 @@
 //! Command-line surface: two public commands plus the hidden internal
 //! subcommand and the fixed argument spellings
-//! (architecture §11.2, §11.3, §11.6, §14.2).
+//!.
 
 use std::path::PathBuf;
 
@@ -15,7 +15,7 @@ pub struct ProjectScope {
     pub project_root: PathBuf,
 }
 
-/// The `init` arguments (§8.4): the shared project scope plus the two
+/// The `init` arguments: the shared project scope plus the two
 /// staged input paths. The subcommand is hidden; these flags never appear in
 /// help output.
 #[derive(Debug, Args)]
@@ -38,7 +38,7 @@ pub struct InitScope {
     version,
     about = "Deterministic linguistic-governance core",
     arg_required_else_help = true,
-    // The public command surface is exactly two commands (§11.2); the
+    // The public command surface is exactly two commands; the
     // `--help` flag remains available at the top level and per command.
     disable_help_subcommand = true
 )]

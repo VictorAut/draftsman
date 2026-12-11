@@ -1,4 +1,4 @@
-//! The `validate` command body (architecture §11.5, §11.7): the
+//! The `validate` command body: the
 //! regular-file checks, the manifest-presence ladder and the glossary
 //! engine, with findings converted into the Appendix B envelope.
 //!
@@ -24,8 +24,8 @@ pub fn run(raw_root: &std::ffi::OsStr) -> Envelope {
     }
 }
 
-/// The three-way lstat classification of one canonical file path (§11.5
-/// edge 7: only regular files count; a directory at a canonical file path
+/// The three-way lstat classification of one canonical file path
+/// (only regular files count; a directory at a canonical file path
 /// is non-regular).
 enum PathState {
     Absent,
@@ -50,8 +50,8 @@ fn body(context: Context) -> Envelope {
     let manifest = draftsman.join("manifest.json");
 
     // First, the `.draftsman/` directory itself must be a regular
-    // directory (§11.5 edge 7); when it is absent the project is not
-    // initialised and validate stops there, informationally (§11.5 edge 2).
+    // directory; when it is absent the project is not
+    // initialised and validate stops there, informationally.
     match std::fs::symlink_metadata(&draftsman) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Envelope::success("validate", Some(root_text), vec![not_initialised_finding()]);
@@ -60,7 +60,7 @@ fn body(context: Context) -> Envelope {
             // A directory-level lstat failure: the `.draftsman/` directory
             // check itself failed, so nothing beneath it can be read. The
             // nearest stable code is the unreadable-manifest classification
-            // (§11.5 edge 6); the message names the directory check.
+            //; the message names the directory check.
             return failure_envelope(
                 "validate",
                 Some(context.root),
@@ -105,9 +105,9 @@ fn body(context: Context) -> Envelope {
             vec![unreadable_manifest_finding(&manifest)],
         ),
         ManifestProbe::Present => {
-            // The manifest bytes are assessed (§12.2's parse-and-schema
+            // The manifest bytes are assessed (the parse-and-schema
             // property: no filesystem access in validity) and the findings
-            // emitted per §11.7; the glossary ladder then runs with the
+            // emitted; the glossary ladder then runs with the
             // initialisation claim the assessment yields.
             let bytes = match std::fs::read(&manifest) {
                 Err(_) => {
@@ -131,7 +131,7 @@ fn body_with_assessment(context: Context, state: ManifestState) -> Envelope {
     let glossary = draftsman.join("glossary.md");
     let mut findings = Vec::new();
 
-    // The manifest-assessment findings (§11.7): manifest problems are
+    // The manifest-assessment findings: manifest problems are
     // warnings — validate never fails on them. Returns whether the project
     // counts as initialised.
     let initialised = match &state {
@@ -161,7 +161,7 @@ fn body_with_assessment(context: Context, state: ManifestState) -> Envelope {
         ManifestState::Valid => true,
     };
 
-    // Then the glossary. The missing-glossary condition (§11.5 edge 4) is
+    // Then the glossary. The missing-glossary condition is
     // "the manifest assesses as initialised": a shape-invalid or
     // not-an-object manifest is not an initialised project, so its manifest
     // finding is the sole carrier.
@@ -201,7 +201,7 @@ fn body_with_assessment(context: Context, state: ManifestState) -> Envelope {
         },
     }
 
-    // Finally, the exit category (§11.5's fixed precedence).
+    // Finally, the exit category.
     envelope_for("validate", Some(context.root), findings)
 }
 
@@ -218,7 +218,7 @@ fn convert_finding(finding: &GlossaryFinding) -> Finding {
     .with_location(finding.location_text())
 }
 
-/// Assembles the envelope with the exit category from the findings (§11.5's
+/// Assembles the envelope with the exit category from the findings (the
 /// domain mapping with the fixed precedence): filesystem/internal errors
 /// dominate, then glossary errors;
 /// warnings and infos never affect the category.
@@ -271,7 +271,7 @@ mod tests {
         dir
     }
 
-    /// A valid manifest (§12.2): the fixture the manifest-present branch
+    /// A valid manifest: the fixture the manifest-present branch
     /// starts from.
     fn valid_manifest_json() -> String {
         serde_json::json!({
@@ -351,7 +351,7 @@ mod tests {
 
     #[test]
     fn a_non_regular_draftsman_directory_fails_operationally() {
-        // A symlink at `.draftsman/` is not a regular directory (§11.5
+        // A symlink at `.draftsman/` is not a regular directory
         // edge 7), even before any manifest is considered.
         let fixture = unique_dir("validate-nonregular-dir");
         let target = fixture.join("elsewhere");
@@ -431,7 +431,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn an_unreadable_manifest_fails_operationally_with_the_manifest_unreadable_finding() {
-        // §11.5 edge 6: a manifest that exists as a regular file but cannot
+        // A manifest that exists as a regular file but cannot
         // be read for I/O reasons is a filesystem error exiting
         // `operational_failure`.
         let fixture = fixture("validate-unreadable-manifest");
@@ -459,7 +459,7 @@ mod tests {
     #[cfg(unix)]
     fn an_unreadable_glossary_fails_operationally_with_the_glossary_unreadable_finding() {
         // A regular glossary file that cannot be read is a filesystem error
-        // (§11.5's operational classification for unreadable inputs).
+        //.
         let fixture = fixture("validate-unreadable-glossary");
         write_glossary(&fixture, "## Term\n\n### Definition\n\nT.\n");
         let glossary = fixture.join(".draftsman/glossary.md");
@@ -483,7 +483,7 @@ mod tests {
 
     #[test]
     fn a_directory_at_the_glossary_path_is_a_non_regular_canonical_path() {
-        // §11.5 edge 7: a directory at a canonical file path is non-regular,
+        // A directory at a canonical file path is non-regular,
         // not merely unreadable.
         let fixture = fixture("validate-dir-glossary");
         fs::create_dir_all(fixture.join(".draftsman/glossary.md")).unwrap();
@@ -558,7 +558,7 @@ mod tests {
 
     #[test]
     fn filesystem_errors_dominate_glossary_errors_in_the_exit_category() {
-        // §11.5's precedence: an operational failure dominates a validation
+        // Precedence: an operational failure dominates a validation
         // failure when
         // both kinds of error finding coexist.
         let fixture = fixture("validate-precedence");
@@ -612,7 +612,7 @@ mod tests {
         assert_eq!(finding.code(), "INVALID_ENCODING");
     }
 
-    // --- Legacy manifests (§11.7) ---
+    // --- Legacy manifests ---
 
     fn write_manifest_content(fixture: &std::path::Path, content: &str) {
         fs::write(fixture.join(".draftsman/manifest.json"), content).unwrap();
@@ -639,7 +639,7 @@ mod tests {
 
     #[test]
     fn a_shape_invalid_manifest_does_not_claim_initialisation() {
-        // §11.5 edge 4's scope is an initialised project: with a
+        // The missing-glossary scope is an initialised project: with a
         // shape-invalid manifest the manifest finding is the sole carrier
         // and `MISSING_GLOSSARY` is not emitted, even when the glossary is
         // missing.

@@ -1,5 +1,5 @@
 //! A.4 collision and content rules row by row, plus the non-table rules
-//! (spec §6.1, todos 3.1–3.7, A4.01–A4.29). Every row has one test with a
+//! Every row has one test with a
 //! fixed expected severity, code and location.
 
 use draftsman_core::glossary::findings::GlossarySeverity;

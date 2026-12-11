@@ -1,4 +1,4 @@
-//! The manifest shape validator (architecture §12.2 validity rule).
+//! The manifest shape validator.
 //!
 //! The validator inspects the parsed JSON object directly: unknown fields
 //! and unknown top-level sections are tolerated, absent required fields are

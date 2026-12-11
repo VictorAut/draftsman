@@ -1,4 +1,4 @@
-//! The atomic single-file replacement primitive (§12.5): a temporary file
+//! The atomic single-file replacement primitive: a temporary file
 //! created in the target file's own directory (so source and target share
 //! a filesystem and the rename cannot fail cross-device), renamed over the
 //! target, with the temporary file removed on every failure path. Shared
@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Per-process unique suffix source: monotonic counter combined with the
 /// process id and wall-clock nanoseconds, so temporary names are unique
-/// per process invocation and never deterministic across runs (§20.1).
+/// per process invocation and never deterministic across runs.
 static UNIQUE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn unique_suffix() -> u128 {
@@ -24,7 +24,7 @@ fn unique_suffix() -> u128 {
 }
 
 /// Writes `bytes` to `target` by atomic replacement: a temporary file is
-/// created **in the target file's own directory** (§12.5), written, and
+/// created **in the target file's own directory**, written, and
 /// renamed over the target. Missing parent directories within the resolved
 /// chain are created. The temporary file is removed on every failure path.
 pub fn atomic_write(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -71,7 +71,7 @@ pub fn atomic_write(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
     }
 }
 
-/// Removes a file, treating absence as success (§12.4's removal paths run
+/// Removes a file, treating absence as success (removal paths run
 /// against a file already classified as present; the tolerant form keeps
 /// rollback and cleanup simple).
 pub fn remove_file(target: &Path) -> std::io::Result<()> {

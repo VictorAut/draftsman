@@ -3,6 +3,6 @@ resolver = "2"
 members = ["core"]
 
 # Release artefacts are bundled into independently distributed integration
-# packages (architecture §14.1, §20.1): strip debuginfo/symbols.
+# packages: strip debuginfo/symbols.
 [profile.release]
 strip = true

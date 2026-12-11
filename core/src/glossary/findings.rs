@@ -70,7 +70,7 @@ impl GlossaryFinding {
 }
 
 /// Stable finding codes — one per Appendix A.4 collision-table row plus
-/// the additional codes required by A.1–A.3, A.6 and §11.5.
+/// the additional codes required by A.1–A.3 and A.6.
 pub mod codes {
     // A.4 collision-table rows.
     pub const DUPLICATE_CANONICAL: &str = "DUPLICATE_CANONICAL";
@@ -106,7 +106,7 @@ pub mod codes {
     pub const EMPTY_GLOSSARY: &str = "EMPTY_GLOSSARY";
     pub const UNRESOLVED_REFERENCE: &str = "UNRESOLVED_REFERENCE";
     pub const MISSING_GLOSSARY: &str = "MISSING_GLOSSARY";
-    // Wiring-level codes for the §11.5 edges and the §11.7 manifest rule.
+    // Wiring-level codes for the wiring edges and the manifest rule.
     pub const INVALID_MANIFEST: &str = "INVALID_MANIFEST";
     pub const GLOSSARY_UNREADABLE: &str = "GLOSSARY_UNREADABLE";
     pub const MANIFEST_UNREADABLE: &str = "MANIFEST_UNREADABLE";

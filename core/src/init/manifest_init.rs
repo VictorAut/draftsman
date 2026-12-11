@@ -1,10 +1,10 @@
-//! The initial manifest content (§12.2): the manifest written at the
+//! The initial manifest content: the manifest written at the
 //! initialisation commit point contains exactly the `initialised` section,
 //! with no other fields.
 
 use serde_json::{Value, json};
 
-/// Builds the initial manifest value (§12.2).
+/// Builds the initial manifest value.
 pub fn initial_manifest() -> Value {
     json!({
         "initialised": {
@@ -13,7 +13,7 @@ pub fn initial_manifest() -> Value {
     })
 }
 
-/// Serialises the manifest the way the write emits it (§12.2, §20.1):
+/// Serialises the manifest the way the write emits it:
 /// pretty JSON, 2-space indent, one trailing LF, UTF-8. Key order is
 /// `serde_json`'s map order (sorted); the cosmetics are pinned only for
 /// determinism.

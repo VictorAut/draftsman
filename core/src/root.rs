@@ -1,5 +1,5 @@
 //! Project-root contract: explicit root, canonicalised, never inferred
-//! (architecture §11.3).
+//!.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};

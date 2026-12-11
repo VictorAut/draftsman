@@ -1,5 +1,5 @@
-//! The refusal ladder of the internal initialisation operation (§8.4):
-//! the regular-file probe within the operation's file scope (§11.5 edge 7),
+//! The refusal ladder of the internal initialisation operation:
+//! the regular-file probe within the operation's file scope,
 //! the manifest assessment and the refusal classification.
 //!
 //! Every refusal check precedes the input reads entirely: neither staged
@@ -22,7 +22,7 @@ pub const GOVERNANCE_RELATIVE: &str = ".draftsman/governance.md";
 pub const MANIFEST_RELATIVE: &str = ".draftsman/manifest.json";
 
 /// The three-way lstat classification of the `.draftsman/` directory
-/// (§11.5 edge 7: it must be a real directory when present).
+///.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DirState {
     /// Not present.
@@ -36,7 +36,7 @@ pub enum DirState {
     Unprobeable,
 }
 
-/// The four-way lstat classification of a canonical file path (§11.5
+/// The four-way lstat classification of a canonical file path
 /// edge 7: only regular files count; links are never followed).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileState {
@@ -53,7 +53,7 @@ pub enum FileState {
 
 /// Which canonical files pre-exist as regular files. A pre-existing
 /// `.draftsman/` directory holding no canonical file is not a refusal
-/// condition (§8.4 refuses on a canonical file or manifest).
+/// condition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PreExisting {
     pub glossary: bool,
@@ -82,7 +82,7 @@ impl PreExisting {
     }
 }
 
-/// The probe outcome over the operation's file scope (§11.5 edge 7).
+/// The probe outcome over the operation's file scope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProbeOutcome {
     pub draftsman_dir: DirState,
@@ -102,12 +102,12 @@ impl ProbeOutcome {
     }
 }
 
-/// Why the operation refuses to run (§8.4). Neither refusal can be lifted:
+/// Why the operation refuses to run. Neither refusal can be lifted:
 /// the core never overwrites a user-owned canonical file, and orphan-state
 /// cleanup is the user's explicit action before the operation runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
-    /// A valid initialised manifest already exists (§6.5): any valid
+    /// A valid initialised manifest already exists: any valid
     /// manifest, legacy fields included.
     AlreadyInitialised,
     /// A canonical file or manifest pre-exists.
@@ -115,7 +115,7 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    /// The `invocation`-domain error finding for the refusal (§8.4).
+    /// The `invocation`-domain error finding for the refusal.
     pub fn into_finding(self) -> Finding {
         match self {
             Refusal::AlreadyInitialised => Finding::new(
@@ -145,7 +145,7 @@ pub enum Classification {
     Refused(Refusal),
 }
 
-/// Runs the refusal ladder (§8.4): the regular-file probe, the manifest
+/// Runs the refusal ladder: the regular-file probe, the manifest
 /// assessment and the refusal classification, in order. `Err` carries the
 /// `filesystem`-domain error findings of the probe and the manifest read
 /// (exiting as an operational failure); `Ok` carries the classification.
@@ -153,7 +153,7 @@ pub fn classify(root: &Path) -> Result<Classification, Vec<Finding>> {
     let probe = probe(root)?;
 
     // The manifest is assessed only when it is present and regular
-    // (§11.5 edge 6 covers the unreadable case).
+    //.
     if probe.manifest == FileState::Regular {
         let manifest_path = root.join(MANIFEST_RELATIVE);
         let bytes = std::fs::read(&manifest_path).map_err(|_| {
@@ -230,7 +230,7 @@ fn probe_file(path: &Path, findings: &mut Vec<Finding>) -> FileState {
 }
 
 /// The `filesystem`-domain error finding for a non-regular canonical path
-/// (§11.5 edge 7); the message names the path.
+///; the message names the path.
 pub fn non_regular_finding(path: &Path) -> Finding {
     Finding::new(
         domain::FILESYSTEM,
@@ -292,7 +292,7 @@ mod tests {
         let _ = fs::remove_file(path);
     }
 
-    /// A valid manifest (§12.2).
+    /// A valid manifest.
     fn valid_manifest() -> String {
         serde_json::json!({
             "initialised": {"state": true}

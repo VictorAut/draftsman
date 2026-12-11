@@ -5,26 +5,22 @@ Maintainer reference: how the core is built, verified and released.
 ## Target
 
 Linux x86-64 (`x86_64-unknown-linux-musl`), fully statically linked against
-musl (`crt-static` pinned in `core/.cargo/config.toml`, so linkage does not
-drift with toolchain defaults). A static binary has no glibc or musl ABI
-floor and runs on any Linux x86-64 kernel that can execute an ELF binary —
-exactly what independently distributed packages need. Every release build
-verifies the linkage mechanically: `file` reports a statically linked ELF and
-`ldd` reports no dynamic linking; a build failing either check is not staged.
+musl, with `crt-static` pinned in `core/.cargo/config.toml`. Every release
+build verifies the linkage mechanically: `file` must report a statically
+linked ELF and `ldd` no dynamic linking; a build failing either check is not
+staged.
 
 ## Building
 
-The toolchain is mise-managed against the committed `mise.toml`; no global
-installation. Dependencies come from crates.io — no vendored copy, so a fresh
-build needs network access or a warm Cargo cache, pinned exactly by the
-committed `Cargo.lock`.
+The toolchain is mise-managed against the committed `mise.toml`.
+Dependencies come from crates.io — no vendored copy, so a fresh build needs
+network access or a warm Cargo cache, pinned by the committed `Cargo.lock`.
 
 ```sh
 mise exec -- sh -c 'cd core && cargo build --release --target x86_64-unknown-linux-musl'
 ```
 
-The build runs from `core/` so the static-linkage config applies. Canonical
-artifact: `target/x86_64-unknown-linux-musl/release/draftsman`.
+The release build runs from `core/` so that config applies.
 
 Day-to-day builds and tests need no extra setup:
 
@@ -36,20 +32,15 @@ mise exec -- sh -c 'cd core && cargo test'
 ## Staging
 
 `scripts/build-release.sh` builds the release, verifies static linkage,
-smoke-runs `draftsman version`, and stages one gitignored file:
-
-- `dist/draftsman-linux-x86_64` — the release executable, under a fixed
-  unversioned name (the version lives in the binary). Integrations bundle it.
-
-It publishes nothing.
+smoke-runs `draftsman version`, and stages `dist/draftsman-linux-x86_64`
+(gitignored). Integrations bundle this artifact. It publishes nothing.
 
 ## Release
 
-One action: push a tag `v<major>.<minor>.<patch>` — no pre-release or build
-metadata suffix, and it must point at a commit containing the workflow file
-(in practice the current default-branch tip). Everything else is
-`.github/workflows/release.yml`; no branch push and no pull request publishes
-anything.
+A release is one action: push a tag `v<major>.<minor>.<patch>` — no
+pre-release or build metadata suffix. Everything else is
+`.github/workflows/release.yml`; no branch push and no pull request
+publishes anything.
 
 Before tagging, bump both hand-maintained versions — they are not
 synchronised:
@@ -57,8 +48,8 @@ synchronised:
 - `core/Cargo.toml` — the `[package]` version;
 - `adapters/opencode/package.json` — the top-level `version`.
 
-The workflow's tag-validation step refuses the run when either disagrees with
-the tag.
+The workflow's tag-validation step refuses the run when either disagrees
+with the tag.
 
 ```sh
 git tag -a v0.2.0 -m "Draftsman 0.2.0"
@@ -78,8 +69,7 @@ A failed verification stops the run before publishing. Publishing runs the
 package's `prepublishOnly` guard, which re-checks the assembled tree against
 a fresh assembly built from the bundled core.
 
-There is no local preflight script. To rehearse the non-publishing stages by
-hand, from the repository root:
+To rehearse the non-publishing stages by hand, from the repository root:
 
 ```sh
 sh scripts/build-release.sh
@@ -103,10 +93,9 @@ compare the two version numbers by hand before tagging.
 The publish step needs a repository secret `NPM_TOKEN`: a granular or
 automation token allowed to publish `@draftsman/opencode` and able to
 automate publishing (bypasses two-factor authentication, or an account
-without it). The workflow maps it to `NODE_AUTH_TOKEN` and writes it to a
-temporary npm configuration outside the repository. Without the secret the
-run fails at publish with `NODE_AUTH_TOKEN is empty` and nothing is
-published. The npm scope and the token's permissions are user prerequisites.
+without it). The workflow maps it to `NODE_AUTH_TOKEN`. Without the secret
+the run fails at publish and nothing is published. The npm scope and the
+token's permissions are user prerequisites.
 
 ### What a release publishes
 
@@ -115,10 +104,8 @@ published. The npm scope and the token's permissions are user prerequisites.
 | npm package | `@draftsman/opencode@<version>`, public registry |
 | Claude Code plugin | branch `claude-code-dist`, plugin tree at the branch root |
 
-Both come from the same tagged commit; the run uploads the core, the npm
-tarball and the plugin tree as run artefacts. `claude-code-dist` is the
-published plugin tree, reserved for a future marketplace manifest — not an
-installation route, and no marketplace manifest ships yet.
+Both come from the same tagged commit. `claude-code-dist` is reserved for a
+future marketplace manifest; it is not an installation route.
 
 ### Verifying a release
 
@@ -133,34 +120,11 @@ The manifest's version must equal the tag's version, and
 the same core version.
 
 Installing the npm package from a git URL is not supported: nothing assembles
-the package on a consumer machine, so the installed tree would lack the
-derived skills, commands and templates. Install it from npm.
+the package on a consumer machine. Install it from npm.
 
 ## The Core as a Build Input
 
-No repository path carries a committed executable. Both integrations take the
-built core as `--core-bin <path>` — a readable regular file, mandatory.
+No repository path carries a committed executable. Both integrations take
+the built core as `--core-bin <path>` — a readable regular file, mandatory.
 OpenCode copies it to `dist/bin/draftsman`; Claude Code to
 `target/claude-code-plugin/core/draftsman`.
-
-The OpenCode build's `--check` mode compares a tree against a fresh assembly;
-the publish guard runs `sh ../build.sh --check . --core-bin bin/draftsman`
-from `dist/`, proving the tree is complete and current. The OpenCode tests
-obtain a core from `DRAFTSMAN_BIN`, otherwise from
-`dist/draftsman-linux-x86_64`,
-`target/x86_64-unknown-linux-musl/release/draftsman` or
-`target/release/draftsman`.
-
-The shipped rule-file template is a two-part static composition: a shared
-body (generated-by comment, session-entry obligations, platform facts common
-to both) and the platform closing (that platform's expressions, paths and
-filenames). There is no composer and no token substitution; each build
-concatenates the parts and fails if either is missing or empty. The seeding
-command also receives a short bootstrap pointing at the packaged template,
-because the project rule file does not exist until seeding writes it.
-
-## Distribution and Updates
-
-No central installer and no update framework: each integration distributes
-the bundled core through its host platform's native mechanisms, and the core
-is updated only when the integration carrying it is updated.

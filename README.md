@@ -4,21 +4,6 @@
 
 ![Draftsman](assets/draftsman.png)
 
-## Why?
-
-There are fantastic agent skills out there that manage an agent's language production. These tools are great ways to manage an agent's:
-
-- Tone
-- Style
-- Verbosity
-- Pedantry
-- Token usage
-
-However, such skills lack the ability to converge the agent's language to a specific sub-set, or "allowed" semantics.
-
-Draftsman was conceived to solve this with a glossary managed by a Rust engine.
-
-
 ## Overview
 
 ```text
@@ -49,6 +34,9 @@ Draftsman was conceived to solve this with a glossary managed by a Rust engine.
 |                                                     |
 +-----------------------------------------------------+
 ```
+## Skills
+
+Draftsman comes with ready-to-use writing and communication skills.
 
 ### User Communication
 
@@ -66,24 +54,45 @@ Three default skills cover how the agent produces written artefacts. Their scope
 - `user-facing-prose`: end-user guides, announcements, onboarding text.
 - `commit-and-review-writing`: commit messages, PR descriptions, code-review comments.
 
-## Optional Project Governance
+## Project Governance
 
-Governance is not switched on by installing anything. It begins only after you explicitly seed it: the agent investigates the project's terminology, proposes a glossary, and writes the canonical files only once you approve the proposal. After that, `.draftsman/` holds the glossary, the governance contract and a manifest, all as ordinary Markdown and JSON you can read and edit in any editor. See the [governance guide](docs/guide/governance.md).
+Governance is not switched on by default upon installation, albeit being draftsman's more powerful feature. 
 
-## What Draftsman Is Not
+It begins only after explicit seeding: the agent investigates the project's terminology, proposes a glossary, and writes the canonical files upon your approval. 
 
-Governance works through instructions the agent follows. It is not a security sandbox: it cannot guarantee that external programs, independent agents or higher-priority instructions obey the project's terminology, and there is no deterministic enforcement layer that makes them do so. Draftsman does not claim otherwise. The complete statement, together with every other documented limitation, is in the [limitations catalogue](docs/guide/limitations.md).
+After that, `.draftsman/` holds a glossary, a governance contract and a manifest, all as ordinary Markdown and JSON files. See [governance guide](docs/guide/governance.md).
 
 ## Installation
 
-Draftsman targets Linux x86-64. Each integration bundles the core, so installing one package is all you need.
+<details>
+<summary><b>Claude Code</b></summary>
 
-- **Claude Code:** a plugin providing the six default skills, the seeding command and the bundled core. See the [Claude Code installation guide](docs/guide/installation-claude-code.md).
-- **OpenCode:** the `@draftsman/opencode` plugin package with the same contents, installed through OpenCode's native plugin mechanism. See the [OpenCode installation guide](docs/guide/installation-opencode.md).
+[Claude Code installation guide](docs/guide/installation-claude-code.md)
+</details>
 
-## Where to Go Next
+<details>
+<summary><b>OpenCode</b></summary>
+
+[OpenCode installation guide](docs/guide/installation-opencode.md)
+</details>
+
+## Why Draftsman?
+
+There are fantastic agent skills out there that manage an agent's language production. These tools are great ways to manage an agent's:
+
+- Tone
+- Style
+- Verbosity
+- Pedantry
+- Token usage
+
+However, such skills lack the ability to converge the agent's language to a specific sub-set, or "allowed" semantics.
+
+Draftsman was conceived to solve this with a managed glossary and governance contract.
+
+## Where to Next
 
 - [Governance guide](docs/guide/governance.md): seeding, day-to-day obligations, maintenance, updates and removal.
+- [CLI reference](docs/reference/cli.md): commands, arguments and exit codes.
 - [Limitations](docs/guide/limitations.md): everything Draftsman will not do.
-- [CLI reference](docs/reference/cli.md): the core's commands, arguments and exit codes.
-- [Build and release reference](docs/reference/build.md): how the core is built, packaged and released.
+
